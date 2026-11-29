@@ -303,6 +303,30 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
     }
 
     @Test
+    void paymentJustAfterTheDueDateDoesNotCountTowardTheMinimum() {
+        purchase("600.00", "2026-01-20T10:00:00Z");
+        catchUp("2026-02-15T00:15:00Z");
+
+        repay("25.00", "2026-03-13T00:00:00Z");
+        catchUp("2026-03-13T00:15:00Z");
+
+        assertThat(ledgerBalance(feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo("25.00");
+    }
+
+    @Test
+    void statementWithACreditBalanceGetsNoLateFee() {
+        repay("50.00", "2026-01-20T10:00:00Z");
+        catchUp("2026-02-15T00:15:00Z");
+
+        assertThat(latestStatement().getMinimumPayment()).isEqualByComparingTo("0.00");
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 13), LocalDate.of(2026, 3, 12))).doesNotContain(creditAccount.getId());
+
+        catchUp("2026-03-13T00:15:00Z");
+
+        assertThat(latestStatement().getLateFeeTransaction()).isNull();
+    }
+
+    @Test
     void paymentBelowTheMinimumGetsALateFee() {
         purchase("600.00", "2026-01-20T10:00:00Z");
         catchUp("2026-02-15T00:15:00Z");

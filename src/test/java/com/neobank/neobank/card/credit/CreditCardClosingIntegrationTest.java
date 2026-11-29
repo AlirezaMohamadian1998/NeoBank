@@ -105,6 +105,22 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void quoteChargesAMissedLateFeeFirst() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
+
+        mutableClock.setInstant(Instant.parse("2026-02-15T00:15:00Z"));
+        creditStatementJob.generateDueStatementsAndChargeLateFees();
+
+        PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-03-20T10:00:00Z");
+
+        List<CreditStatement> statements = statements();
+
+        assertThat(statements.getFirst().getLateFeeTransaction()).isNotNull();
+        assertThat(quote.balance()).isEqualByComparingTo(statements.getLast().getClosingBalance().add(new BigDecimal("600.00")));
+    }
+
+    @Test
     void quoteBeforeTheDueDateOfAnUnpaidStatementWaivesInterest() throws Exception {
         CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
