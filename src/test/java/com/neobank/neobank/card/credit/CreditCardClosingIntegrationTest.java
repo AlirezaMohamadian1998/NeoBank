@@ -49,10 +49,14 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
     private CreditStatementJob creditStatementJob;
 
     @BeforeEach
-    void setUpInterestIncomeAccount() {
+    void setUpIncomeAccounts() {
         internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.INTEREST_INCOME,
                 LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.TRY)
+        ));
+        internalAccountRepository.save(InternalAccount.createNew(
+                InternalAccountPurpose.FEE_INCOME,
+                LedgerAccount.createNew("4f1e2b7c8a9d40e6b3c5d7e9f0a1b2c3", LedgerAccountType.INCOME, CurrencyCode.TRY)
         ));
     }
 
@@ -84,7 +88,10 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
 
         mutableClock.setInstant(Instant.parse("2026-02-15T00:15:00Z"));
-        creditStatementJob.generateDueStatements();
+        creditStatementJob.generateDueStatementsAndChargeLateFees();
+
+        mutableClock.setInstant(Instant.parse("2026-03-13T00:15:00Z"));
+        creditStatementJob.generateDueStatementsAndChargeLateFees();
 
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-03-20T10:00:00Z");
 
@@ -103,7 +110,7 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
 
         mutableClock.setInstant(Instant.parse("2026-02-15T00:15:00Z"));
-        creditStatementJob.generateDueStatements();
+        creditStatementJob.generateDueStatementsAndChargeLateFees();
 
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-03-01T10:00:00Z");
 
@@ -167,20 +174,23 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.balance").value(0.00));
 
         mutableClock.setInstant(Instant.parse("2026-02-15T00:15:00Z"));
-        creditStatementJob.generateDueStatements();
+        creditStatementJob.generateDueStatementsAndChargeLateFees();
 
         assertThat(statements()).hasSize(1);
     }
 
     @Test
     void closingWithoutGraceChargesTheQuotedInterest() throws Exception {
-        Account payoffAccount = savedPayoffAccount("1000.00");
+        Account payoffAccount = savedPayoffAccount("2000.00");
 
         CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
 
         mutableClock.setInstant(Instant.parse("2026-02-15T00:15:00Z"));
-        creditStatementJob.generateDueStatements();
+        creditStatementJob.generateDueStatementsAndChargeLateFees();
+
+        mutableClock.setInstant(Instant.parse("2026-03-13T00:15:00Z"));
+        creditStatementJob.generateDueStatementsAndChargeLateFees();
 
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-03-20T10:00:00Z");
 
@@ -195,7 +205,7 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
         assertThat(closingStatement.getInterestTransaction()).isNotNull();
         assertLinesAddUpToClosingBalance(issued.cardReference(), closingStatement);
 
-        assertThat(balanceOf(payoffAccount.getAccountNumber())).isEqualByComparingTo(new BigDecimal("1000.00").subtract(quote.payoffAmount()));
+        assertThat(balanceOf(payoffAccount.getAccountNumber())).isEqualByComparingTo(new BigDecimal("2000.00").subtract(quote.payoffAmount()));
         assertThat(cardLedger(issued.cardReference()).getBalance()).isEqualByComparingTo("0.00");
     }
 

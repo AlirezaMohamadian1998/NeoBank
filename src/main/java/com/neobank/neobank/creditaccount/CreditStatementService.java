@@ -55,12 +55,14 @@ public class CreditStatementService {
             jitter = 50,
             includes = ConcurrencyFailureException.class
     )
-    public void generateStatementsUpTo(Long creditAccountId, LocalDate today) {
+    public void closeCyclesAndChargeLateFeesUpTo(Long creditAccountId, LocalDate today) {
         CreditAccount creditAccount = creditAccountRepository.findAndLockById(creditAccountId)
                 .orElseThrow(() -> new IllegalArgumentException("Credit account not found"));
 
         while(!creditAccount.getNextStatementDate().isAfter(today)) {
             LocalDate statementDate = creditAccount.getNextStatementDate();
+
+            chargeLateFeeIfMinimumMissed(creditAccount, statementDate);
 
             StatementFigures figures = calculateStatementFigures(creditAccount, statementDate, statementDate);
 
@@ -94,6 +96,52 @@ public class CreditStatementService {
 
             creditAccount.advanceStatementDate();
         }
+
+        chargeLateFeeIfMinimumMissed(creditAccount, today);
+    }
+
+    private void chargeLateFeeIfMinimumMissed(CreditAccount creditAccount, LocalDate today) {
+        CreditStatement statement = creditStatementRepository.findFirstByCreditAccountOrderByStatementDateDesc(creditAccount)
+                .orElse(null);
+
+        if(statement == null
+                || statement.getLateFeeTransaction() != null
+                || statement.getMinimumPayment().signum() == 0
+                || !statement.getDueDate().isBefore(today)) {
+            return;
+        }
+
+        BigDecimal repaidUntilDueDate = ledgerEntryRepository.sumRepaymentsAndRefunds(
+                creditAccount.getLedgerAccount(),
+                statement.getStatementDate().atStartOfDay(ZoneOffset.UTC).toInstant(),
+                statement.getDueDate().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant()
+        );
+
+        if(repaidUntilDueDate.compareTo(statement.getMinimumPayment()) >= 0) {
+            return;
+        }
+
+        BigDecimal lateFee = creditAccountProperties.getLateFee(creditAccount.getCurrency()).min(statement.getMinimumPayment());
+
+        LedgerAccount feeIncomeLedger = internalAccountRepository
+                .findByPurposeAndCurrency(InternalAccountPurpose.FEE_INCOME, creditAccount.getCurrency())
+                .orElseThrow(() -> new IllegalStateException("Fee income account not found for " + creditAccount.getCurrency()))
+                .getLedgerAccount();
+
+        BankTransaction lateFeeTransaction = BankTransaction.createNew(
+                lateFee,
+                creditAccount.getCurrency(),
+                TransactionType.CREDIT_CARD_LATE_FEE,
+                referenceGenerator.generate(),
+                null
+        );
+
+        ledgerPostingService.post(lateFeeTransaction, creditAccount.getLedgerAccount(), EntryDirection.DEBIT, lateFee);
+        ledgerPostingService.post(lateFeeTransaction, feeIncomeLedger, EntryDirection.CREDIT, lateFee);
+
+        lateFeeTransaction.complete();
+
+        statement.chargeLateFee(bankTransactionRepository.save(lateFeeTransaction));
     }
 
     public CreditStatement writeClosingStatement(CreditAccount creditAccount, LocalDate today) {

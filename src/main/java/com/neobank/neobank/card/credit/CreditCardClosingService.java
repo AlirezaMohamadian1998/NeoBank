@@ -72,7 +72,7 @@ public class CreditCardClosingService {
 
         LocalDate today = LocalDate.now(clock);
 
-        creditStatementService.generateStatementsUpTo(creditAccount.getId(), today);
+        creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), today);
         creditAccountRepository.flush();
 
         LedgerAccount cardLedger = creditAccount.getLedgerAccount();
@@ -173,7 +173,7 @@ public class CreditCardClosingService {
 
         LocalDate today = LocalDate.now(clock);
 
-        creditStatementService.generateStatementsUpTo(creditAccount.getId(), today);
+        creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), today);
         creditAccountRepository.flush();
 
         LedgerAccount cardLedger = creditAccount.getLedgerAccount();

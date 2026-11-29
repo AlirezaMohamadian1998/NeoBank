@@ -422,7 +422,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     private CreditAccount generateFirstStatement(String cardReference) {
         CreditAccount creditAccount = creditCardRepository.findByCardReference(cardReference).orElseThrow().getCreditAccount();
-        creditStatementService.generateStatementsUpTo(creditAccount.getId(), creditAccount.getNextStatementDate());
+        creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), creditAccount.getNextStatementDate());
 
         return creditAccount;
     }

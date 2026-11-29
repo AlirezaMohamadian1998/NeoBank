@@ -34,8 +34,15 @@ public interface CreditAccountRepository extends JpaRepository<CreditAccount, Lo
 
     @Query("""
             select c.id from CreditAccount c
-            where c.nextStatementDate <= :today
-              and c.ledgerAccount.status = com.neobank.neobank.ledger.LedgerAccountStatus.ACTIVE
+            where c.ledgerAccount.status = com.neobank.neobank.ledger.LedgerAccountStatus.ACTIVE
+              and (c.nextStatementDate <= :today
+                   or exists (
+                       select s.id from CreditStatement s
+                       where s.creditAccount = c
+                         and s.dueDate = :yesterday
+                         and s.minimumPayment > 0
+                         and s.lateFeeTransaction is null
+                   ))
             """)
-    List<Long> findIdsWithStatementDueBy(@Param("today") LocalDate today);
+    List<Long> findIdsWithStatementOrLateFeeDue(@Param("today") LocalDate today, @Param("yesterday") LocalDate yesterday);
 }

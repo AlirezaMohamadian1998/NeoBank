@@ -20,14 +20,14 @@ public class CreditStatementJob {
     private final Clock clock;
 
     @Scheduled(cron = "${credit-statements.cron:0 15 0 * * *}", zone = "UTC")
-    public void generateDueStatements() {
+    public void generateDueStatementsAndChargeLateFees() {
         LocalDate today = LocalDate.now(clock);
 
-        for(Long creditAccountId : creditAccountRepository.findIdsWithStatementDueBy(today)) {
+        for(Long creditAccountId : creditAccountRepository.findIdsWithStatementOrLateFeeDue(today, today.minusDays(1))) {
             try {
-                creditStatementService.generateStatementsUpTo(creditAccountId, today);
+                creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccountId, today);
             } catch(RuntimeException e) {
-                log.error("Generating statements failed for credit account {}", creditAccountId, e);
+                log.error("Closing cycles and charging late fees failed for credit account {}", creditAccountId, e);
             }
         }
     }

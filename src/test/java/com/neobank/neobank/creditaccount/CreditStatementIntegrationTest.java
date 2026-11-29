@@ -61,11 +61,17 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
 
     private InternalAccount interestIncomeAccount;
 
+    private InternalAccount feeIncomeAccount;
+
     @BeforeEach
     void setUpCreditAccount() {
         interestIncomeAccount = internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.INTEREST_INCOME,
                 LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.USD)
+        ));
+        feeIncomeAccount = internalAccountRepository.save(InternalAccount.createNew(
+                InternalAccountPurpose.FEE_INCOME,
+                LedgerAccount.createNew("4f1e2b7c8a9d40e6b3c5d7e9f0a1b2c3", LedgerAccountType.INCOME, CurrencyCode.USD)
         ));
 
         mutableClock.setInstant(Instant.parse("2026-01-15T10:00:00Z"));
@@ -91,7 +97,7 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
         purchase("1500.00", "2026-01-20T10:00:00Z");
         repay("500.00", "2026-01-20T18:00:00Z");
 
-        close("2026-02-15T00:15:00Z");
+        catchUp("2026-02-15T00:15:00Z");
 
         assertThat(creditStatementRepository.count()).isEqualTo(1);
         CreditStatement statement = latestStatement();
@@ -111,10 +117,10 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
     @Test
     void statementPaidInFullByItsDueDateGivesNoInterest() {
         purchase("600.00", "2026-01-20T10:00:00Z");
-        close("2026-02-15T00:15:00Z");
+        catchUp("2026-02-15T00:15:00Z");
 
         repay("650.00", "2026-03-01T10:00:00Z");
-        close("2026-03-15T00:15:00Z");
+        catchUp("2026-03-15T00:15:00Z");
 
         CreditStatement statement = latestStatement();
 
@@ -128,10 +134,10 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
     @Test
     void partlyPaidStatementChargesInterestOnTheWholeNextCycle() {
         purchase("600.00", "2026-01-20T10:00:00Z");
-        close("2026-02-15T00:15:00Z");
+        catchUp("2026-02-15T00:15:00Z");
 
         repay("100.00", "2026-02-25T10:00:00Z");
-        close("2026-03-15T00:15:00Z");
+        catchUp("2026-03-15T00:15:00Z");
 
         CreditStatement statement = latestStatement();
 
@@ -152,10 +158,10 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
     @Test
     void fullPaymentAfterTheDueDateStillChargesInterest() {
         purchase("600.00", "2026-01-20T10:00:00Z");
-        close("2026-02-15T00:15:00Z");
+        catchUp("2026-02-15T00:15:00Z");
 
         repay("600.00", "2026-03-13T10:00:00Z");
-        close("2026-03-15T00:15:00Z");
+        catchUp("2026-03-15T00:15:00Z");
 
         CreditStatement statement = latestStatement();
 
@@ -167,20 +173,21 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
     @Test
     void gracePeriodComesBackOneCycleAfterAFullPayment() {
         purchase("600.00", "2026-01-20T10:00:00Z");
-        close("2026-02-15T00:15:00Z");
+        catchUp("2026-02-15T00:15:00Z");
 
-        close("2026-03-15T00:15:00Z");
-        assertThat(latestStatement().getInterestCharged()).isEqualByComparingTo("11.50");
-        assertThat(latestStatement().getClosingBalance()).isEqualByComparingTo("611.50");
+        repay("25.00", "2026-03-01T10:00:00Z");
+        catchUp("2026-03-15T00:15:00Z");
+        assertThat(latestStatement().getInterestCharged()).isEqualByComparingTo("11.26");
+        assertThat(latestStatement().getClosingBalance()).isEqualByComparingTo("586.26");
 
-        repay("611.50", "2026-03-30T10:00:00Z");
-        close("2026-04-15T00:15:00Z");
-        assertThat(latestStatement().getInterestCharged()).isEqualByComparingTo("6.28");
-        assertThat(latestStatement().getClosingBalance()).isEqualByComparingTo("6.28");
+        repay("586.26", "2026-03-30T10:00:00Z");
+        catchUp("2026-04-15T00:15:00Z");
+        assertThat(latestStatement().getInterestCharged()).isEqualByComparingTo("6.02");
+        assertThat(latestStatement().getClosingBalance()).isEqualByComparingTo("6.02");
 
-        repay("6.28", "2026-04-20T10:00:00Z");
+        repay("6.02", "2026-04-20T10:00:00Z");
         purchase("100.00", "2026-04-25T10:00:00Z");
-        close("2026-05-15T00:15:00Z");
+        catchUp("2026-05-15T00:15:00Z");
         assertThat(latestStatement().getInterestCharged()).isEqualByComparingTo("0.00");
         assertThat(latestStatement().getClosingBalance()).isEqualByComparingTo("100.00");
     }
@@ -189,7 +196,7 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
     void missedCyclesAreClosedInOrder() {
         purchase("600.00", "2026-01-20T10:00:00Z");
 
-        close("2026-04-15T00:15:00Z");
+        catchUp("2026-04-15T00:15:00Z");
 
         List<CreditStatement> statements = creditStatementRepository
                 .findByCreditAccountOrderByStatementDateDesc(creditAccount, PageRequest.of(0, 10))
@@ -204,14 +211,17 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
                 .usingElementComparator(BigDecimal::compareTo)
                 .containsExactly(new BigDecimal("12.98"), new BigDecimal("11.50"), new BigDecimal("0.00"));
         assertThat(statements.getFirst().getClosingBalance()).isEqualByComparingTo("624.48");
-        assertThat(ledgerBalance(creditAccount.getLedgerAccount())).isEqualByComparingTo("624.48");
+        assertThat(statements.get(0).getLateFeeTransaction()).isNull();
+        assertThat(statements.get(1).getLateFeeTransaction()).isNotNull();
+        assertThat(statements.get(2).getLateFeeTransaction()).isNotNull();
+        assertThat(ledgerBalance(creditAccount.getLedgerAccount())).isEqualByComparingTo("674.48");
         assertThat(reloadedCreditAccount().getNextStatementDate()).isEqualTo(LocalDate.of(2026, 5, 15));
     }
 
     @Test
     void accountIsDueOnItsStatementDate() {
-        assertThat(creditAccountRepository.findIdsWithStatementDueBy(LocalDate.of(2026, 2, 14))).doesNotContain(creditAccount.getId());
-        assertThat(creditAccountRepository.findIdsWithStatementDueBy(LocalDate.of(2026, 2, 15))).contains(creditAccount.getId());
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 2, 14), LocalDate.of(2026, 2, 13))).doesNotContain(creditAccount.getId());
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 2, 15), LocalDate.of(2026, 2, 14))).contains(creditAccount.getId());
     }
 
     @Test
@@ -220,7 +230,7 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
                 creditAccountRepository.findById(creditAccount.getId()).orElseThrow().close(account)
         );
 
-        assertThat(creditAccountRepository.findIdsWithStatementDueBy(LocalDate.of(2026, 3, 15))).doesNotContain(creditAccount.getId());
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 15), LocalDate.of(2026, 3, 14))).doesNotContain(creditAccount.getId());
 
         transactionTemplate.executeWithoutResult(status -> {
             CreditAccount closedAccount = reloadedCreditAccount();
@@ -234,8 +244,8 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
     void closingTwiceCreatesOneStatement() {
         purchase("600.00", "2026-01-20T10:00:00Z");
 
-        close("2026-02-15T00:15:00Z");
-        close("2026-02-15T00:15:00Z");
+        catchUp("2026-02-15T00:15:00Z");
+        catchUp("2026-02-15T00:15:00Z");
 
         assertThat(creditStatementRepository.count()).isEqualTo(1);
     }
@@ -248,7 +258,7 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
         CountDownLatch start = new CountDownLatch(1);
         Callable<Void> closing = () -> {
             start.await();
-            creditStatementService.generateStatementsUpTo(creditAccount.getId(), LocalDate.of(2026, 2, 15));
+            creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), LocalDate.of(2026, 2, 15));
             return null;
         };
 
@@ -261,6 +271,125 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
         }
 
         assertThat(creditStatementRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void missedMinimumPaymentIsChargedALateFeeOnce() {
+        purchase("600.00", "2026-01-20T10:00:00Z");
+        catchUp("2026-02-15T00:15:00Z");
+
+        catchUp("2026-03-13T00:15:00Z");
+        catchUp("2026-03-13T00:15:00Z");
+
+        BankTransaction lateFeeTransaction =
+                bankTransactionRepository.findById(latestStatement().getLateFeeTransaction().getId()).orElseThrow();
+
+        assertThat(lateFeeTransaction.getTransactionType()).isEqualTo(TransactionType.CREDIT_CARD_LATE_FEE);
+        assertThat(lateFeeTransaction.getRequestedAmount()).isEqualByComparingTo("25.00");
+        assertThat(ledgerBalance(feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo("25.00");
+        assertThat(ledgerBalance(creditAccount.getLedgerAccount())).isEqualByComparingTo("625.00");
+    }
+
+    @Test
+    void minimumPaidOnTheDueDateGivesNoLateFee() {
+        purchase("600.00", "2026-01-20T10:00:00Z");
+        catchUp("2026-02-15T00:15:00Z");
+
+        repay("25.00", "2026-03-12T23:00:00Z");
+        catchUp("2026-03-13T00:15:00Z");
+
+        assertThat(latestStatement().getLateFeeTransaction()).isNull();
+        assertThat(ledgerBalance(feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void paymentBelowTheMinimumGetsALateFee() {
+        purchase("600.00", "2026-01-20T10:00:00Z");
+        catchUp("2026-02-15T00:15:00Z");
+
+        repay("24.99", "2026-03-01T10:00:00Z");
+        catchUp("2026-03-13T00:15:00Z");
+
+        assertThat(ledgerBalance(feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo("25.00");
+    }
+
+    @Test
+    void refundCountsTowardTheMinimumPayment() {
+        purchase("600.00", "2026-01-20T10:00:00Z");
+        catchUp("2026-02-15T00:15:00Z");
+
+        post(TransactionType.CARD_REFUND, EntryDirection.CREDIT, EntryDirection.DEBIT, "25.00", "2026-03-01T10:00:00Z");
+        catchUp("2026-03-13T00:15:00Z");
+
+        assertThat(latestStatement().getLateFeeTransaction()).isNull();
+    }
+
+    @Test
+    void lateFeeIsCappedAtTheMinimumPayment() {
+        purchase("10.00", "2026-01-20T10:00:00Z");
+        catchUp("2026-02-15T00:15:00Z");
+
+        catchUp("2026-03-13T00:15:00Z");
+
+        assertThat(latestStatement().getMinimumPayment()).isEqualByComparingTo("10.00");
+        assertThat(ledgerBalance(feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo("10.00");
+    }
+
+    @Test
+    void lateFeeIsPartOfTheNextStatement() {
+        purchase("600.00", "2026-01-20T10:00:00Z");
+        catchUp("2026-02-15T00:15:00Z");
+
+        catchUp("2026-03-13T00:15:00Z");
+        catchUp("2026-03-15T00:15:00Z");
+
+        CreditStatement statement = latestStatement();
+
+        assertThat(statement.getAverageDailyBalance()).isEqualByComparingTo("601.79");
+        assertThat(statement.getInterestCharged()).isEqualByComparingTo("11.54");
+        assertThat(statement.getClosingBalance()).isEqualByComparingTo("636.54");
+    }
+
+    @Test
+    void missedLateFeeIsChargedAtTheNextClose() {
+        purchase("600.00", "2026-01-20T10:00:00Z");
+        catchUp("2026-02-15T00:15:00Z");
+
+        catchUp("2026-03-15T00:15:00Z");
+
+        List<CreditStatement> statements = creditStatementRepository
+                .findTop2ByCreditAccountOrderByStatementDateDesc(creditAccount);
+
+        assertThat(statements.getLast().getLateFeeTransaction()).isNotNull();
+        assertThat(statements.getFirst().getClosingBalance()).isEqualByComparingTo("611.50");
+        assertThat(ledgerBalance(creditAccount.getLedgerAccount())).isEqualByComparingTo("636.50");
+    }
+
+    @Test
+    void accountIsDueForALateFeeOnlyTheDayAfterAnUnpaidDueDate() {
+        purchase("600.00", "2026-01-20T10:00:00Z");
+        catchUp("2026-02-15T00:15:00Z");
+
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 12), LocalDate.of(2026, 3, 11))).doesNotContain(creditAccount.getId());
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 13), LocalDate.of(2026, 3, 12))).contains(creditAccount.getId());
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 14), LocalDate.of(2026, 3, 13))).doesNotContain(creditAccount.getId());
+
+        catchUp("2026-03-13T00:15:00Z");
+
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 13), LocalDate.of(2026, 3, 12))).doesNotContain(creditAccount.getId());
+    }
+
+    @Test
+    void closedAccountIsNotCheckedForALateFee() {
+        purchase("600.00", "2026-01-20T10:00:00Z");
+        catchUp("2026-02-15T00:15:00Z");
+        repay("600.00", "2026-02-20T10:00:00Z");
+
+        transactionTemplate.executeWithoutResult(status ->
+                creditAccountRepository.findById(creditAccount.getId()).orElseThrow().close(account)
+        );
+
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 13), LocalDate.of(2026, 3, 12))).doesNotContain(creditAccount.getId());
     }
 
     private void purchase(String amount, String at) {
@@ -293,10 +422,10 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
         });
     }
 
-    private void close(String at) {
+    private void catchUp(String at) {
         Instant instant = Instant.parse(at);
         mutableClock.setInstant(instant);
-        creditStatementService.generateStatementsUpTo(creditAccount.getId(), LocalDate.ofInstant(instant, ZoneOffset.UTC));
+        creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), LocalDate.ofInstant(instant, ZoneOffset.UTC));
     }
 
     private CreditStatement latestStatement() {
