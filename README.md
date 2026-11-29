@@ -112,6 +112,8 @@ On Windows, use `mvnw.cmd` instead of `bash mvnw`.
 
 Protected endpoints require a bearer token. Money-movement, card issuance, card purchase, card refund, credit card repayment, payout, and closing requests require an `Idempotency-Key` header. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which expires after five minutes.
 
+List endpoints are paginated with `page` and `size`. A `size` above 100 is capped at 100.
+
 Every row in a transaction list includes the `transactionReference` of the movement it belongs to. Merchants use it as the `purchaseReference` when refunding, and a cardholder's refund row carries the `purchaseReference` of the purchase it reverses.
 
 ### Accounts
@@ -331,3 +333,5 @@ The test suite includes domain and service tests, controller tests, REST-client 
 ```bash
 bash mvnw test
 ```
+
+GitHub Actions runs `./mvnw -B verify`, Testcontainers included, on every pull request and every push to `main`.
