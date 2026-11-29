@@ -55,6 +55,10 @@ public class CreditStatement extends BaseEntity {
     @JoinColumn(name = "interest_transaction_id", updatable = false, unique = true)
     private BankTransaction interestTransaction;
 
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "late_fee_transaction_id", unique = true)
+    private BankTransaction lateFeeTransaction;
+
     public static CreditStatement createNew(
             String statementReference,
             CreditAccount creditAccount,
@@ -119,8 +123,29 @@ public class CreditStatement extends BaseEntity {
                 validatedAverageDailyBalance,
                 validatedInterestCharged,
                 validatedMinimumPayment,
-                interestTransaction
+                interestTransaction,
+                null
         );
+    }
+
+    public void chargeLateFee(BankTransaction lateFeeTransaction) {
+        if(lateFeeTransaction == null) {
+            throw new IllegalArgumentException("Late fee transaction cannot be null");
+        }
+
+        if(this.lateFeeTransaction != null) {
+            throw new IllegalStateException("A late fee was already charged for this statement");
+        }
+
+        if(lateFeeTransaction.getTransactionType() != TransactionType.CREDIT_CARD_LATE_FEE) {
+            throw new IllegalArgumentException("Late fee transaction must be of type CREDIT_CARD_LATE_FEE");
+        }
+
+        if(lateFeeTransaction.getRequestedAmount().compareTo(minimumPayment) > 0) {
+            throw new IllegalArgumentException("Late fee cannot exceed the minimum payment");
+        }
+
+        this.lateFeeTransaction = lateFeeTransaction;
     }
 
     private static BigDecimal validatedNonNegativeAmount(BigDecimal amount, String fieldName) {
