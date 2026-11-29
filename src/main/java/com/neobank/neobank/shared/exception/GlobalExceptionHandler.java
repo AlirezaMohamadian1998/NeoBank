@@ -3,6 +3,7 @@ package com.neobank.neobank.shared.exception;
 import com.neobank.neobank.card.limit.CardDailySpendRaceException;
 import com.neobank.neobank.idempotency.IdempotencyKeyRaceException;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.*;
@@ -22,6 +23,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
@@ -141,6 +143,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "Another purchase on this card is being processed. Retry the same request using the same key.",
                 request
         );
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ProblemDetail> handleUnexpectedException(
+            Exception ex,
+            HttpServletRequest request
+    ) {
+        log.error("Unhandled exception", ex);
+
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred.");
+        problemDetail.setInstance(URI.create(request.getRequestURI()));
+        problemDetail.setTitle("Internal server error");
+
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(problemDetail);
     }
 
     private ResponseEntity<ProblemDetail> retryLater(String title, String detail, HttpServletRequest request) {

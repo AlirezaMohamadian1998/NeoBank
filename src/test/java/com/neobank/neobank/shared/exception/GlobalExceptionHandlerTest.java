@@ -60,6 +60,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -194,6 +196,19 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.title").value(title))
                 .andExpect(jsonPath("$.detail").value(detail))
                 .andExpect(jsonPath("$.instance").value("/test/errors"));
+    }
+
+    @Test
+    void unexpectedExceptionReturnsGenericInternalServerErrorWithoutItsMessage() throws Exception {
+        controller.toThrow = new IllegalStateException("secret detail");
+
+        mockMvc.perform(get("/test/errors"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Internal server error"))
+                .andExpect(jsonPath("$.detail").value("An unexpected error occurred."))
+                .andExpect(jsonPath("$.instance").value("/test/errors"))
+                .andExpect(content().string(not(containsString("secret detail"))));
     }
 
     @RestController
