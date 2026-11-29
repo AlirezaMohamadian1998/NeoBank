@@ -1,0 +1,27 @@
+# NeoBank
+
+## Project exceptions to plugin conventions
+
+The spring-boot-template plugin's rules don't apply where they contradict this list. Follow the existing code instead, and don't flag these in reviews.
+
+- **Lombok is allowed.** The codebase already uses it (entities, controllers, mappers). Keep using it in new code the way the surrounding code does.
+- **Transactions stay as they are.** Use `@Transactional` on methods, not `readOnly = true` on the class. `LedgerPostingService`, `IdempotencyService` and `CardDailySpendService` are `@Transactional(propagation = MANDATORY)` on the class so they always join the caller's transaction. Never change that.
+- **Group ID is `com.neobank`** and the version stays `0.0.1-SNAPSHOT`. No semantic-version bumps per change.
+- **README is updated once per PR**, at its final docs step, not per version or per step.
+- **No CI/CD config** unless asked.
+- **Integration tests use `MockMvc`**, not `RestTestClient`.
+- **Jackson 3 `ObjectMapper` is fine** where it's already injected; don't switch to `JsonMapper` just for the rule.
+- **HTTP clients use `RestClient` directly**, like `OpenExchangeRatesClient`; no `@HttpExchange` interfaces.
+- **Check constraints are prefixed `chk_`**, not `ck_`.
+- **Request records are named by operation** (`DepositRequest`, `CreditCardRepaymentRequest`), not `<Resource>CreateRequest`.
+- **Packages are by feature** (`account`, `card/credit`, `creditaccount`, ...), not by layer. A new feature gets its own package.
+- **Base path is `/api/...`**, not `/api/v1/...`.
+- **No framework-independent domain layer and no service interfaces.** JPA entities carry their own domain logic; services are plain classes.
+- **Tests use descriptive method names** (`repaymentOverTheOutstandingBalanceIsRejected`) without `@DisplayName` or Given/When/Then comments. No coverage target: add tests that are valuable, not tests that just raise coverage.
+- **Auditing is timestamps only**, from the `Clock` bean. No `createdBy`/`updatedBy` or `AuditorAware`.
+- **POST returns 201 without a `Location` header** (an FX rate lock returns 200).
+- **Indexes are prefixed `idx_`**, not `ix_`.
+- **Auth is stateless JWT** without refresh tokens, CSRF, CORS or `@PreAuthorize`; ownership is checked in queries by the JWT subject. Moving to cookie sessions is separate, deferred work.
+- **`@Version` is internal.** Responses don't return it and requests don't send it. Version conflicts are retried with `@Retryable`, not returned to the client as 409.
+- **Test methods are camelCase sentences** (`repaymentOverTheOutstandingBalanceIsRejected`), not `method_condition_expected`.
+- **Entities use the default identity `equals`/`hashCode`.** Don't add id-based or natural-key equality unless a real bug needs it.
