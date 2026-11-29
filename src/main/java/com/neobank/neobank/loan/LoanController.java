@@ -2,6 +2,7 @@ package com.neobank.neobank.loan;
 
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
+import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
 import jakarta.validation.Valid;
@@ -49,6 +50,17 @@ public class LoanController {
             @AuthenticationPrincipal Jwt jwt
     ) {
         return ResponseEntity.ok(loanService.getLoan(loanReference, jwt.getSubject()));
+    }
+
+    @PutMapping("/{loanReference}/repayment-account")
+    public ResponseEntity<LoanResponse> changeRepaymentAccount(
+            @PathVariable
+            @Pattern(regexp = "[a-f0-9]{32}", message = "Loan reference must be 32 hexadecimal characters")
+            String loanReference,
+            @RequestBody @Valid LoanRepaymentAccountChangeRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return ResponseEntity.ok(loanService.changeRepaymentAccount(loanReference, request, jwt.getSubject()));
     }
 
     @GetMapping("/{loanReference}/installments")

@@ -36,7 +36,9 @@ import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.loan.InvalidLoanApplicationException;
 import com.neobank.neobank.loan.LoanLimitReachedException;
 import com.neobank.neobank.loan.LoanNotFoundException;
+import com.neobank.neobank.loan.InvalidRepaymentAccountException;
 import com.neobank.neobank.loan.LoanOverdueException;
+import com.neobank.neobank.loan.LoanPaidOffException;
 import com.neobank.neobank.transaction.deposit.InvalidDepositException;
 import com.neobank.neobank.transaction.history.InvalidHistorySortException;
 import com.neobank.neobank.transaction.transfer.InvalidTransferException;
@@ -118,6 +120,8 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new InvalidLoanApplicationException("detail"), HttpStatus.BAD_REQUEST, "Invalid loan application"),
                 Arguments.of(new LoanLimitReachedException("detail"), HttpStatus.CONFLICT, "Loan limit reached"),
                 Arguments.of(new LoanOverdueException("detail"), HttpStatus.CONFLICT, "Loan overdue"),
+                Arguments.of(new LoanPaidOffException("detail"), HttpStatus.CONFLICT, "Loan paid off"),
+                Arguments.of(new InvalidRepaymentAccountException("detail"), HttpStatus.BAD_REQUEST, "Invalid repayment account"),
                 Arguments.of(new InsufficientFundsException(), HttpStatus.CONFLICT, "Insufficient funds"),
                 Arguments.of(new InvalidDepositException("detail"), HttpStatus.BAD_REQUEST, "Invalid deposit"),
                 Arguments.of(new InvalidHistorySortException("detail"), HttpStatus.BAD_REQUEST, "Invalid history sort"),

@@ -16,6 +16,7 @@ import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
+import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -174,6 +175,19 @@ public class LoanService {
         ));
 
         return LoanMapper.toResponse(loan, today);
+    }
+
+    @Transactional
+    public LoanResponse changeRepaymentAccount(String loanReference, LoanRepaymentAccountChangeRequest request, String email) {
+        Loan loan = loanRepository.findByLoanReferenceAndCustomer_EmailIgnoreCase(loanReference, email)
+                .orElseThrow(() -> new LoanNotFoundException("Loan not found"));
+
+        Account newRepaymentAccount = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(request.accountNumber(), email)
+                .orElseThrow(AccountNotFoundException::new);
+
+        loan.changeRepaymentAccount(newRepaymentAccount);
+
+        return LoanMapper.toResponse(loan, LocalDate.now(clock));
     }
 
     @Transactional(readOnly = true)

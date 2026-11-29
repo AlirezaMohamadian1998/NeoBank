@@ -1,6 +1,7 @@
 package com.neobank.neobank.loan;
 
 import com.neobank.neobank.account.Account;
+import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
@@ -185,6 +186,48 @@ class LoanTest {
         assertThatThrownBy(() -> loan.recordDisbursement(null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Disbursement transaction cannot be null");
+    }
+
+    @Test
+    void repaymentAccountCanBeChangedToAnotherCurrentAccountInTheLoanCurrency() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+        Account newAccount = TestFixtures.currentAccount("12345678900988", "d".repeat(32), customer, CurrencyCode.USD);
+
+        loan.changeRepaymentAccount(newAccount);
+
+        assertThat(loan.getRepaymentAccount()).isSameAs(newAccount);
+        assertThat(loan.getDisbursementAccount()).isSameAs(account);
+    }
+
+    @Test
+    void repaymentAccountCannotBeASavingsAccount() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+        Account savings = Account.createNew("12345678900988", "d".repeat(32), "Savings", AccountType.SAVINGS, customer, CurrencyCode.USD);
+
+        assertThatThrownBy(() -> loan.changeRepaymentAccount(savings))
+                .isInstanceOf(InvalidRepaymentAccountException.class)
+                .hasMessage("Loans can only be repaid from a current account");
+        assertThat(loan.getRepaymentAccount()).isSameAs(account);
+    }
+
+    @Test
+    void repaymentAccountMustUseTheLoanCurrency() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+        Account euroAccount = TestFixtures.currentAccount("12345678900988", "d".repeat(32), customer, CurrencyCode.EUR);
+
+        assertThatThrownBy(() -> loan.changeRepaymentAccount(euroAccount))
+                .isInstanceOf(InvalidRepaymentAccountException.class)
+                .hasMessage("The repayment account must use the loan currency USD");
+    }
+
+    @Test
+    void repaymentAccountOfAPaidOffLoanCannotBeChanged() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+        loan.getLedgerAccount().close();
+        Account newAccount = TestFixtures.currentAccount("12345678900988", "d".repeat(32), customer, CurrencyCode.USD);
+
+        assertThatThrownBy(() -> loan.changeRepaymentAccount(newAccount))
+                .isInstanceOf(LoanPaidOffException.class);
     }
 
     @Test

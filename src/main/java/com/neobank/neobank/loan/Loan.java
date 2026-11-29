@@ -1,6 +1,7 @@
 package com.neobank.neobank.loan;
 
 import com.neobank.neobank.account.Account;
+import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
@@ -150,6 +151,26 @@ public class Loan extends BaseEntity {
         }
 
         this.disbursementTransaction = disbursementTransaction;
+    }
+
+    public void changeRepaymentAccount(Account newRepaymentAccount) {
+        if(newRepaymentAccount == null) {
+            throw new IllegalArgumentException("Repayment account cannot be null");
+        }
+
+        if(getStatus() == LoanStatus.PAID_OFF) {
+            throw new LoanPaidOffException("The repayment account of a paid off loan cannot be changed");
+        }
+
+        if(newRepaymentAccount.getAccountType() != AccountType.CURRENT) {
+            throw new InvalidRepaymentAccountException("Loans can only be repaid from a current account");
+        }
+
+        if(newRepaymentAccount.getCurrency() != getCurrency()) {
+            throw new InvalidRepaymentAccountException("The repayment account must use the loan currency " + getCurrency());
+        }
+
+        this.repaymentAccount = newRepaymentAccount;
     }
 
     public List<LoanInstallment> getInstallments() {

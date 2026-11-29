@@ -3,6 +3,7 @@ package com.neobank.neobank.loan;
 import com.neobank.neobank.auth.SecurityConfig;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
+import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -36,6 +37,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -137,6 +139,38 @@ class LoanControllerTest {
                 .andExpect(jsonPath("$.disbursementAccountNumber").value("12345678900987"))
                 .andExpect(jsonPath("$.repaymentAccountNumber").value("12345678900988"))
                 .andExpect(jsonPath("$.installments").doesNotExist());
+    }
+
+    @Test
+    void changeRepaymentAccountReturnsTheUpdatedLoan() throws Exception {
+        LoanRepaymentAccountChangeRequest request = new LoanRepaymentAccountChangeRequest("12345678900988");
+        given(loanService.changeRepaymentAccount(LOAN_REFERENCE, request, EMAIL)).willReturn(loanResponse());
+
+        mockMvc.perform(put("/api/loans/{loanReference}/repayment-account", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.repaymentAccountNumber").value("12345678900988"));
+    }
+
+    @Test
+    void changeRepaymentAccountRejectsAnInvalidAccountNumber() throws Exception {
+        mockMvc.perform(put("/api/loans/{loanReference}/repayment-account", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoanRepaymentAccountChangeRequest("1234"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.accountNumber").exists());
+
+        mockMvc.perform(put("/api/loans/{loanReference}/repayment-account", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoanRepaymentAccountChangeRequest(null))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.accountNumber").exists());
+
+        verifyNoInteractions(loanService);
     }
 
     @Test
