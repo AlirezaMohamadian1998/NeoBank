@@ -145,6 +145,26 @@ class TransactionHistoryControllerTest {
     }
 
     @Test
+    void pageSizeAboveTheMaximumIsCappedAtOneHundred() throws Exception {
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+
+        given(transactionHistoryService.getHistoryByAccount(any(), anyString(), any()))
+                .willReturn(Page.empty());
+
+        mockMvc.perform(get("/api/transactions")
+                        .param("accountNumber", "12345678900987")
+                        .param("size", "1000")
+                        .with(jwt().jwt(jwt -> jwt.subject("customer@example.com"))))
+                .andExpect(status().isOk());
+
+        verify(transactionHistoryService)
+                .getHistoryByAccount(any(), eq("customer@example.com"), pageableCaptor.capture());
+
+        assertThat(pageableCaptor.getValue().getPageSize())
+                .isEqualTo(100);
+    }
+
+    @Test
     void historyBindsFiltersAndPagination() throws Exception {
         ArgumentCaptor<TransactionHistoryFilter> filterCaptor = ArgumentCaptor.forClass(TransactionHistoryFilter.class);
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
