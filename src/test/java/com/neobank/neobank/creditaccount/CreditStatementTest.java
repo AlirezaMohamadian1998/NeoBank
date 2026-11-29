@@ -173,6 +173,12 @@ class CreditStatementTest {
         statement.chargeLateFee(lateFee);
 
         assertThat(statement.getLateFeeTransaction()).isSameAs(lateFee);
+        assertThat(statement.getLateFeeCharged()).isEqualTo(new BigDecimal("25.00"));
+    }
+
+    @Test
+    void lateFeeChargedIsZeroWithoutALateFee() {
+        assertThat(statement(new BigDecimal("0.00"), null).getLateFeeCharged()).isEqualTo(new BigDecimal("0.00"));
     }
 
     @Test

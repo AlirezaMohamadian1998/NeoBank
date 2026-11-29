@@ -118,6 +118,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.statementDate").value(creditAccount.getNextStatementDate().toString()))
                 .andExpect(jsonPath("$.closingBalance").value(0.00))
                 .andExpect(jsonPath("$.interestCharged").value(0.00))
+                .andExpect(jsonPath("$.lateFeeCharged").value(0.00))
                 .andExpect(jsonPath("$.currency").value("TRY"));
     }
 

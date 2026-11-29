@@ -149,6 +149,23 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void statementShowsTheLateFeeChargedForIt() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        purchase(issued.cardReference(), "30000.00", "2".repeat(32), "2026-01-20T10:00:00Z");
+        close(issued.cardReference(), "2026-02-15T00:15:00Z");
+        String statementReference = statements().getFirst().getStatementReference();
+
+        close(issued.cardReference(), "2026-03-13T00:15:00Z");
+
+        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}",
+                        issued.cardReference(), statementReference)
+                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minimumPayment").value(900.00))
+                .andExpect(jsonPath("$.lateFeeCharged").value(750.00));
+    }
+
+    @Test
     void transactionsListTheWholeCreditLedgerNewestFirst() throws Exception {
         CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
 

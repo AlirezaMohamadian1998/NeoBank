@@ -148,6 +148,10 @@ public class CreditStatement extends BaseEntity {
         this.lateFeeTransaction = lateFeeTransaction;
     }
 
+    public BigDecimal getLateFeeCharged() {
+        return lateFeeTransaction == null ? BigDecimal.ZERO.setScale(2) : lateFeeTransaction.getRequestedAmount();
+    }
+
     private static BigDecimal validatedNonNegativeAmount(BigDecimal amount, String fieldName) {
         BigDecimal validatedAmount = validatedAmount(amount, fieldName);
 

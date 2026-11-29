@@ -345,6 +345,7 @@ class CreditCardControllerTest {
                 .andExpect(jsonPath("$.averageDailyBalance").value(535.71))
                 .andExpect(jsonPath("$.interestCharged").value(10.27))
                 .andExpect(jsonPath("$.minimumPayment").value(25.00))
+                .andExpect(jsonPath("$.lateFeeCharged").value(25.00))
                 .andExpect(jsonPath("$.currency").value("USD"));
     }
 
@@ -456,6 +457,7 @@ class CreditCardControllerTest {
                 new BigDecimal("510.27"),
                 new BigDecimal("535.71"),
                 new BigDecimal("10.27"),
+                new BigDecimal("25.00"),
                 new BigDecimal("25.00"),
                 CurrencyCode.USD
         );

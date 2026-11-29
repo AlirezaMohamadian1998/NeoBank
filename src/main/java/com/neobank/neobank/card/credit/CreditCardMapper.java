@@ -68,6 +68,7 @@ public class CreditCardMapper {
                 statement.getAverageDailyBalance(),
                 statement.getInterestCharged(),
                 statement.getMinimumPayment(),
+                statement.getLateFeeCharged(),
                 statement.getCreditAccount().getCurrency()
         );
     }
