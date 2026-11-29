@@ -39,8 +39,8 @@ class LoanApiIntegrationTest extends TransactionApiIntegrationTestSupport {
     }
 
     @Test
-    void ownerSeesTheLoanWithItsScheduleAndStatuses() throws Exception {
-        Loan loan = loanRepository.save(loan("a".repeat(32), "b".repeat(32), customer, account, LocalDate.of(2026, 1, 15)));
+    void ownerSeesTheLoanWithoutItsSchedule() throws Exception {
+        Loan loan = loanRepository.save(loan("a".repeat(32), "b".repeat(32), customer, account, LocalDate.of(2026, 1, 15), 12));
 
         mockMvc.perform(get("/api/loans/{loanReference}", loan.getLoanReference())
                         .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
@@ -57,19 +57,55 @@ class LoanApiIntegrationTest extends TransactionApiIntegrationTestSupport {
                 .andExpect(jsonPath("$.overdue").value(true))
                 .andExpect(jsonPath("$.disbursementAccountNumber").value(account.getAccountNumber()))
                 .andExpect(jsonPath("$.repaymentAccountNumber").value(account.getAccountNumber()))
-                .andExpect(jsonPath("$.installments.length()").value(12))
-                .andExpect(jsonPath("$.installments[0].dueDate").value("2026-02-15"))
-                .andExpect(jsonPath("$.installments[0].status").value("OVERDUE"))
-                .andExpect(jsonPath("$.installments[1].status").value("OVERDUE"))
-                .andExpect(jsonPath("$.installments[2].dueDate").value("2026-04-15"))
-                .andExpect(jsonPath("$.installments[2].status").value("DUE"))
-                .andExpect(jsonPath("$.installments[3].status").value("SCHEDULED"))
-                .andExpect(jsonPath("$.installments[11].dueDate").value("2027-01-15"));
+                .andExpect(jsonPath("$.installments").doesNotExist());
+    }
+
+    @Test
+    void ownerSeesTheScheduleWithStatusesInPagesOfTwelve() throws Exception {
+        Loan loan = loanRepository.save(loan("a".repeat(32), "b".repeat(32), customer, account, LocalDate.of(2026, 1, 15), 24));
+
+        mockMvc.perform(get("/api/loans/{loanReference}/installments", loan.getLoanReference())
+                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(12))
+                .andExpect(jsonPath("$.content[0].installmentNumber").value(1))
+                .andExpect(jsonPath("$.content[0].dueDate").value("2026-02-15"))
+                .andExpect(jsonPath("$.content[0].status").value("OVERDUE"))
+                .andExpect(jsonPath("$.content[1].status").value("OVERDUE"))
+                .andExpect(jsonPath("$.content[2].dueDate").value("2026-04-15"))
+                .andExpect(jsonPath("$.content[2].status").value("DUE"))
+                .andExpect(jsonPath("$.content[3].status").value("SCHEDULED"))
+                .andExpect(jsonPath("$.content[11].installmentNumber").value(12))
+                .andExpect(jsonPath("$.page.totalElements").value(24))
+                .andExpect(jsonPath("$.page.totalPages").value(2));
+
+        mockMvc.perform(get("/api/loans/{loanReference}/installments", loan.getLoanReference())
+                        .param("page", "1")
+                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(12))
+                .andExpect(jsonPath("$.content[0].installmentNumber").value(13))
+                .andExpect(jsonPath("$.content[11].installmentNumber").value(24))
+                .andExpect(jsonPath("$.content[11].dueDate").value("2028-01-15"));
+    }
+
+    @Test
+    void customerCannotSeeAnotherCustomersSchedule() throws Exception {
+        Loan loan = loanRepository.save(loan("a".repeat(32), "b".repeat(32), customer, account, LocalDate.of(2026, 4, 15), 12));
+
+        mockMvc.perform(get("/api/loans/{loanReference}/installments", loan.getLoanReference())
+                        .with(jwt().jwt(jwt -> jwt.subject("other@example.com"))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Loan not found"));
+
+        mockMvc.perform(get("/api/loans/{loanReference}/installments", "c".repeat(32))
+                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                .andExpect(status().isNotFound());
     }
 
     @Test
     void customerCannotSeeAnotherCustomersLoan() throws Exception {
-        Loan loan = loanRepository.save(loan("a".repeat(32), "b".repeat(32), customer, account, LocalDate.of(2026, 4, 15)));
+        Loan loan = loanRepository.save(loan("a".repeat(32), "b".repeat(32), customer, account, LocalDate.of(2026, 4, 15), 12));
 
         mockMvc.perform(get("/api/loans/{loanReference}", loan.getLoanReference())
                         .with(jwt().jwt(jwt -> jwt.subject("other@example.com"))))
@@ -91,9 +127,9 @@ class LoanApiIntegrationTest extends TransactionApiIntegrationTestSupport {
         Account otherAccount = accountRepository.save(
                 TestFixtures.currentAccount("98765432100123", "d".repeat(32), otherCustomer, CurrencyCode.TRY));
 
-        loanRepository.save(loan("1".repeat(32), "e".repeat(32), customer, account, LocalDate.of(2026, 1, 15)));
-        loanRepository.save(loan("2".repeat(32), "f".repeat(32), otherCustomer, otherAccount, LocalDate.of(2026, 4, 15)));
-        loanRepository.save(loan("3".repeat(32), "0".repeat(32), customer, account, LocalDate.of(2026, 4, 15)));
+        loanRepository.save(loan("1".repeat(32), "e".repeat(32), customer, account, LocalDate.of(2026, 1, 15), 12));
+        loanRepository.save(loan("2".repeat(32), "f".repeat(32), otherCustomer, otherAccount, LocalDate.of(2026, 4, 15), 12));
+        loanRepository.save(loan("3".repeat(32), "0".repeat(32), customer, account, LocalDate.of(2026, 4, 15), 12));
 
         mockMvc.perform(get("/api/loans")
                         .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
@@ -108,7 +144,7 @@ class LoanApiIntegrationTest extends TransactionApiIntegrationTestSupport {
                 .andExpect(jsonPath("$.page.totalElements").value(2));
     }
 
-    private static Loan loan(String loanReference, String ledgerReference, Customer owner, Account account, LocalDate disbursedOn) {
+    private static Loan loan(String loanReference, String ledgerReference, Customer owner, Account account, LocalDate disbursedOn, int termMonths) {
         return Loan.createNew(
                 loanReference,
                 ledgerReference,
@@ -117,7 +153,7 @@ class LoanApiIntegrationTest extends TransactionApiIntegrationTestSupport {
                 account,
                 new BigDecimal("20000.00"),
                 new BigDecimal("0.4499"),
-                12,
+                termMonths,
                 disbursedOn
         );
     }

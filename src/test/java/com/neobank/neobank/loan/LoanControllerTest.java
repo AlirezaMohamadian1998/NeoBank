@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -26,9 +27,11 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -78,7 +81,7 @@ class LoanControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(header().doesNotExist("Location"))
                 .andExpect(jsonPath("$.loanReference").value(LOAN_REFERENCE))
-                .andExpect(jsonPath("$.installments.length()").value(1));
+                .andExpect(jsonPath("$.installments").doesNotExist());
     }
 
     @ParameterizedTest
@@ -121,7 +124,7 @@ class LoanControllerTest {
     }
 
     @Test
-    void getLoanReturnsTheLoanWithItsSchedule() throws Exception {
+    void getLoanReturnsTheLoanWithoutItsSchedule() throws Exception {
         given(loanService.getLoan(LOAN_REFERENCE, EMAIL)).willReturn(loanResponse());
 
         mockMvc.perform(get("/api/loans/{loanReference}", LOAN_REFERENCE)
@@ -133,10 +136,55 @@ class LoanControllerTest {
                 .andExpect(jsonPath("$.nextDueDate").value("2026-02-15"))
                 .andExpect(jsonPath("$.disbursementAccountNumber").value("12345678900987"))
                 .andExpect(jsonPath("$.repaymentAccountNumber").value("12345678900988"))
-                .andExpect(jsonPath("$.installments[0].installmentNumber").value(1))
-                .andExpect(jsonPath("$.installments[0].principalAmount").value(788.49))
-                .andExpect(jsonPath("$.installments[0].interestAmount").value(100.00))
-                .andExpect(jsonPath("$.installments[0].status").value("SCHEDULED"));
+                .andExpect(jsonPath("$.installments").doesNotExist());
+    }
+
+    @Test
+    void getInstallmentsReturnsAPageOfTheSchedule() throws Exception {
+        given(loanService.getInstallments(eq(LOAN_REFERENCE), eq(EMAIL), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(new LoanInstallmentResponse(
+                        1,
+                        LocalDate.of(2026, 2, 15),
+                        new BigDecimal("788.49"),
+                        new BigDecimal("100.00"),
+                        new BigDecimal("888.49"),
+                        LoanInstallmentStatus.SCHEDULED
+                ))));
+
+        mockMvc.perform(get("/api/loans/{loanReference}/installments", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].installmentNumber").value(1))
+                .andExpect(jsonPath("$.content[0].dueDate").value("2026-02-15"))
+                .andExpect(jsonPath("$.content[0].principalAmount").value(788.49))
+                .andExpect(jsonPath("$.content[0].interestAmount").value(100.00))
+                .andExpect(jsonPath("$.content[0].amount").value(888.49))
+                .andExpect(jsonPath("$.content[0].status").value("SCHEDULED"))
+                .andExpect(jsonPath("$.page.totalElements").value(1));
+    }
+
+    @Test
+    void getInstallmentsUsesPagesOfTwelveByDefault() throws Exception {
+        given(loanService.getInstallments(eq(LOAN_REFERENCE), eq(EMAIL), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of()));
+
+        mockMvc.perform(get("/api/loans/{loanReference}/installments", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(loanService).getInstallments(eq(LOAN_REFERENCE), eq(EMAIL), pageable.capture());
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(12);
+        assertThat(pageable.getValue().getPageNumber()).isZero();
+    }
+
+    @Test
+    void getInstallmentsRejectsAnInvalidLoanReference() throws Exception {
+        mockMvc.perform(get("/api/loans/{loanReference}/installments", "not-a-reference")
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(loanService);
     }
 
     private static LoanResponse loanResponse() {
@@ -153,15 +201,7 @@ class LoanControllerTest {
                 new BigDecimal("888.49"),
                 false,
                 "12345678900987",
-                "12345678900988",
-                List.of(new LoanInstallmentResponse(
-                        1,
-                        LocalDate.of(2026, 2, 15),
-                        new BigDecimal("788.49"),
-                        new BigDecimal("100.00"),
-                        new BigDecimal("888.49"),
-                        LoanInstallmentStatus.SCHEDULED
-                ))
+                "12345678900988"
         );
     }
 
@@ -205,6 +245,9 @@ class LoanControllerTest {
                 .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/api/loans/{loanReference}", LOAN_REFERENCE))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/loans/{loanReference}/installments", LOAN_REFERENCE))
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(loanService);

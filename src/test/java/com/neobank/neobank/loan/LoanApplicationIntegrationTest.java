@@ -63,7 +63,7 @@ class LoanApplicationIntegrationTest extends TransactionApiIntegrationTestSuppor
     }
 
     @Test
-    void applicationPaysThePrincipalOutAndReturnsTheSchedule() throws Exception {
+    void applicationPaysThePrincipalOutAndCreatesTheSchedule() throws Exception {
         apply(request("20000.00", 12, account, account), IDEMPOTENCY_KEY)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
@@ -73,9 +73,7 @@ class LoanApplicationIntegrationTest extends TransactionApiIntegrationTestSuppor
                 .andExpect(jsonPath("$.termMonths").value(12))
                 .andExpect(jsonPath("$.outstandingPrincipal").value(20000.00))
                 .andExpect(jsonPath("$.nextDueDate").value("2026-05-15"))
-                .andExpect(jsonPath("$.overdue").value(false))
-                .andExpect(jsonPath("$.installments.length()").value(12))
-                .andExpect(jsonPath("$.installments[0].status").value("SCHEDULED"));
+                .andExpect(jsonPath("$.overdue").value(false));
 
         assertThat(balanceOf(account)).isEqualByComparingTo("20000.00");
 
@@ -83,6 +81,7 @@ class LoanApplicationIntegrationTest extends TransactionApiIntegrationTestSuppor
             Loan loan = loanRepository.findAll().getFirst();
             BankTransaction disbursement = loan.getDisbursementTransaction();
 
+            assertThat(loan.getInstallments()).hasSize(12);
             assertThat(loan.getLedgerAccount().getBalance()).isEqualByComparingTo("20000.00");
             assertThat(disbursement.getTransactionType()).isEqualTo(TransactionType.LOAN_DISBURSEMENT);
             assertThat(disbursement.getEntries())
@@ -104,7 +103,7 @@ class LoanApplicationIntegrationTest extends TransactionApiIntegrationTestSuppor
         apply(request("20000.00", termMonths, account, account), IDEMPOTENCY_KEY)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.annualInterestRate").value(expectedRate))
-                .andExpect(jsonPath("$.installments.length()").value(termMonths));
+                .andExpect(jsonPath("$.termMonths").value(termMonths));
     }
 
     @Test

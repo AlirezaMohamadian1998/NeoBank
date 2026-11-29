@@ -1,12 +1,14 @@
 package com.neobank.neobank.loan;
 
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
+import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -47,5 +49,16 @@ public class LoanController {
             @AuthenticationPrincipal Jwt jwt
     ) {
         return ResponseEntity.ok(loanService.getLoan(loanReference, jwt.getSubject()));
+    }
+
+    @GetMapping("/{loanReference}/installments")
+    public ResponseEntity<PagedModel<LoanInstallmentResponse>> getInstallments(
+            @PathVariable
+            @Pattern(regexp = "[a-f0-9]{32}", message = "Loan reference must be 32 hexadecimal characters")
+            String loanReference,
+            @AuthenticationPrincipal Jwt jwt,
+            @PageableDefault(size = 12) Pageable pageable
+    ) {
+        return ResponseEntity.ok(new PagedModel<>(loanService.getInstallments(loanReference, jwt.getSubject(), pageable)));
     }
 }

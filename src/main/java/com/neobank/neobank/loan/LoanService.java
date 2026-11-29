@@ -15,6 +15,7 @@ import com.neobank.neobank.idempotency.RequestHasher;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
+import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -42,6 +43,8 @@ import java.util.Optional;
 public class LoanService {
 
     private final LoanRepository loanRepository;
+
+    private final LoanInstallmentRepository loanInstallmentRepository;
 
     private final CustomerRepository customerRepository;
 
@@ -179,6 +182,18 @@ public class LoanService {
                 .orElseThrow(() -> new LoanNotFoundException("Loan not found"));
 
         return LoanMapper.toResponse(loan, LocalDate.now(clock));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<LoanInstallmentResponse> getInstallments(String loanReference, String email, Pageable pageable) {
+        if(!loanRepository.existsByLoanReferenceAndCustomer_EmailIgnoreCase(loanReference, email)) {
+            throw new LoanNotFoundException("Loan not found");
+        }
+
+        LocalDate today = LocalDate.now(clock);
+
+        return loanInstallmentRepository.findByLoan_LoanReferenceOrderByInstallmentNumber(loanReference, pageable)
+                .map(installment -> LoanMapper.toInstallmentResponse(installment, today));
     }
 
     @Transactional(readOnly = true)

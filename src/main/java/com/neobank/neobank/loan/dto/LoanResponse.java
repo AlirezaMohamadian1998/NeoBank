@@ -5,7 +5,6 @@ import com.neobank.neobank.shared.money.CurrencyCode;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.List;
 
 public record LoanResponse(
         String loanReference,
@@ -20,7 +19,6 @@ public record LoanResponse(
         BigDecimal nextInstallmentAmount,
         boolean overdue,
         String disbursementAccountNumber,
-        String repaymentAccountNumber,
-        List<LoanInstallmentResponse> installments
+        String repaymentAccountNumber
 ) {
 }

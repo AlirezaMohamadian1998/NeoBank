@@ -45,17 +45,18 @@ public class LoanMapper {
                 nextUnpaidInstallment.map(LoanInstallment::getAmount).orElse(null),
                 loan.hasOverdueInstallment(today),
                 loan.getDisbursementAccount().getAccountNumber(),
-                loan.getRepaymentAccount().getAccountNumber(),
-                loan.getInstallments().stream()
-                        .map(installment -> new LoanInstallmentResponse(
-                                installment.getInstallmentNumber(),
-                                installment.getDueDate(),
-                                installment.getPrincipalAmount(),
-                                installment.getInterestAmount(),
-                                installment.getAmount(),
-                                installment.getStatus(today)
-                        ))
-                        .toList()
+                loan.getRepaymentAccount().getAccountNumber()
+        );
+    }
+
+    public static LoanInstallmentResponse toInstallmentResponse(LoanInstallment installment, LocalDate today) {
+        return new LoanInstallmentResponse(
+                installment.getInstallmentNumber(),
+                installment.getDueDate(),
+                installment.getPrincipalAmount(),
+                installment.getInterestAmount(),
+                installment.getAmount(),
+                installment.getStatus(today)
         );
     }
 }

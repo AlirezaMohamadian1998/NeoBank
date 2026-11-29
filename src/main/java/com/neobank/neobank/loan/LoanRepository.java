@@ -19,6 +19,8 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
     @EntityGraph(attributePaths = {"ledgerAccount", "disbursementAccount", "repaymentAccount", "installments"})
     Optional<Loan> findByLoanReferenceAndCustomer_EmailIgnoreCase(String loanReference, String email);
 
+    boolean existsByLoanReferenceAndCustomer_EmailIgnoreCase(String loanReference, String email);
+
     @EntityGraph(attributePaths = "ledgerAccount")
     Page<Loan> findAllByCustomer_EmailIgnoreCaseOrderByCreatedAtDescIdDesc(String email, Pageable pageable);
 
