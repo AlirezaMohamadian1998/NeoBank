@@ -3,6 +3,7 @@ package com.neobank.neobank.loan;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.LedgerAccount;
+import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.persistence.BaseEntity;
@@ -19,6 +20,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 @Entity
 @Getter
@@ -139,6 +141,29 @@ public class Loan extends BaseEntity {
 
     public CurrencyCode getCurrency() {
         return ledgerAccount.getCurrency();
+    }
+
+    public LoanStatus getStatus() {
+        return ledgerAccount.getStatus() == LedgerAccountStatus.CLOSED ? LoanStatus.PAID_OFF : LoanStatus.ACTIVE;
+    }
+
+    public BigDecimal getOutstandingPrincipal() {
+        return ledgerAccount.getBalance();
+    }
+
+    public BigDecimal getInstallmentAmount() {
+        return installments.getFirst().getAmount();
+    }
+
+    public Optional<LoanInstallment> getNextUnpaidInstallment() {
+        return installments.stream()
+                .filter(installment -> installment.getRepaymentTransaction() == null)
+                .findFirst();
+    }
+
+    public boolean hasOverdueInstallment(LocalDate today) {
+        return installments.stream()
+                .anyMatch(installment -> installment.getStatus(today) == LoanInstallmentStatus.OVERDUE);
     }
 
     // Standard amortization: equal installments, and the last one takes the rounding remainder.

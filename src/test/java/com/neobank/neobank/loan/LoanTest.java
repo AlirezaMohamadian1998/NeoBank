@@ -116,6 +116,51 @@ class LoanTest {
     }
 
     @Test
+    void newLoanIsActiveAndPaidOffOnceItsLedgerIsClosed() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThat(loan.getStatus()).isEqualTo(LoanStatus.ACTIVE);
+
+        loan.getLedgerAccount().close();
+
+        assertThat(loan.getStatus()).isEqualTo(LoanStatus.PAID_OFF);
+    }
+
+    @Test
+    void outstandingPrincipalIsTheLedgerBalance() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        loan.getLedgerAccount().debit(new BigDecimal("10000.00"));
+
+        assertThat(loan.getOutstandingPrincipal()).isEqualByComparingTo("10000.00");
+    }
+
+    @Test
+    void installmentAmountIsTheScheduledMonthlyAmount() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThat(loan.getInstallmentAmount()).isEqualTo(new BigDecimal("888.49"));
+    }
+
+    @Test
+    void nextUnpaidInstallmentOfANewLoanIsTheFirst() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThat(loan.getNextUnpaidInstallment()).containsSame(loan.getInstallments().getFirst());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "2026-02-15, false",
+            "2026-02-16, true"
+    })
+    void loanIsOverdueOnceAnUnpaidInstallmentIsPastItsDueDate(LocalDate today, boolean expectedOverdue) {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThat(loan.hasOverdueInstallment(today)).isEqualTo(expectedOverdue);
+    }
+
+    @Test
     void principalTooSmallForTheTermIsRejected() {
         assertThatThrownBy(() -> loan(new BigDecimal("0.01"), new BigDecimal("0.12"), 60, LocalDate.of(2026, 1, 15)))
                 .isInstanceOf(IllegalArgumentException.class)
