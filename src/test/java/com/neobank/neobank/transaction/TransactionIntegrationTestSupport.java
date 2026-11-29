@@ -19,6 +19,7 @@ import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccountType;
+import com.neobank.neobank.loan.LoanRepository;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -71,6 +72,9 @@ public abstract class TransactionIntegrationTestSupport {
     @Autowired
     protected CardRefundDetailsRepository cardRefundDetailsRepository;
 
+    @Autowired
+    protected LoanRepository loanRepository;
+
     protected Account account;
     protected Customer customer;
     protected InternalAccount internalAccountTRY;
@@ -84,6 +88,7 @@ public abstract class TransactionIntegrationTestSupport {
         cardPurchaseDetailsRepository.deleteAll();
         cardDailySpendRepository.deleteAll();
         cardRepository.deleteAll();
+        loanRepository.deleteAll();
         ledgerEntryRepository.deleteAll();
         bankTransactionRepository.deleteAll();
         creditAccountRepository.deleteAll();

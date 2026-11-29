@@ -28,6 +28,7 @@ import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccountType;
+import com.neobank.neobank.loan.LoanRepository;
 import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.BankTransactionRepository;
@@ -113,6 +114,9 @@ public abstract class CardIntegrationTestSupport {
     protected BankTransactionRepository bankTransactionRepository;
 
     @Autowired
+    protected LoanRepository loanRepository;
+
+    @Autowired
     protected TransactionTemplate transactionTemplate;
 
     @Autowired
@@ -129,6 +133,7 @@ public abstract class CardIntegrationTestSupport {
         cardPurchaseDetailsRepository.deleteAll();
         cardDailySpendRepository.deleteAll();
         cardRepository.deleteAll();
+        loanRepository.deleteAll();
         ledgerEntryRepository.deleteAll();
         bankTransactionRepository.deleteAll();
         creditAccountRepository.deleteAll();

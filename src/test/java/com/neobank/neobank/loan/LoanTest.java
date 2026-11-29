@@ -1,0 +1,197 @@
+package com.neobank.neobank.loan;
+
+import com.neobank.neobank.account.Account;
+import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.ledger.LedgerAccount;
+import com.neobank.neobank.ledger.LedgerAccountStatus;
+import com.neobank.neobank.ledger.LedgerAccountType;
+import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.support.TestFixtures;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
+
+class LoanTest {
+
+    private static final String LOAN_REFERENCE = "a".repeat(32);
+
+    private static final String LEDGER_REFERENCE = "b".repeat(32);
+
+    private final Customer customer = TestFixtures.customer("customer@example.com");
+
+    private final Account account = TestFixtures.currentAccount("12345678900987", "c".repeat(32), customer, CurrencyCode.USD);
+
+    @Test
+    void createNewPreservesValuesAndCreatesAnActiveAssetLedger() {
+        Loan loan = loan(new BigDecimal("10000"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThat(loan.getLoanReference()).isEqualTo(LOAN_REFERENCE);
+        assertThat(loan.getCustomer()).isSameAs(customer);
+        assertThat(loan.getDisbursementAccount()).isSameAs(account);
+        assertThat(loan.getRepaymentAccount()).isSameAs(account);
+        assertThat(loan.getPrincipal()).isEqualTo(new BigDecimal("10000.00"));
+        assertThat(loan.getAnnualInterestRate()).isEqualTo(new BigDecimal("0.1200"));
+        assertThat(loan.getTermMonths()).isEqualTo(12);
+        assertThat(loan.getCurrency()).isEqualTo(CurrencyCode.USD);
+        assertThat(loan.getDisbursementTransaction()).isNull();
+
+        LedgerAccount ledgerAccount = loan.getLedgerAccount();
+        assertThat(ledgerAccount.getLedgerReference()).isEqualTo(LEDGER_REFERENCE);
+        assertThat(ledgerAccount.getType()).isEqualTo(LedgerAccountType.ASSET);
+        assertThat(ledgerAccount.isNegativeBalanceAllowed()).isFalse();
+        assertThat(ledgerAccount.getStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
+        assertThat(ledgerAccount.getBalance()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void scheduleHasEqualInstallmentsWithTheInterestOfTheRemainingPrincipal() {
+        List<LoanInstallment> installments =
+                loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15)).getInstallments();
+
+        assertThat(installments).hasSize(12);
+        assertThat(installments).extracting(LoanInstallment::getInstallmentNumber)
+                .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+
+        assertThat(installments.getFirst().getInterestAmount()).isEqualTo(new BigDecimal("100.00"));
+        assertThat(installments.getFirst().getPrincipalAmount()).isEqualTo(new BigDecimal("788.49"));
+        assertThat(installments.get(1).getInterestAmount()).isEqualTo(new BigDecimal("92.12"));
+        assertThat(installments.get(1).getPrincipalAmount()).isEqualTo(new BigDecimal("796.37"));
+
+        assertThat(installments.subList(0, 11))
+                .extracting(LoanInstallment::getAmount)
+                .containsOnly(new BigDecimal("888.49"));
+    }
+
+    @Test
+    void lastInstallmentTakesTheRoundingRemainderSoThePrincipalIsRepaidExactly() {
+        List<LoanInstallment> installments =
+                loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15)).getInstallments();
+
+        BigDecimal repaidPrincipal = installments.stream()
+                .map(LoanInstallment::getPrincipalAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        assertThat(repaidPrincipal).isEqualTo(new BigDecimal("10000.00"));
+        assertThat(installments.getLast().getAmount())
+                .isCloseTo(new BigDecimal("888.49"), within(new BigDecimal("0.10")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "2026-01-15, 2026-02-15, 2026-03-15, 2027-01-15",
+            "2026-01-28, 2026-02-28, 2026-03-28, 2027-01-28",
+            "2026-01-31, 2026-02-28, 2026-03-28, 2027-01-28"
+    })
+    void installmentsAreDueMonthlyOnTheDisbursementDayCappedAtThe28th(
+            LocalDate disbursedOn,
+            LocalDate firstDueDate,
+            LocalDate secondDueDate,
+            LocalDate lastDueDate
+    ) {
+        List<LoanInstallment> installments =
+                loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, disbursedOn).getInstallments();
+
+        assertThat(installments.getFirst().getDueDate()).isEqualTo(firstDueDate);
+        assertThat(installments.get(1).getDueDate()).isEqualTo(secondDueDate);
+        assertThat(installments.getLast().getDueDate()).isEqualTo(lastDueDate);
+    }
+
+    @Test
+    void oneMonthLoanIsRepaidInOneInstallmentWithOneMonthOfInterest() {
+        List<LoanInstallment> installments =
+                loan(new BigDecimal("1200.00"), new BigDecimal("0.12"), 1, LocalDate.of(2026, 1, 15)).getInstallments();
+
+        assertThat(installments).hasSize(1);
+        assertThat(installments.getFirst().getPrincipalAmount()).isEqualTo(new BigDecimal("1200.00"));
+        assertThat(installments.getFirst().getInterestAmount()).isEqualTo(new BigDecimal("12.00"));
+    }
+
+    @Test
+    void principalTooSmallForTheTermIsRejected() {
+        assertThatThrownBy(() -> loan(new BigDecimal("0.01"), new BigDecimal("0.12"), 60, LocalDate.of(2026, 1, 15)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Principal is too small for the term");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "100.001"})
+    void invalidPrincipalIsRejected(String principal) {
+        assertThatThrownBy(() -> loan(new BigDecimal(principal), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-0.01", "1", "0.12345"})
+    void invalidAnnualInterestRateIsRejected(String rate) {
+        assertThatThrownBy(() -> loan(new BigDecimal("10000.00"), new BigDecimal(rate), 12, LocalDate.of(2026, 1, 15)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void termOfLessThanOneMonthIsRejected(int termMonths) {
+        assertThatThrownBy(() -> loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), termMonths, LocalDate.of(2026, 1, 15)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Term must be at least one month");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"})
+    void invalidLoanReferenceIsRejected(String loanReference) {
+        assertThatThrownBy(() -> Loan.createNew(
+                loanReference,
+                LEDGER_REFERENCE,
+                customer,
+                account,
+                account,
+                new BigDecimal("10000.00"),
+                new BigDecimal("0.12"),
+                12,
+                LocalDate.of(2026, 1, 15)
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Loan reference must be exactly 32 hexadecimal characters");
+    }
+
+    @Test
+    void accountsInDifferentCurrenciesAreRejected() {
+        Account euroAccount = TestFixtures.currentAccount("12345678900988", "d".repeat(32), customer, CurrencyCode.EUR);
+
+        assertThatThrownBy(() -> Loan.createNew(
+                LOAN_REFERENCE,
+                LEDGER_REFERENCE,
+                customer,
+                account,
+                euroAccount,
+                new BigDecimal("10000.00"),
+                new BigDecimal("0.12"),
+                12,
+                LocalDate.of(2026, 1, 15)
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Disbursement and repayment accounts must use the same currency");
+    }
+
+    private Loan loan(BigDecimal principal, BigDecimal annualInterestRate, int termMonths, LocalDate disbursedOn) {
+        return Loan.createNew(
+                LOAN_REFERENCE,
+                LEDGER_REFERENCE,
+                customer,
+                account,
+                account,
+                principal,
+                annualInterestRate,
+                termMonths,
+                disbursedOn
+        );
+    }
+}
