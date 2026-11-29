@@ -86,3 +86,31 @@ credit-account:
     EUR: 25.00
     GBP: 25.00
     TRY: 750.00
+
+loan:
+  min-term-months: 6
+  max-term-months: 60
+  max-active-loans: 2
+  currencies:
+    USD: &standard-loan-terms
+      min-principal: 500.00
+      max-principal: 50000.00
+      rate-bands:
+        - max-term-months: 12
+          annual-interest-rate: 0.0999
+        - max-term-months: 36
+          annual-interest-rate: 0.1299
+        - max-term-months: 60
+          annual-interest-rate: 0.1499
+    EUR: *standard-loan-terms
+    GBP: *standard-loan-terms
+    TRY:
+      min-principal: 15000.00
+      max-principal: 1500000.00
+      rate-bands:
+        - max-term-months: 12
+          annual-interest-rate: 0.4499
+        - max-term-months: 36
+          annual-interest-rate: 0.4999
+        - max-term-months: 60
+          annual-interest-rate: 0.5499
