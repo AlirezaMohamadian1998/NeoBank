@@ -2,6 +2,7 @@ package com.neobank.neobank.loan;
 
 import com.neobank.neobank.shared.persistence.BaseEntity;
 import com.neobank.neobank.transaction.BankTransaction;
+import com.neobank.neobank.transaction.TransactionType;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -52,6 +53,27 @@ public class LoanInstallment extends BaseEntity {
         this.dueDate = dueDate;
         this.principalAmount = principalAmount;
         this.interestAmount = interestAmount;
+    }
+
+    public void recordPayment(BankTransaction interestTransaction, BankTransaction repaymentTransaction) {
+        if(this.repaymentTransaction != null) {
+            throw new IllegalStateException("Installment is already paid");
+        }
+
+        if(repaymentTransaction == null || repaymentTransaction.getTransactionType() != TransactionType.LOAN_REPAYMENT) {
+            throw new IllegalArgumentException("Repayment transaction must be of type LOAN_REPAYMENT");
+        }
+
+        if((interestAmount.signum() > 0) != (interestTransaction != null)) {
+            throw new IllegalArgumentException("An interest transaction is required exactly when the installment has interest");
+        }
+
+        if(interestTransaction != null && interestTransaction.getTransactionType() != TransactionType.LOAN_INTEREST) {
+            throw new IllegalArgumentException("Interest transaction must be of type LOAN_INTEREST");
+        }
+
+        this.interestTransaction = interestTransaction;
+        this.repaymentTransaction = repaymentTransaction;
     }
 
     public BigDecimal getAmount() {
