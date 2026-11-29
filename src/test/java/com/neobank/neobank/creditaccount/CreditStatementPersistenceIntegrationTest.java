@@ -72,6 +72,26 @@ class CreditStatementPersistenceIntegrationTest extends TransactionIntegrationTe
     }
 
     @Test
+    void lateFeeIsLinkedToAnExistingStatement() {
+        CreditAccount creditAccount = creditAccountRepository.save(creditAccount("55".repeat(7), "5".repeat(32)));
+        CreditStatement statement = creditStatementRepository.save(statement("a".repeat(32), creditAccount, LocalDate.of(2026, 2, 15)));
+        BankTransaction lateFeeTransaction = bankTransactionRepository.save(BankTransaction.createNew(
+                new BigDecimal("25.00"),
+                CurrencyCode.TRY,
+                TransactionType.CREDIT_CARD_LATE_FEE,
+                "b".repeat(32),
+                null
+        ));
+
+        statement.chargeLateFee(lateFeeTransaction);
+        creditStatementRepository.save(statement);
+
+        CreditStatement reloaded = creditStatementRepository.findById(statement.getId()).orElseThrow();
+
+        assertThat(reloaded.getLateFeeTransaction().getId()).isEqualTo(lateFeeTransaction.getId());
+    }
+
+    @Test
     void secondStatementForTheSameDateIsRejected() {
         CreditAccount creditAccount = creditAccountRepository.save(creditAccount("55".repeat(7), "5".repeat(32)));
         creditStatementRepository.save(statement("a".repeat(32), creditAccount, LocalDate.of(2026, 2, 15)));

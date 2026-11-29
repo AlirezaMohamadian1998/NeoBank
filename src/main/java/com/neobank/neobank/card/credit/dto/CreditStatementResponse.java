@@ -15,6 +15,7 @@ public record CreditStatementResponse(
         BigDecimal averageDailyBalance,
         BigDecimal interestCharged,
         BigDecimal minimumPayment,
+        BigDecimal lateFeeCharged,
         CurrencyCode currency
 ) {
 }

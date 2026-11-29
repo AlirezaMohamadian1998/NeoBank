@@ -36,13 +36,24 @@ public record CreditAccountProperties(
 
         @Min(1)
         @Max(27)
-        int paymentDueDays
+        int paymentDueDays,
+
+        @NotNull
+        Map<CurrencyCode, @NotNull @Positive @Digits(integer = 17, fraction = 2) BigDecimal> lateFees
 ) {
 
     public CreditAccountProperties {
-        defaultCreditLimits = defaultCreditLimits == null ? null : Map.copyOf(defaultCreditLimits);
-        defaultAnnualInterestRates = defaultAnnualInterestRates == null ? null : Map.copyOf(defaultAnnualInterestRates);
-        minimumPaymentFloors = minimumPaymentFloors == null ? null : Map.copyOf(minimumPaymentFloors);
+        defaultCreditLimits =
+                defaultCreditLimits == null ? null : Map.copyOf(defaultCreditLimits);
+
+        defaultAnnualInterestRates =
+                defaultAnnualInterestRates == null ? null : Map.copyOf(defaultAnnualInterestRates);
+
+        minimumPaymentFloors =
+                minimumPaymentFloors == null ? null : Map.copyOf(minimumPaymentFloors);
+
+        lateFees =
+                lateFees == null ? null : Map.copyOf(lateFees);
     }
 
     @AssertTrue(message = "credit-account.default-credit-limits must define a limit for every currency")
@@ -60,6 +71,11 @@ public record CreditAccountProperties(
         return minimumPaymentFloors == null || minimumPaymentFloors.keySet().containsAll(EnumSet.allOf(CurrencyCode.class));
     }
 
+    @AssertTrue(message = "credit-account.late-fees must define a fee for every currency")
+    public boolean isEveryLateFeeConfigured() {
+        return lateFees == null || lateFees.keySet().containsAll(EnumSet.allOf(CurrencyCode.class));
+    }
+
     public BigDecimal getDefaultCreditLimit(CurrencyCode currency) {
         return defaultCreditLimits.get(currency);
     }
@@ -70,5 +86,9 @@ public record CreditAccountProperties(
 
     public BigDecimal getMinimumPaymentFloor(CurrencyCode currency) {
         return minimumPaymentFloors.get(currency);
+    }
+
+    public BigDecimal getLateFee(CurrencyCode currency) {
+        return lateFees.get(currency);
     }
 }

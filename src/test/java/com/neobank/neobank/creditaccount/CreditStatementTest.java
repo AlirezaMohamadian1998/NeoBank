@@ -165,6 +165,50 @@ class CreditStatementTest {
                 .hasMessage("Interest transaction must be of type CREDIT_CARD_INTEREST");
     }
 
+    @Test
+    void chargeLateFeeLinksTheTransaction() {
+        CreditStatement statement = statement(new BigDecimal("0.00"), null);
+        BankTransaction lateFee = lateFeeTransaction("25.00");
+
+        statement.chargeLateFee(lateFee);
+
+        assertThat(statement.getLateFeeTransaction()).isSameAs(lateFee);
+        assertThat(statement.getLateFeeCharged()).isEqualTo(new BigDecimal("25.00"));
+    }
+
+    @Test
+    void lateFeeChargedIsZeroWithoutALateFee() {
+        assertThat(statement(new BigDecimal("0.00"), null).getLateFeeCharged()).isEqualTo(new BigDecimal("0.00"));
+    }
+
+    @Test
+    void chargeLateFeeRejectsASecondFee() {
+        CreditStatement statement = statement(new BigDecimal("0.00"), null);
+        statement.chargeLateFee(lateFeeTransaction("25.00"));
+
+        assertThatThrownBy(() -> statement.chargeLateFee(lateFeeTransaction("25.00")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("A late fee was already charged for this statement");
+    }
+
+    @Test
+    void chargeLateFeeRejectsTransactionOfAnotherType() {
+        CreditStatement statement = statement(new BigDecimal("0.00"), null);
+
+        assertThatThrownBy(() -> statement.chargeLateFee(interestTransaction("25.00")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Late fee transaction must be of type CREDIT_CARD_LATE_FEE");
+    }
+
+    @Test
+    void chargeLateFeeRejectsFeeAboveMinimumPayment() {
+        CreditStatement statement = statement(new BigDecimal("0.00"), null);
+
+        assertThatThrownBy(() -> statement.chargeLateFee(lateFeeTransaction("25.01")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Late fee cannot exceed the minimum payment");
+    }
+
     private CreditStatement statement(BigDecimal interestCharged, BankTransaction interestTransaction) {
         return CreditStatement.createNew(
                 STATEMENT_REFERENCE,
@@ -184,6 +228,12 @@ class CreditStatementTest {
     private static BankTransaction interestTransaction(String amount) {
         return BankTransaction.createNew(
                 new BigDecimal(amount), CurrencyCode.TRY, TransactionType.CREDIT_CARD_INTEREST, "b".repeat(32), null
+        );
+    }
+
+    private static BankTransaction lateFeeTransaction(String amount) {
+        return BankTransaction.createNew(
+                new BigDecimal(amount), CurrencyCode.TRY, TransactionType.CREDIT_CARD_LATE_FEE, "d".repeat(32), null
         );
     }
 }

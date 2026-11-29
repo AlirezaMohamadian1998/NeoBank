@@ -12,7 +12,7 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 - Card purchases at internal merchants and external merchants through settlement accounts, through one endpoint for both card types
 - Credit cards backed by a credit account with a credit limit, repayments from current accounts (cross-currency with an FX rate lock), credit balances after refunds, and payouts of a credit balance to a current account
 - Closing a credit account with a payoff quote: the balance plus interest up to the day, valid until midnight, paid off and closed in one step
-- Monthly credit card statements with a minimum payment and interest on the average daily balance, with a grace period, closed by a daily scheduled job
+- Monthly credit card statements with a minimum payment, interest on the average daily balance with a grace period, and a late fee when the minimum payment is missed, run by a daily scheduled job
 - Full refunds of card purchases by the merchant account's owner, at current FX rates for cross-currency purchases
 - Per-transaction and daily card spending limits, with bank defaults and maximums per currency that customers can adjust
 - Paginated and filterable transaction history for current accounts, credit cards, and single cards, plus the lines of each credit card statement
@@ -38,8 +38,9 @@ NeoBank is a Spring Boot monolith organized by feature.
 - A credit account owns an `ASSET` ledger account: the bank is owed what the customer spends. That ledger account is flagged to allow a negative balance, which is how a credit balance is stored; every other ledger account still rejects one.
 - Card spending limits live on the card, while daily usage is a separate running total per card and day. That total uses `@Version` and the same retries as ledger accounts, so concurrent purchases can't exceed the daily limit.
 - FX provider responses are validated, cached with Caffeine, and normalized to the requested base currency.
-- A daily scheduled job closes credit card statements. Each credit account is closed in its own transaction under a pessimistic row lock, and a unique constraint on the account and statement date backs it up, so several application instances can run the job at once without creating a statement twice.
+- A daily scheduled job closes credit card statements and charges late fees. Each credit account is handled in its own transaction under a pessimistic row lock, and a unique constraint on the account and statement date backs it up, so several application instances can run the job at once without creating a statement twice.
 - Interest is a `CREDIT_CARD_INTEREST` transaction that debits the credit account and credits an internal interest income account, a new `INCOME` ledger type.
+- A late fee is a `CREDIT_CARD_LATE_FEE` transaction that debits the credit account and credits an internal fee income account, also `INCOME`. It is linked to the statement it was charged for, and a statement can hold only one link, so running the job again never charges twice.
 - A credit account is closed when its ledger account is closed; there is no separate status. A closed ledger account rejects every posting.
 - A close takes a pessimistic lock on the credit account as the first query of its transaction, so two closes of the same card run one after the other and the second sees the first one's result.
 - Payoff quotes are kept in a Caffeine cache, keyed by customer, card, and quote ID, and each entry expires at its own `expiresAt`.
@@ -181,10 +182,10 @@ New cards start as `INACTIVE`. `PATCH /api/debit-cards/{cardReference}/status/{s
 ### Credit card statements
 
 - **Cycle.** Each credit account gets a statement once a month, on the day of the month it was opened, capped at the 28th. An account opened on January 31 gets statements on the 28th. A cycle runs from the previous statement date (or the opening date) up to, but not including, the next statement date.
-- **Job.** A job runs every day at 00:15 UTC and closes every account whose statement date has come. If the job missed days, it catches up and closes each missed cycle in order. The schedule can be changed with `credit-statements.cron`, and `scheduling.enabled: false` turns scheduling off. Days are UTC.
+- **Job.** A job runs every day at 00:15 UTC. It closes every account whose statement date has come, and charges the late fee on every statement whose due date was the day before. If the job missed days, it catches up and closes each missed cycle in order. The schedule can be changed with `credit-statements.cron`, and `scheduling.enabled: false` turns scheduling off. Days are UTC.
 - **Due date.** 25 days after the statement date (`credit-account.payment-due-days`). It matters twice:
   - Paying the statement's closing balance in full by the due date keeps the grace period.
-  - The minimum payment is due by then. Missing it has no consequence yet beyond the interest.
+  - Paying at least the minimum payment by the due date avoids the late fee.
 - **Paid in full** means that repayments and refunds between the statement date and the due date (inclusive) add up to at least the closing balance. A statement with a closing balance of 0 or less is always paid in full. New purchases made in that time don't have to be paid.
 - **Grace period.** It works like a switch:
   - It starts ON. While it's ON, a cycle has no interest.
@@ -194,8 +195,8 @@ New cards start as `INACTIVE`. `PATCH /api/debit-cards/{cardReference}/status/{s
 - **Interest** = the sum of the daily balances × annual rate / 365, rounded to 2 decimals. The daily balance is the balance at the end of each day. A day with a credit balance counts as 0. The rate is the bank default per currency (`credit-account.default-annual-interest-rates`). Interest is added to the balance, so unpaid interest is charged interest in later cycles.
 - **Interest can take the balance over the credit limit.**
 - **Minimum payment** = 3% of the closing balance (`minimum-payment-percent`), at least the currency's floor (`minimum-payment-floors`, for example 25 USD), and at most the closing balance. It's 0 when the closing balance is 0 or less.
-- A statement shows the period, statement date, due date, opening and closing balance, average daily balance, interest charged, minimum payment, and currency. `GET /api/credit-cards/{cardReference}/statements` lists them newest first, with pagination.
-- **Lines.** `GET /api/credit-cards/{cardReference}/statements/{statementReference}/lines` lists the movements of the cycle, oldest first, with pagination: purchases, refunds, repayments, and the statement's own interest charge as the last line. The opening balance plus the lines always equals the closing balance.
+- A statement shows the period, statement date, due date, opening and closing balance, average daily balance, interest charged, minimum payment, late fee charged, and currency. `GET /api/credit-cards/{cardReference}/statements` lists them newest first, with pagination.
+- **Lines.** `GET /api/credit-cards/{cardReference}/statements/{statementReference}/lines` lists the movements of the cycle, oldest first, with pagination: purchases, refunds, repayments, late fees, and the statement's own interest charge as the last line. The opening balance plus the lines always equals the closing balance.
 - A statement's interest is posted just after its statement date (when the job runs), so by date it falls in the next cycle. The lines put it on the statement that charged it, and leave the previous statement's interest out.
 
 #### Worked example
@@ -206,22 +207,23 @@ A USD card with a 24.99% annual rate, opened on January 15. Statements come on t
 |---|---|---|
 | Jan 20 | Buys 600 | ON |
 | **Feb 15** | **Statement 1**: closing 600, minimum 25, due Mar 12. First cycle, no interest. | ON |
-| Mar 12 | Due date of statement 1. Nothing paid. | turns OFF |
-| **Mar 15** | **Statement 2**: interest 11.50 (600 for 28 days), closing 611.50, minimum 25, due Apr 9. | OFF |
-| Mar 30 | Pays 611.50, statement 2 in full, before its due date. | stays OFF until the next cycle |
-| **Apr 15** | **Statement 3**: residual interest 6.28 (611.50 for the 15 days until the payment, 0 after), closing 6.28, minimum 6.28, due May 10. | turns ON |
-| Apr 20 | Pays 6.28, statement 3 in full. | ON |
+| Mar 1 | Pays 25, the minimum of statement 1, so there's no late fee. | ON |
+| Mar 12 | Due date of statement 1. Only 25 of 600 paid, so not in full. | turns OFF |
+| **Mar 15** | **Statement 2**: interest 11.26 (600 for 14 days, 575 for 14 days), closing 586.26, minimum 25, due Apr 9. | OFF |
+| Mar 30 | Pays 586.26, statement 2 in full, before its due date. | stays OFF until the next cycle |
+| **Apr 15** | **Statement 3**: residual interest 6.02 (586.26 for the 15 days until the payment, 0 after), closing 6.02, minimum 6.02, due May 10. | turns ON |
+| Apr 20 | Pays 6.02, statement 3 in full. | ON |
 | Apr 25 | Buys 100 | ON |
 | **May 15** | **Statement 4**: no interest, closing 100, due Jun 9. The Apr 25 purchase is interest-free if paid by Jun 9. | ON |
 
-If the customer hadn't paid the 6.28 by May 10, statement 4 would have charged interest on the whole cycle again, including the new 100 purchase.
+If the customer hadn't paid the 6.02 by May 10, statement 4 would have charged interest on the whole cycle again, including the new 100 purchase, and statement 3 would have got a 6.02 late fee (the fee is capped at the minimum).
 
 Each case in one table:
 
 | Cycle closing | Before previous paid in full? | Previous paid in full? | Interest |
 |---|---|---|---|
 | Statement 1 (Feb 15) | none | none | no |
-| Statement 2 (Mar 15) | none | no (statement 1 missed) | yes |
+| Statement 2 (Mar 15) | none | no (statement 1 only partly paid) | yes |
 | Statement 3 (Apr 15) | no (statement 1) | yes (statement 2) | yes, residual |
 | Statement 4 (May 15) | yes (statement 2) | yes (statement 3) | no |
 
@@ -229,26 +231,26 @@ Each case in one table:
 
 How statement 3 is closed on April 15:
 
-1. The job finds the account, because its next statement date (Apr 15) has come, and locks the account row.
+1. The job finds the account, because its next statement date (Apr 15) has come, and locks the account row. Statement 2's minimum was paid (Mar 30), so there is no late fee to charge first.
 2. **Period:** Mar 15, the date of statement 2, up to Apr 15. That's 31 days.
-3. **Opening balance:** 611.50, the closing balance of statement 2.
-4. **Entries in the period:** the Mar 30 repayment of 611.50. The 11.50 interest of statement 2 was also posted on Mar 15, but interest entries are skipped, because the 611.50 already includes it.
+3. **Opening balance:** 586.26, the closing balance of statement 2.
+4. **Entries in the period:** the Mar 30 repayment of 586.26. The 11.26 interest of statement 2 was also posted on Mar 15, but interest entries are skipped, because the 586.26 already includes it.
 5. **Daily balances:**
 
    | Days | Balance | Days × balance |
    |---|---|---|
-   | Mar 15 – Mar 29 (15 days) | 611.50 | 9,172.50 |
+   | Mar 15 – Mar 29 (15 days) | 586.26 | 8,793.90 |
    | Mar 30 – Apr 14 (16 days) | 0.00 | 0.00 |
-   | **Sum** | | **9,172.50** |
+   | **Sum** | | **8,793.90** |
 
-   Average daily balance = 9,172.50 / 31 = 295.89.
+   Average daily balance = 8,793.90 / 31 = 283.67.
 6. **Grace checks:**
-   - Statement 1 (before the previous one): repaid between Feb 15 and Mar 12 = 0, less than 600. Not paid in full, so the grace period was OFF when this cycle started.
-   - Statement 2 (previous): repaid between Mar 15 and Apr 9 = 611.50. Paid in full, so the grace period comes back next cycle.
+   - Statement 1 (before the previous one): repaid between Feb 15 and Mar 12 = 25, less than 600. Not paid in full, so the grace period was OFF when this cycle started.
+   - Statement 2 (previous): repaid between Mar 15 and Apr 9 = 586.26. Paid in full, so the grace period comes back next cycle.
    - One of them wasn't paid in full, so interest is charged.
-7. **Interest:** 9,172.50 × 0.2499 / 365 = 6.28, posted as a `CREDIT_CARD_INTEREST` transaction.
-8. **Closing balance:** 0.00 + 6.28 = 6.28.
-9. **Minimum payment:** 3% of 6.28 is 0.19, raised to the 25 floor, then capped at the closing balance: 6.28.
+7. **Interest:** 8,793.90 × 0.2499 / 365 = 6.02, posted as a `CREDIT_CARD_INTEREST` transaction.
+8. **Closing balance:** 0.00 + 6.02 = 6.02.
+9. **Minimum payment:** 3% of 6.02 is 0.18, raised to the 25 floor, then capped at the closing balance: 6.02.
 10. **Due date:** Apr 15 + 25 days = May 10. **Next statement date:** May 15.
 
 #### Statement lines
@@ -257,14 +259,24 @@ The lines of statements 2 and 3 from the example:
 
 | Statement | Opening | Lines | Closing |
 |---|---|---|---|
-| Statement 2 (Feb 15 – Mar 15) | 600.00 | `CREDIT_CARD_INTEREST` 11.50 DEBIT (posted Mar 15) | 611.50 |
-| Statement 3 (Mar 15 – Apr 15) | 611.50 | `CREDIT_CARD_REPAYMENT` 611.50 CREDIT (Mar 30), `CREDIT_CARD_INTEREST` 6.28 DEBIT (posted Apr 15) | 6.28 |
+| Statement 2 (Feb 15 – Mar 15) | 600.00 | `CREDIT_CARD_REPAYMENT` 25.00 CREDIT (Mar 1), `CREDIT_CARD_INTEREST` 11.26 DEBIT (posted Mar 15) | 586.26 |
+| Statement 3 (Mar 15 – Apr 15) | 586.26 | `CREDIT_CARD_REPAYMENT` 586.26 CREDIT (Mar 30), `CREDIT_CARD_INTEREST` 6.02 DEBIT (posted Apr 15) | 6.02 |
 
-On the credit account, DEBIT raises what the customer owes and CREDIT lowers it. The 11.50 posted on Mar 15 falls inside statement 3's period by date, but it belongs to statement 2, so it is listed only there.
+On the credit account, DEBIT raises what the customer owes and CREDIT lowers it. The 11.26 posted on Mar 15 falls inside statement 3's period by date, but it belongs to statement 2, so it is listed only there.
+
+#### Late fee
+
+- **When.** A statement gets a late fee when the repayments and refunds between its statement date and its due date (inclusive) add up to less than its minimum payment. The job charges it on the day after the due date. A statement with a minimum payment of 0 never gets one.
+- **Amount.** A fixed fee per currency (`credit-account.late-fees`, for example 25 USD), but never more than the missed minimum payment.
+- **Once.** A statement gets at most one late fee. It shows on that statement as `lateFeeCharged`, which is 0 until a fee is charged.
+- **On the next statement.** The fee is posted in the open cycle, so it appears as a `CREDIT_CARD_LATE_FEE` line on the next statement, adds to its closing balance, and is charged interest like a purchase. It can take the balance over the credit limit.
+- **Catch-up.** If the job was down on the day after the due date, the fee is charged the next time the account's cycle closes (or when a payoff quote is asked for), just before the new statement is written.
+
+In the worked example, if the customer had paid nothing by Mar 12, then on Mar 13 a 25.00 fee would have been charged for statement 1. Statement 2 would then show it as a line, with its interest and closing balance including it.
 
 ### Closing a credit account
 
-- **Quote.** `POST /api/credit-cards/{cardReference}/payoff-quotes` returns what closing costs today: the `balance`, the `accruedInterest` from the last statement up to and including today, and the `payoffAmount`, their sum. A negative payoff amount is a credit balance the bank pays back. If a statement is due but the job hasn't run yet, the quote closes that statement first.
+- **Quote.** `POST /api/credit-cards/{cardReference}/payoff-quotes` returns what closing costs today: the `balance`, the `accruedInterest` from the last statement up to and including today, and the `payoffAmount`, their sum. A negative payoff amount is a credit balance the bank pays back. If a statement is due but the job hasn't run yet, the quote closes that statement first, and charges any late fee that was missed.
 - Accrued interest follows the statement rules, with one addition: a previous statement that isn't due yet counts as paid, because the payoff pays it now.
 - **Validity.** A quote is valid until the next midnight UTC (`expiresAt`), and only while nothing is posted to the card: a purchase, refund, repayment, or payout after the quote makes it stale. Asking for a quote changes nothing, and the account keeps working normally.
 - **Close.** `POST /api/credit-cards/{cardReference}/close` with the `quoteId` and a `payoffAccountNumber`, one of the customer's current accounts, does everything in one transaction: it posts the accrued interest, writes a closing statement, takes the payoff amount from the account (or pays a credit balance into it), and closes the credit account and its card. An expired or stale quote, or a quote for another card, is rejected with `409 Conflict` and nothing changes.
@@ -306,15 +318,15 @@ On the credit account, DEBIT raises what the customer owes and CREDIT lowers it.
 - FX rate locks and payoff quotes are kept in memory, so they are lost on restart and are not shared between application instances.
 - The daily card limit resets at midnight UTC for every customer; there is no per-customer time zone.
 - A purchase already in progress uses the limits it read. A limit change made at the same moment applies from the next purchase.
-- A missed minimum payment has no late fee and doesn't change the account; it only leaves the grace period off.
 - Interest is posted when the job closes the cycle. If the job was down, the catch-up posts it late, though the amounts are the same.
+- A late fee charged by a catch-up is posted after the next statement date, so it appears one statement later than usual.
 - The interest rate is the bank default per currency and can't be changed per account.
 - Repaying more than the outstanding balance is rejected rather than turned into a credit balance.
 - Each credit card has its own credit account. Supplementary cards on a shared credit account are not supported.
 
 ## Tests
 
-The test suite includes domain and service tests, controller tests, REST-client tests, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card purchases, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), payoff quotes and credit account closing, and the transaction lists.
+The test suite includes domain and service tests, controller tests, REST-client tests, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card purchases, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, and the transaction lists.
 
 ```bash
 bash mvnw test

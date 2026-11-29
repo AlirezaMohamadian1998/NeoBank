@@ -42,10 +42,14 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
     private CreditStatementService creditStatementService;
 
     @BeforeEach
-    void setUpInterestIncomeAccount() {
+    void setUpIncomeAccounts() {
         internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.INTEREST_INCOME,
                 LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.TRY)
+        ));
+        internalAccountRepository.save(InternalAccount.createNew(
+                InternalAccountPurpose.FEE_INCOME,
+                LedgerAccount.createNew("4f1e2b7c8a9d40e6b3c5d7e9f0a1b2c3", LedgerAccountType.INCOME, CurrencyCode.TRY)
         ));
     }
 
@@ -123,9 +127,10 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
 
         JsonNode thirdLines = lines(issued.cardReference(), third.getStatementReference());
 
-        assertThat(thirdLines.size()).isEqualTo(1);
-        assertThat(thirdLines.get(0).get("transactionType").asString()).isEqualTo("CREDIT_CARD_INTEREST");
-        assertThat(thirdLines.get(0).get("appliedAmount").decimalValue()).isEqualByComparingTo(third.getInterestCharged());
+        assertThat(thirdLines.size()).isEqualTo(2);
+        assertThat(thirdLines.get(0).get("transactionType").asString()).isEqualTo("CREDIT_CARD_LATE_FEE");
+        assertThat(thirdLines.get(1).get("transactionType").asString()).isEqualTo("CREDIT_CARD_INTEREST");
+        assertThat(thirdLines.get(1).get("appliedAmount").decimalValue()).isEqualByComparingTo(third.getInterestCharged());
         assertLinesAddUpToClosingBalance(third, thirdLines);
     }
 
@@ -144,6 +149,23 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void statementShowsTheLateFeeChargedForIt() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        purchase(issued.cardReference(), "30000.00", "2".repeat(32), "2026-01-20T10:00:00Z");
+        close(issued.cardReference(), "2026-02-15T00:15:00Z");
+        String statementReference = statements().getFirst().getStatementReference();
+
+        close(issued.cardReference(), "2026-03-13T00:15:00Z");
+
+        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}",
+                        issued.cardReference(), statementReference)
+                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minimumPayment").value(900.00))
+                .andExpect(jsonPath("$.lateFeeCharged").value(750.00));
+    }
+
+    @Test
     void transactionsListTheWholeCreditLedgerNewestFirst() throws Exception {
         CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
 
@@ -159,10 +181,11 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
 
         JsonNode transactions = transactions(issued.cardReference(), "");
 
-        assertThat(transactions.size()).isEqualTo(6);
+        assertThat(transactions.size()).isEqualTo(7);
         assertThat(transactions.findValuesAsString("transactionType")).containsExactly(
                 "CARD_PURCHASE",
                 "CREDIT_CARD_INTEREST",
+                "CREDIT_CARD_LATE_FEE",
                 "CREDIT_CARD_REPAYMENT",
                 "CARD_REFUND",
                 "CARD_PURCHASE",
@@ -171,7 +194,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         assertThat(transactions.findValuesAsString("accountNumber")).containsOnly(issued.creditAccountNumber());
         assertThat(transactions.get(1).get("appliedAmount").decimalValue())
                 .isEqualByComparingTo(statements().get(1).getInterestCharged());
-        assertThat(transactions.get(3).get("purchaseReference").asString()).isEqualTo(refundedPurchaseReference);
+        assertThat(transactions.get(4).get("purchaseReference").asString()).isEqualTo(refundedPurchaseReference);
     }
 
     @Test
@@ -247,7 +270,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         Instant instant = Instant.parse(at);
         mutableClock.setInstant(instant);
         CreditAccount creditAccount = creditCardRepository.findByCardReference(cardReference).orElseThrow().getCreditAccount();
-        creditStatementService.generateStatementsUpTo(creditAccount.getId(), LocalDate.ofInstant(instant, ZoneOffset.UTC));
+        creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), LocalDate.ofInstant(instant, ZoneOffset.UTC));
     }
 
     private CreditCardIssueResponse issueAndActivateCreditCard(String at) throws Exception {

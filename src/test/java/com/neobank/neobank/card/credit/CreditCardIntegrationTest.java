@@ -118,6 +118,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.statementDate").value(creditAccount.getNextStatementDate().toString()))
                 .andExpect(jsonPath("$.closingBalance").value(0.00))
                 .andExpect(jsonPath("$.interestCharged").value(0.00))
+                .andExpect(jsonPath("$.lateFeeCharged").value(0.00))
                 .andExpect(jsonPath("$.currency").value("TRY"));
     }
 
@@ -422,7 +423,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     private CreditAccount generateFirstStatement(String cardReference) {
         CreditAccount creditAccount = creditCardRepository.findByCardReference(cardReference).orElseThrow().getCreditAccount();
-        creditStatementService.generateStatementsUpTo(creditAccount.getId(), creditAccount.getNextStatementDate());
+        creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), creditAccount.getNextStatementDate());
 
         return creditAccount;
     }

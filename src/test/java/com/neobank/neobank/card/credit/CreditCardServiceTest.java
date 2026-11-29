@@ -122,7 +122,13 @@ class CreditCardServiceTest {
                     CurrencyCode.TRY, new BigDecimal("750.00")
             ),
             new BigDecimal("0.03"),
-            25
+            25,
+            Map.of(
+                    CurrencyCode.USD, new BigDecimal("25.00"),
+                    CurrencyCode.EUR, new BigDecimal("25.00"),
+                    CurrencyCode.GBP, new BigDecimal("25.00"),
+                    CurrencyCode.TRY, new BigDecimal("750.00")
+            )
     );
 
     private final Customer customer = Customer.createNew(EMAIL, "{bcrypt}encoded-password", "Ada Lovelace");

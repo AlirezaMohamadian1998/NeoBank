@@ -11,6 +11,8 @@ public interface CreditStatementRepository extends JpaRepository<CreditStatement
 
     List<CreditStatement> findTop2ByCreditAccountOrderByStatementDateDesc(CreditAccount creditAccount);
 
+    Optional<CreditStatement> findFirstByCreditAccountOrderByStatementDateDesc(CreditAccount creditAccount);
+
     Page<CreditStatement> findByCreditAccountOrderByStatementDateDesc(CreditAccount creditAccount, Pageable pageable);
 
     Optional<CreditStatement> findByStatementReferenceAndCreditAccount(String statementReference, CreditAccount creditAccount);
