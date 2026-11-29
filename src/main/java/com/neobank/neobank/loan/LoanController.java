@@ -1,18 +1,18 @@
 package com.neobank.neobank.loan;
 
+import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/loans")
@@ -20,6 +20,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class LoanController {
 
     private final LoanService loanService;
+
+    @PostMapping
+    public ResponseEntity<LoanResponse> applyForLoan(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestBody @Valid LoanApplicationRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(loanService.applyForLoan(request, jwt.getSubject(), idempotencyKey));
+    }
 
     @GetMapping
     public ResponseEntity<PagedModel<LoanSummaryResponse>> getLoans(

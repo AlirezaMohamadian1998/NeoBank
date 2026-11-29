@@ -33,7 +33,10 @@ import com.neobank.neobank.idempotency.IdempotencyKeyRaceException;
 import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
 import com.neobank.neobank.ledger.InsufficientFundsException;
+import com.neobank.neobank.loan.InvalidLoanApplicationException;
+import com.neobank.neobank.loan.LoanLimitReachedException;
 import com.neobank.neobank.loan.LoanNotFoundException;
+import com.neobank.neobank.loan.LoanOverdueException;
 import com.neobank.neobank.transaction.deposit.InvalidDepositException;
 import com.neobank.neobank.transaction.history.InvalidHistorySortException;
 import com.neobank.neobank.transaction.transfer.InvalidTransferException;
@@ -112,6 +115,9 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new IdempotencyResultNotFoundException("detail"), HttpStatus.INTERNAL_SERVER_ERROR, "Idempotency result not found"),
                 Arguments.of(new InvalidIdempotencyKeyException("detail"), HttpStatus.BAD_REQUEST, "Invalid idempotency key"),
                 Arguments.of(new LoanNotFoundException("detail"), HttpStatus.NOT_FOUND, "Loan not found"),
+                Arguments.of(new InvalidLoanApplicationException("detail"), HttpStatus.BAD_REQUEST, "Invalid loan application"),
+                Arguments.of(new LoanLimitReachedException("detail"), HttpStatus.CONFLICT, "Loan limit reached"),
+                Arguments.of(new LoanOverdueException("detail"), HttpStatus.CONFLICT, "Loan overdue"),
                 Arguments.of(new InsufficientFundsException(), HttpStatus.CONFLICT, "Insufficient funds"),
                 Arguments.of(new InvalidDepositException("detail"), HttpStatus.BAD_REQUEST, "Invalid deposit"),
                 Arguments.of(new InvalidHistorySortException("detail"), HttpStatus.BAD_REQUEST, "Invalid history sort"),

@@ -7,6 +7,8 @@ import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.support.TestFixtures;
+import com.neobank.neobank.transaction.BankTransaction;
+import com.neobank.neobank.transaction.TransactionType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -161,6 +163,31 @@ class LoanTest {
     }
 
     @Test
+    void disbursementIsRecordedOnce() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+        BankTransaction disbursement = transaction(TransactionType.LOAN_DISBURSEMENT, "d".repeat(32));
+
+        loan.recordDisbursement(disbursement);
+
+        assertThat(loan.getDisbursementTransaction()).isSameAs(disbursement);
+        assertThatThrownBy(() -> loan.recordDisbursement(transaction(TransactionType.LOAN_DISBURSEMENT, "e".repeat(32))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Loan is already disbursed");
+    }
+
+    @Test
+    void disbursementOfAnotherTransactionTypeIsRejected() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThatThrownBy(() -> loan.recordDisbursement(transaction(TransactionType.DEPOSIT, "d".repeat(32))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Disbursement transaction must be of type LOAN_DISBURSEMENT");
+        assertThatThrownBy(() -> loan.recordDisbursement(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Disbursement transaction cannot be null");
+    }
+
+    @Test
     void principalTooSmallForTheTermIsRejected() {
         assertThatThrownBy(() -> loan(new BigDecimal("0.01"), new BigDecimal("0.12"), 60, LocalDate.of(2026, 1, 15)))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -224,6 +251,10 @@ class LoanTest {
         ))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Disbursement and repayment accounts must use the same currency");
+    }
+
+    private static BankTransaction transaction(TransactionType type, String reference) {
+        return BankTransaction.createNew(new BigDecimal("10000.00"), CurrencyCode.USD, type, reference, null);
     }
 
     private Loan loan(BigDecimal principal, BigDecimal annualInterestRate, int termMonths, LocalDate disbursedOn) {

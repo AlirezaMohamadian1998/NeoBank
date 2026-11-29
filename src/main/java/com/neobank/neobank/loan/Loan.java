@@ -8,6 +8,7 @@ import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.persistence.BaseEntity;
 import com.neobank.neobank.transaction.BankTransaction;
+import com.neobank.neobank.transaction.TransactionType;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -133,6 +134,22 @@ public class Loan extends BaseEntity {
         loan.buildRepaymentSchedule(disbursedOn);
 
         return loan;
+    }
+
+    public void recordDisbursement(BankTransaction disbursementTransaction) {
+        if(disbursementTransaction == null) {
+            throw new IllegalArgumentException("Disbursement transaction cannot be null");
+        }
+
+        if(disbursementTransaction.getTransactionType() != TransactionType.LOAN_DISBURSEMENT) {
+            throw new IllegalArgumentException("Disbursement transaction must be of type LOAN_DISBURSEMENT");
+        }
+
+        if(this.disbursementTransaction != null) {
+            throw new IllegalStateException("Loan is already disbursed");
+        }
+
+        this.disbursementTransaction = disbursementTransaction;
     }
 
     public List<LoanInstallment> getInstallments() {
