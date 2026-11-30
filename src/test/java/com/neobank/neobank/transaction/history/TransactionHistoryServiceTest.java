@@ -6,6 +6,8 @@ import com.neobank.neobank.card.payment.CardPurchaseDetails;
 import com.neobank.neobank.card.payment.CardPurchaseDetailsRepository;
 import com.neobank.neobank.card.payment.CardRefundDetails;
 import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
+import com.neobank.neobank.loan.LoanInstallmentRepository;
+import com.neobank.neobank.loan.LoanRepository;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountType;
@@ -53,6 +55,12 @@ class TransactionHistoryServiceTest {
     @Mock
     private CardRefundDetailsRepository cardRefundDetailsRepository;
 
+    @Mock
+    private LoanRepository loanRepository;
+
+    @Mock
+    private LoanInstallmentRepository loanInstallmentRepository;
+
     private TransactionHistoryService transactionHistoryService;
 
     @BeforeEach
@@ -60,7 +68,12 @@ class TransactionHistoryServiceTest {
         transactionHistoryService = new TransactionHistoryService(
                 ledgerEntryRepository,
                 accountRepository,
-                new TransactionHistoryItemAssembler(cardPurchaseDetailsRepository, cardRefundDetailsRepository)
+                new TransactionHistoryItemAssembler(
+                        cardPurchaseDetailsRepository,
+                        cardRefundDetailsRepository,
+                        loanRepository,
+                        loanInstallmentRepository
+                )
         );
     }
 
@@ -165,8 +178,8 @@ class TransactionHistoryServiceTest {
 
         assertThat(response.getContent())
                 .containsExactly(
-                        TransactionHistoryMapper.toResponse(payerEntry, account.getAccountNumber(), Map.of(10L, cardPurchaseDetails), Map.of()),
-                        TransactionHistoryMapper.toResponse(depositEntry, account.getAccountNumber(), Map.of(), Map.of())
+                        TransactionHistoryMapper.toResponse(payerEntry, account.getAccountNumber(), Map.of(10L, cardPurchaseDetails), Map.of(), Map.of(), Map.of()),
+                        TransactionHistoryMapper.toResponse(depositEntry, account.getAccountNumber(), Map.of(), Map.of(), Map.of(), Map.of())
                 );
 
         assertThat(response.getContent().get(0))
@@ -249,7 +262,7 @@ class TransactionHistoryServiceTest {
 
         assertThat(response.getContent())
                 .containsExactly(
-                        TransactionHistoryMapper.toResponse(merchantEntry, merchantAccount.getAccountNumber(), Map.of(), Map.of())
+                        TransactionHistoryMapper.toResponse(merchantEntry, merchantAccount.getAccountNumber(), Map.of(), Map.of(), Map.of(), Map.of())
                 );
 
         assertThat(response.getContent().get(0))

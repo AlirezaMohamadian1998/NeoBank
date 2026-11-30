@@ -1,16 +1,22 @@
 package com.neobank.neobank.transaction.history;
 
 import com.neobank.neobank.card.payment.CardPurchaseDetails;
+import com.neobank.neobank.account.Account;
 import com.neobank.neobank.card.payment.CardRefundDetails;
+import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountType;
+import com.neobank.neobank.loan.Loan;
+import com.neobank.neobank.loan.LoanInstallment;
 import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.support.TestFixtures;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.EntryDirection;
 import com.neobank.neobank.transaction.LedgerEntry;
 import com.neobank.neobank.transaction.TransactionType;
 import com.neobank.neobank.transaction.history.dto.CardPurchaseHistoryResponse;
 import com.neobank.neobank.transaction.history.dto.CardRefundHistoryResponse;
+import com.neobank.neobank.transaction.history.dto.LoanHistoryResponse;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryResponse;
 import org.junit.jupiter.api.Test;
@@ -21,6 +27,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -62,7 +69,7 @@ class TransactionHistoryMapperTest {
         ReflectionTestUtils.setField(entry, "createdAt", Instant.parse("2026-09-16T12:00:00Z"));
 
         TransactionHistoryItem item =
-                TransactionHistoryMapper.toResponse(entry, "12345678901234", Map.of(), Map.of());
+                TransactionHistoryMapper.toResponse(entry, "12345678901234", Map.of(), Map.of(), Map.of(), Map.of());
 
         assertThat(item)
                 .isInstanceOf(TransactionHistoryResponse.class);
@@ -166,6 +173,8 @@ class TransactionHistoryMapperTest {
                 payerEntry,
                 "12".repeat(7),
                 Map.of(1L, cardPurchaseDetails),
+                Map.of(),
+                Map.of(),
                 Map.of()
         );
 
@@ -243,7 +252,7 @@ class TransactionHistoryMapperTest {
                 fundingLedgerAccount
         );
 
-        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(payerEntry, "12".repeat(7), Map.of(), Map.of()))
+        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(payerEntry, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Card purchase details not found for transaction " + "3".repeat(32));
     }
@@ -312,7 +321,9 @@ class TransactionHistoryMapperTest {
                 refundCredit,
                 "12".repeat(7),
                 Map.of(),
-                Map.of(2L, cardRefundDetails)
+                Map.of(2L, cardRefundDetails),
+                Map.of(),
+                Map.of()
         );
 
         assertThat(item)
@@ -352,7 +363,7 @@ class TransactionHistoryMapperTest {
                 "9".repeat(32), new BigDecimal("250.00"), new BigDecimal("1000.00"), EntryDirection.CREDIT, fundingLedgerAccount
         );
 
-        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(refundCredit, "12".repeat(7), Map.of(), Map.of()))
+        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(refundCredit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Card refund details not found for transaction " + "7".repeat(32));
     }
@@ -400,6 +411,117 @@ class TransactionHistoryMapperTest {
                 Arguments.of(TransactionType.CARD_PURCHASE, EntryDirection.CREDIT, false),
 
                 Arguments.of(TransactionType.CARD_REFUND, EntryDirection.DEBIT, false)
+        );
+    }
+
+    @Test
+    void mapsLoanDisbursementCreditToLoanResponseWithoutInstallmentNumber() {
+        Loan loan = loan();
+        BankTransaction disbursement = BankTransaction.createNew(
+                new BigDecimal("10000.00"), CurrencyCode.TRY, TransactionType.LOAN_DISBURSEMENT, "3".repeat(32), null
+        );
+        ReflectionTestUtils.setField(disbursement, "id", 7L);
+        LedgerEntry credit = disbursement.addEntry(
+                "4".repeat(32), new BigDecimal("10000.00"), new BigDecimal("10000.00"), EntryDirection.CREDIT,
+                loan.getDisbursementAccount().getLedgerAccount()
+        );
+
+        TransactionHistoryItem item = TransactionHistoryMapper.toResponse(
+                credit, "12".repeat(7), Map.of(), Map.of(), Map.of(7L, loan), Map.of()
+        );
+
+        assertThat(item).isInstanceOf(LoanHistoryResponse.class);
+        LoanHistoryResponse result = (LoanHistoryResponse) item;
+        assertThat(result.loanReference()).isEqualTo(loan.getLoanReference());
+        assertThat(result.installmentNumber()).isNull();
+        assertThat(result.transactionType()).isEqualTo(TransactionType.LOAN_DISBURSEMENT);
+        assertThat(result.direction()).isEqualTo(EntryDirection.CREDIT);
+        assertThat(result.appliedAmount()).isEqualByComparingTo("10000.00");
+        assertThat(result.accountNumber()).isEqualTo("12".repeat(7));
+    }
+
+    @Test
+    void mapsLoanRepaymentDebitToLoanResponseWithItsInstallmentNumber() {
+        Loan loan = loan();
+        LoanInstallment secondInstallment = loan.getInstallments().get(1);
+        BankTransaction repayment = BankTransaction.createNew(
+                secondInstallment.getAmount(), CurrencyCode.TRY, TransactionType.LOAN_REPAYMENT, "3".repeat(32), null
+        );
+        ReflectionTestUtils.setField(repayment, "id", 8L);
+        LedgerEntry debit = repayment.addEntry(
+                "4".repeat(32), secondInstallment.getAmount(), new BigDecimal("100.00"), EntryDirection.DEBIT,
+                loan.getRepaymentAccount().getLedgerAccount()
+        );
+
+        TransactionHistoryItem item = TransactionHistoryMapper.toResponse(
+                debit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(8L, secondInstallment)
+        );
+
+        assertThat(item).isInstanceOf(LoanHistoryResponse.class);
+        LoanHistoryResponse result = (LoanHistoryResponse) item;
+        assertThat(result.loanReference()).isEqualTo(loan.getLoanReference());
+        assertThat(result.installmentNumber()).isEqualTo(2);
+        assertThat(result.direction()).isEqualTo(EntryDirection.DEBIT);
+    }
+
+    @Test
+    void missingLoanForADisbursementCreditFailsLoudly() {
+        BankTransaction disbursement = BankTransaction.createNew(
+                new BigDecimal("10000.00"), CurrencyCode.TRY, TransactionType.LOAN_DISBURSEMENT, "3".repeat(32), null
+        );
+        ReflectionTestUtils.setField(disbursement, "id", 7L);
+        LedgerEntry credit = disbursement.addEntry(
+                "4".repeat(32), new BigDecimal("10000.00"), new BigDecimal("10000.00"), EntryDirection.CREDIT,
+                LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY)
+        );
+
+        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(credit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Loan not found for disbursement transaction " + "3".repeat(32));
+    }
+
+    @ParameterizedTest
+    @MethodSource("loanEntrySource")
+    void onlyDisbursementCreditsAndRepaymentDebitsAreLoanLines(
+            TransactionType type,
+            EntryDirection direction,
+            boolean expectedDisbursementLine,
+            boolean expectedRepaymentLine
+    ) {
+        BankTransaction transaction = BankTransaction.createNew(new BigDecimal("100.00"), CurrencyCode.TRY, type, "3".repeat(32), null);
+        LedgerEntry entry = transaction.addEntry(
+                "4".repeat(32), new BigDecimal("100.00"), new BigDecimal("900.00"), direction,
+                LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY)
+        );
+
+        assertThat(TransactionHistoryMapper.isLoanDisbursementReceiverEntry(entry)).isEqualTo(expectedDisbursementLine);
+        assertThat(TransactionHistoryMapper.isLoanRepaymentPayerEntry(entry)).isEqualTo(expectedRepaymentLine);
+    }
+
+    static Stream<Arguments> loanEntrySource() {
+        return Stream.of(
+                Arguments.of(TransactionType.LOAN_DISBURSEMENT, EntryDirection.CREDIT, true, false),
+                Arguments.of(TransactionType.LOAN_DISBURSEMENT, EntryDirection.DEBIT, false, false),
+                Arguments.of(TransactionType.LOAN_REPAYMENT, EntryDirection.DEBIT, false, true),
+                Arguments.of(TransactionType.LOAN_REPAYMENT, EntryDirection.CREDIT, false, false),
+                Arguments.of(TransactionType.LOAN_INTEREST, EntryDirection.DEBIT, false, false)
+        );
+    }
+
+    private static Loan loan() {
+        Customer customer = TestFixtures.customer("customer@example.com");
+        Account account = TestFixtures.currentAccount("12".repeat(7), "a".repeat(32), customer, CurrencyCode.TRY);
+
+        return Loan.createNew(
+                "b".repeat(32),
+                "c".repeat(32),
+                customer,
+                account,
+                account,
+                new BigDecimal("20000.00"),
+                new BigDecimal("0.4499"),
+                12,
+                LocalDate.of(2026, 1, 15)
         );
     }
 

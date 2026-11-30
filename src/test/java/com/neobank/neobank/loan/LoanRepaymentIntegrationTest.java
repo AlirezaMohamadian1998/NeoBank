@@ -1,0 +1,324 @@
+package com.neobank.neobank.loan;
+
+import com.neobank.neobank.account.Account;
+import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.internalaccount.InternalAccount;
+import com.neobank.neobank.internalaccount.InternalAccountPurpose;
+import com.neobank.neobank.ledger.LedgerAccount;
+import com.neobank.neobank.ledger.LedgerAccountType;
+import com.neobank.neobank.loan.dto.LoanApplicationRequest;
+import com.neobank.neobank.loan.dto.LoanRepaymentRequest;
+import com.neobank.neobank.loan.dto.LoanRepaymentScope;
+import com.neobank.neobank.shared.MutableClock;
+import com.neobank.neobank.shared.MutableClockConfiguration;
+import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.support.TestFixtures;
+import com.neobank.neobank.transaction.TransactionApiIntegrationTestSupport;
+import com.neobank.neobank.transaction.TransactionType;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@Import(MutableClockConfiguration.class)
+class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport {
+
+    @Autowired
+    private MutableClock mutableClock;
+
+    @Autowired
+    private LoanService loanService;
+
+    @Autowired
+    private LoanCollectionService loanCollectionService;
+
+    @Autowired
+    private LoanCollectionJob loanCollectionJob;
+
+    private Account repaymentAccount;
+
+    private String loanReference;
+
+    @BeforeEach
+    void applyForALoan() {
+        internalAccountRepository.save(InternalAccount.createNew(
+                InternalAccountPurpose.INTEREST_INCOME,
+                LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.TRY)
+        ));
+
+        repaymentAccount = accountRepository.save(
+                TestFixtures.currentAccount("12345678900988", "c".repeat(32), customer, CurrencyCode.TRY));
+
+        mutableClock.setInstant(Instant.parse("2026-01-15T10:00:00Z"));
+
+        loanReference = loanService.applyForLoan(
+                new LoanApplicationRequest(new BigDecimal("20000.00"), 6, account.getAccountNumber(), repaymentAccount.getAccountNumber()),
+                customer.getEmail(),
+                "9".repeat(32)
+        ).loanReference();
+    }
+
+    @AfterEach
+    void resetClock() {
+        mutableClock.reset();
+    }
+
+    @Test
+    void dueAndOverdueInstallmentsArePaidButNotTheCurrentOne() throws Exception {
+        today("2026-03-20T10:00:00Z");
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+
+        pay(LoanRepaymentScope.DUE_AND_OVERDUE, IDEMPOTENCY_KEY)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.overdue").value(false))
+                .andExpect(jsonPath("$.nextDueDate").value("2026-04-15"));
+
+        assertThat(isPaid(1)).isTrue();
+        assertThat(isPaid(2)).isTrue();
+        assertThat(isPaid(3)).isFalse();
+        assertThat(balanceOf(repaymentAccount))
+                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)).subtract(amountOf(2)));
+    }
+
+    @Test
+    void installmentDueTodayCanBePaidBeforeItBecomesOverdue() throws Exception {
+        today("2026-02-15T10:00:00Z");
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+
+        pay(LoanRepaymentScope.DUE_AND_OVERDUE, IDEMPOTENCY_KEY)
+                .andExpect(status().isCreated());
+
+        assertThat(isPaid(1)).isTrue();
+        assertThat(isPaid(2)).isFalse();
+    }
+
+    @Test
+    void currentScopeAlsoPaysTheNextInstallment() throws Exception {
+        today("2026-03-20T10:00:00Z");
+        creditAndSave(repaymentAccount, new BigDecimal("20000.00"));
+
+        pay(LoanRepaymentScope.DUE_OVERDUE_AND_CURRENT, IDEMPOTENCY_KEY)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.nextDueDate").value("2026-05-15"));
+
+        assertThat(isPaid(1)).isTrue();
+        assertThat(isPaid(2)).isTrue();
+        assertThat(isPaid(3)).isTrue();
+        assertThat(isPaid(4)).isFalse();
+    }
+
+    @Test
+    void prepaidInstallmentIsSkippedByTheCollectionJob() throws Exception {
+        today("2026-02-01T10:00:00Z");
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+
+        pay(LoanRepaymentScope.DUE_OVERDUE_AND_CURRENT, IDEMPOTENCY_KEY)
+                .andExpect(status().isCreated());
+
+        today("2026-02-15T00:30:00Z");
+        loanCollectionJob.collectDueInstallments();
+
+        assertThat(isPaid(1)).isTrue();
+        assertThat(isPaid(2)).isFalse();
+        assertThat(repaymentCount()).isOne();
+        assertThat(balanceOf(repaymentAccount)).isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)));
+    }
+
+    @Test
+    void onlyOnePeriodCanBePaidAhead() throws Exception {
+        today("2026-02-01T10:00:00Z");
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+
+        pay(LoanRepaymentScope.DUE_OVERDUE_AND_CURRENT, IDEMPOTENCY_KEY)
+                .andExpect(status().isCreated());
+
+        pay(LoanRepaymentScope.DUE_OVERDUE_AND_CURRENT, "2".repeat(32))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Nothing to repay"));
+
+        assertThat(isPaid(2)).isFalse();
+    }
+
+    @Test
+    void nothingDueIsRejected() throws Exception {
+        today("2026-02-01T10:00:00Z");
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+
+        pay(LoanRepaymentScope.DUE_AND_OVERDUE, IDEMPOTENCY_KEY)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Nothing to repay"));
+
+        assertThat(repaymentCount()).isZero();
+    }
+
+    @Test
+    void repaymentIsAllOrNothing() throws Exception {
+        today("2026-03-20T10:00:00Z");
+        BigDecimal funds = amountOf(1).add(new BigDecimal("100.00"));
+        creditAndSave(repaymentAccount, funds);
+
+        pay(LoanRepaymentScope.DUE_AND_OVERDUE, IDEMPOTENCY_KEY)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Insufficient funds"));
+
+        assertThat(isPaid(1)).isFalse();
+        assertThat(isPaid(2)).isFalse();
+        assertThat(balanceOf(repaymentAccount)).isEqualByComparingTo(funds);
+    }
+
+    @Test
+    void payingTheLastInstallmentsPaysTheLoanOff() throws Exception {
+        today("2026-07-15T10:00:00Z");
+        creditAndSave(repaymentAccount, new BigDecimal("30000.00"));
+
+        pay(LoanRepaymentScope.DUE_AND_OVERDUE, IDEMPOTENCY_KEY)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PAID_OFF"))
+                .andExpect(jsonPath("$.outstandingPrincipal").value(0.00))
+                .andExpect(jsonPath("$.nextDueDate").doesNotExist());
+
+        pay(LoanRepaymentScope.DUE_OVERDUE_AND_CURRENT, "2".repeat(32))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Loan paid off"));
+    }
+
+    @Test
+    void payingTwiceWithTheSameKeyPaysOnce() throws Exception {
+        today("2026-03-20T10:00:00Z");
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+
+        pay(LoanRepaymentScope.DUE_AND_OVERDUE, IDEMPOTENCY_KEY)
+                .andExpect(status().isCreated());
+        pay(LoanRepaymentScope.DUE_AND_OVERDUE, IDEMPOTENCY_KEY)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.loanReference").value(loanReference));
+
+        assertThat(repaymentCount()).isEqualTo(2);
+        assertThat(balanceOf(repaymentAccount))
+                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)).subtract(amountOf(2)));
+    }
+
+    @Test
+    void reusingAKeyForAnotherScopeIsRejected() throws Exception {
+        today("2026-03-20T10:00:00Z");
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+
+        pay(LoanRepaymentScope.DUE_AND_OVERDUE, IDEMPOTENCY_KEY)
+                .andExpect(status().isCreated());
+        pay(LoanRepaymentScope.DUE_OVERDUE_AND_CURRENT, IDEMPOTENCY_KEY)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Idempotency Conflict"));
+
+        assertThat(isPaid(3)).isFalse();
+    }
+
+    @Test
+    void anotherCustomersLoanIsNotFound() throws Exception {
+        Customer otherCustomer = customerRepository.save(TestFixtures.customer("other@example.com"));
+        today("2026-03-20T10:00:00Z");
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+
+        mockMvc.perform(post("/api/loans/{loanReference}/repayments", loanReference)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoanRepaymentRequest(LoanRepaymentScope.DUE_AND_OVERDUE)))
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY)
+                        .with(jwt().jwt(jwt -> jwt.subject(otherCustomer.getEmail()))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Loan not found"));
+
+        assertThat(repaymentCount()).isZero();
+    }
+
+    @Test
+    void payButtonAndCollectionJobAtTheSameTimeCollectAnInstallmentOnce() throws Exception {
+        today("2026-02-15T00:30:00Z");
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        try {
+            Future<?> job = executor.submit(() -> {
+                start.await();
+                loanCollectionJob.collectDueInstallments();
+                return null;
+            });
+            Future<?> payment = executor.submit(() -> {
+                start.await();
+                try {
+                    loanCollectionService.repay(
+                            loanReference,
+                            new LoanRepaymentRequest(LoanRepaymentScope.DUE_AND_OVERDUE),
+                            customer.getEmail(),
+                            IDEMPOTENCY_KEY
+                    );
+                } catch(NothingToRepayException alreadyCollectedByTheJob) {
+                    // the job won the race
+                }
+                return null;
+            });
+
+            start.countDown();
+            job.get(20, TimeUnit.SECONDS);
+            payment.get(20, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(isPaid(1)).isTrue();
+        assertThat(repaymentCount()).isOne();
+        assertThat(balanceOf(repaymentAccount)).isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)));
+    }
+
+    private ResultActions pay(LoanRepaymentScope scope, String idempotencyKey) throws Exception {
+        return mockMvc.perform(post("/api/loans/{loanReference}/repayments", loanReference)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new LoanRepaymentRequest(scope)))
+                .header("Idempotency-Key", idempotencyKey)
+                .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))));
+    }
+
+    private void today(String instant) {
+        mutableClock.setInstant(Instant.parse(instant));
+    }
+
+    private LoanInstallment installment(int number) {
+        return transactionTemplate.execute(status -> loanRepository.findAll().getFirst().getInstallments().get(number - 1));
+    }
+
+    private boolean isPaid(int number) {
+        return installment(number).getStatus(LocalDate.of(2026, 1, 1)) == LoanInstallmentStatus.PAID;
+    }
+
+    private BigDecimal amountOf(int number) {
+        return installment(number).getAmount();
+    }
+
+    private long repaymentCount() {
+        return bankTransactionRepository.findAll().stream()
+                .filter(transaction -> transaction.getTransactionType() == TransactionType.LOAN_REPAYMENT)
+                .count();
+    }
+
+    private BigDecimal balanceOf(Account account) {
+        return accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow().getBalance();
+    }
+}

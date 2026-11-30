@@ -13,9 +13,10 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 - Credit cards backed by a credit account with a credit limit, repayments from current accounts (cross-currency with an FX rate lock), credit balances after refunds, and payouts of a credit balance to a current account
 - Closing a credit account with a payoff quote: the balance plus interest up to the day, valid until midnight, paid off and closed in one step
 - Monthly credit card statements with a minimum payment, interest on the average daily balance with a grace period, and a late fee when the minimum payment is missed, run by a daily scheduled job
+- Installment loans: instant approval by rules, payout to a current account, a fixed repayment schedule of equal monthly installments, daily automatic collection, and a pay button for due, overdue, and the next installment
 - Full refunds of card purchases by the merchant account's owner, at current FX rates for cross-currency purchases
 - Per-transaction and daily card spending limits, with bank defaults and maximums per currency that customers can adjust
-- Paginated and filterable transaction history for current accounts, credit cards, and single cards, plus the lines of each credit card statement
+- Paginated and filterable transaction history for current accounts, credit cards, and single cards, plus the lines of each credit card statement and the repayment schedule of each loan
 - Double-entry ledger postings with internal settlement accounts
 - Idempotent money-movement and card requests
 - Optimistic concurrency control with automatic retries and transactional rollback guarantees, plus a pessimistic lock so a purchase can be refunded only once
@@ -45,7 +46,11 @@ NeoBank is a Spring Boot monolith organized by feature.
 - A close takes a pessimistic lock on the credit account as the first query of its transaction, so two closes of the same card run one after the other and the second sees the first one's result.
 - Payoff quotes are kept in a Caffeine cache, keyed by customer, card, and quote ID, and each entry expires at its own `expiresAt`.
 - Audit timestamps come from the application's `Clock` bean, so tests can move time.
-- Every transaction list is a page of ledger entries mapped to the same row types, so a purchase, refund, or repayment looks the same whichever list it appears in. Card details for purchase and refund rows are loaded with one query per page for each.
+- Every transaction list is a page of ledger entries mapped to the same row types, so a purchase, refund, or repayment looks the same whichever list it appears in. Card details for purchase and refund rows, and the loan and installment for loan rows, are loaded with one query per page for each.
+- A loan owns an `ASSET` ledger account that holds the outstanding principal. The payout is a `LOAN_DISBURSEMENT` transaction that debits it and credits the customer's account.
+- A loan's repayment schedule is fixed when it is paid out and stored as one row per installment (see [ADR 0001](docs/adr/0001-fixed-loan-repayment-schedule.md)). An installment's status is derived from its due date and whether it was paid, and a loan is paid off when its ledger account is closed; neither has a status column.
+- Collecting an installment posts two transactions: `LOAN_INTEREST` moves the interest part onto the loan (debit the loan, credit the interest income account), then one `LOAN_REPAYMENT` takes the whole installment from the repayment account. The customer sees one line per installment, and interest becomes income only when it is collected.
+- A daily scheduled job collects due installments. Each loan is handled in its own transaction under a pessimistic lock on the loan row, which the pay button takes too, so the job and the customer can't collect the same installment twice. Applying locks the customer row, so parallel applications can't go over the maximum number of active loans.
 
 ## Technology stack
 
@@ -109,8 +114,10 @@ On Windows, use `mvnw.cmd` instead of `bash mvnw`.
 | Credit card payouts | `POST /api/credit-cards/{cardReference}/payouts` |
 | Credit account closing | `POST /api/credit-cards/{cardReference}/payoff-quotes`, `POST /api/credit-cards/{cardReference}/close` |
 | Credit card statements | `GET /api/credit-cards/{cardReference}/statements`, `GET /api/credit-cards/{cardReference}/statements/{statementReference}`, `GET /api/credit-cards/{cardReference}/statements/{statementReference}/lines` |
+| Loans | `POST /api/loans`, `GET /api/loans`, `GET /api/loans/{loanReference}`, `GET /api/loans/{loanReference}/installments` |
+| Loan repayments | `POST /api/loans/{loanReference}/repayments`, `PUT /api/loans/{loanReference}/repayment-account` |
 
-Protected endpoints require a bearer token. Money-movement, card issuance, card purchase, card refund, credit card repayment, payout, and closing requests require an `Idempotency-Key` header. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which expires after five minutes.
+Protected endpoints require a bearer token. Money-movement, card issuance, card purchase, card refund, credit card repayment, payout, and closing requests, loan applications, and loan repayments require an `Idempotency-Key` header. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which expires after five minutes.
 
 List endpoints are paginated with `page` and `size`. A `size` above 100 is capped at 100.
 
@@ -288,11 +295,67 @@ In the worked example, if the customer had paid nothing by Mar 12, then on Mar 1
 - **Refunds after closing.** A merchant refund of a purchase made on a closed credit card goes to the payoff account, the way a bank returns a credit that arrives after closing. If that account is closed too, the refund is rejected with `409 Conflict`.
 - Closing only the card with `PATCH /api/credit-cards/{cardReference}/status/CLOSED` doesn't close the credit account: the debt stays and statements continue.
 
+### Loans
+
+A loan is a fixed amount paid out once and paid back in equal monthly installments over a fixed term at a fixed annual rate. Credit cards cover revolving credit; loans don't.
+
+#### Applying
+
+- `POST /api/loans` with a `principal`, a `termMonths`, a `disbursementAccountNumber`, and a `repaymentAccountNumber`. The decision is instant: an approved loan is paid out at once and returned with `201 Created`.
+- Both accounts must be the customer's own current accounts in the same currency, which becomes the loan's currency. They can be the same account. There is no FX on loans; a customer with money in another currency transfers it first.
+- The principal must be within the currency's limits (`loan.currencies.<CCY>.min-principal` / `max-principal`, for example 500 to 50,000 USD) and the term between 6 and 60 months (`loan.min-term-months` / `max-term-months`). Otherwise the application is rejected with `400 Bad Request`.
+- The annual rate depends on the currency and the term, from `loan.currencies.<CCY>.rate-bands`: the first band whose `max-term-months` covers the term. For USD, EUR, and GBP: up to 12 months 9.99%, up to 36 months 12.99%, up to 60 months 14.99%. The rate is fixed for the life of the loan.
+- A customer can have at most 2 active loans (`loan.max-active-loans`), and can't take a new one while any installment is overdue. Both are rejected with `409 Conflict`. Paid-off loans don't count.
+
+#### Repayment schedule
+
+- The whole schedule is fixed at payout. Each installment has a due date and a principal and interest part, and the schedule never changes afterwards. Paying late doesn't add interest, and paying early doesn't reduce it. See [ADR 0001](docs/adr/0001-fixed-loan-repayment-schedule.md).
+- Monthly rate r = annual rate / 12. Installment = principal × r / (1 − (1 + r)^−term), rounded half up to cents.
+- Each month's interest part = remaining principal × r, rounded to cents, and the principal part is the rest. The last installment takes whatever principal is left, so the principal adds up exactly; it can differ from the others by a few cents.
+- Installments are due monthly on the day of the month the loan was paid out, capped at the 28th, starting one month after the payout. A loan paid out on January 31 is due on the 28th of each month, so its first period is a few days shorter but still charges a full month of interest.
+
+For example, 10,000 USD over 12 months at 9.99%, paid out on January 15:
+
+| # | Due | Installment | Interest | Principal | Remaining |
+|---|---|---|---|---|---|
+| 1 | Feb 15 | 879.11 | 83.25 | 795.86 | 9,204.14 |
+| 2 | Mar 15 | 879.11 | 76.62 | 802.49 | 8,401.65 |
+| 3 | Apr 15 | 879.11 | 69.94 | 809.17 | 7,592.48 |
+| … | | | | | |
+| 11 | Dec 15 | 879.11 | 14.46 | 864.65 | 871.90 |
+| 12 | Jan 15 | 879.16 | 7.26 | 871.90 | 0.00 |
+
+The customer pays 549.37 interest in total.
+
+#### Collection and statuses
+
+- A job runs every day at 00:30 UTC (`loan-collections.cron`) and takes every installment that is due today or earlier from the repayment account, oldest first. It takes whole installments only and stops at the first one the account can't cover. If the job missed days, it catches up in one run.
+- An installment is `SCHEDULED` before its due date, `DUE` on its due date while unpaid, `OVERDUE` from the next day while unpaid, and `PAID` once collected. The status comes from the date, so an installment shows `DUE` from midnight until the job runs.
+- After the last installment is collected, the loan is `PAID_OFF`.
+- A failed collection gives no error, since there's no request to answer: the installment simply stays unpaid and becomes overdue. Customers see it in the loan's `overdue` flag and the schedule.
+
+#### Paying manually
+
+- `POST /api/loans/{loanReference}/repayments` with a `scope` collects right away instead of waiting for the job:
+  - `DUE_AND_OVERDUE` pays every installment that is due or overdue.
+  - `DUE_OVERDUE_AND_CURRENT` also pays the current period's installment, the next one due, ahead of time. Only one period can be paid ahead; paying further ahead will come with full early payoff.
+- There is no amount: the bank adds up what the scope covers. It's all or nothing. If the repayment account can't cover the total, nothing is paid and the request is rejected with `409 Conflict`. Nothing to pay, or a paid-off loan, is rejected with `409 Conflict` too.
+- A prepaid installment is skipped by the job on its due date. The schedule and its interest don't change.
+- Repeating a request with the same `Idempotency-Key` returns the loan's current state without paying again.
+
+#### Viewing and changing a loan
+
+- `GET /api/loans` lists the customer's loans, newest first, with the `installmentAmount`, `outstandingPrincipal`, the `nextDueDate` and `nextInstallmentAmount` (the oldest unpaid installment), and an `overdue` flag.
+- `GET /api/loans/{loanReference}` adds the payout and repayment account numbers. `GET /api/loans/{loanReference}/installments` returns the schedule with each installment's status, 12 per page by default, in order.
+- `PUT /api/loans/{loanReference}/repayment-account` with an `accountNumber` moves collection to another of the customer's current accounts in the loan's currency, from the next collection on. It's rejected with `400 Bad Request` for another kind of account or currency and with `409 Conflict` for a paid-off loan. The payout account never changes.
+- Another customer's loan gives `404 Not Found`.
+- In account history, the payout shows as `LOAN_DISBURSEMENT` and each collected installment as one `LOAN_REPAYMENT`, both with the `loanReference`, and repayments with the `installmentNumber`.
+
 ### Transaction history
 
 | Endpoint | Lists | Filters |
 |---|---|---|
-| `GET /api/transactions` | The customer's current and savings accounts, or one of them: deposits, withdrawals, transfers, debit card purchases and refunds, and credit card repayments and payouts | `accountNumber`, `type`, `requestedCurrency`, `dateFrom`/`dateTo`, `appliedMin`/`appliedMax` |
+| `GET /api/transactions` | The customer's current and savings accounts, or one of them: deposits, withdrawals, transfers, debit card purchases and refunds, credit card repayments and payouts, and loan payouts and repayments | `accountNumber`, `type`, `requestedCurrency`, `dateFrom`/`dateTo`, `appliedMin`/`appliedMax` |
 | `GET /api/credit-cards/{cardReference}/transactions` | The whole credit account, for any period including the open cycle: purchases, refunds, repayments, payouts, and interest | `type`, `dateFrom`/`dateTo` |
 | `GET /api/cards/{cardReference}/transactions` | Purchases and refunds made with one card, debit or credit. Other cards on the same account and other movements are left out | `dateFrom`/`dateTo` |
 | `GET /api/credit-cards/{cardReference}/statements/{statementReference}/lines` | One closed statement, see [Credit card statements](#credit-card-statements) | none |
@@ -325,10 +388,13 @@ In the worked example, if the customer had paid nothing by Mar 12, then on Mar 1
 - The interest rate is the bank default per currency and can't be changed per account.
 - Repaying more than the outstanding balance is rejected rather than turned into a credit balance.
 - Each credit card has its own credit account. Supplementary cards on a shared credit account are not supported.
+- Loans have no late fees and no early payoff yet: a missed installment only stays overdue and blocks new loans, and a loan can be paid at most one period ahead.
+- A loan's rate depends only on its currency and term, not on the customer.
+- A failed loan collection isn't reported to the customer; there are no email or app notifications.
 
 ## Tests
 
-The test suite includes domain and service tests, controller tests, REST-client tests, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card purchases, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, and the transaction lists.
+The test suite includes domain and service tests, controller tests, REST-client tests, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card purchases, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), and the transaction lists.
 
 ```bash
 bash mvnw test
