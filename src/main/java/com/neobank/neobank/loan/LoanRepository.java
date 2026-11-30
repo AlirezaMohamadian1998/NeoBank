@@ -13,6 +13,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -41,6 +42,8 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
 
     @EntityGraph(attributePaths = "ledgerAccount")
     Page<Loan> findAllByCustomer_EmailIgnoreCaseOrderByCreatedAtDescIdDesc(String email, Pageable pageable);
+
+    List<Loan> findAllByDisbursementTransaction_IdIn(Collection<Long> disbursementTransactionIds);
 
     long countByCustomerAndLedgerAccount_Status(Customer customer, LedgerAccountStatus status);
 

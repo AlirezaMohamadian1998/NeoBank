@@ -1,5 +1,5 @@
 package com.neobank.neobank.transaction.history.dto;
 
 public sealed interface TransactionHistoryItem
-        permits TransactionHistoryResponse, CardPurchaseHistoryResponse, CardRefundHistoryResponse {
+        permits TransactionHistoryResponse, CardPurchaseHistoryResponse, CardRefundHistoryResponse, LoanHistoryResponse {
 }
