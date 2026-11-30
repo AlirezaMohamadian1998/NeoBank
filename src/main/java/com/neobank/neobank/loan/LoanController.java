@@ -3,6 +3,7 @@ package com.neobank.neobank.loan;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
+import com.neobank.neobank.loan.dto.LoanRepaymentRequest;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
 import jakarta.validation.Valid;
@@ -23,6 +24,8 @@ import org.springframework.web.bind.annotation.*;
 public class LoanController {
 
     private final LoanService loanService;
+
+    private final LoanCollectionService loanCollectionService;
 
     @PostMapping
     public ResponseEntity<LoanResponse> applyForLoan(
@@ -50,6 +53,19 @@ public class LoanController {
             @AuthenticationPrincipal Jwt jwt
     ) {
         return ResponseEntity.ok(loanService.getLoan(loanReference, jwt.getSubject()));
+    }
+
+    @PostMapping("/{loanReference}/repayments")
+    public ResponseEntity<LoanResponse> repay(
+            @PathVariable
+            @Pattern(regexp = "[a-f0-9]{32}", message = "Loan reference must be 32 hexadecimal characters")
+            String loanReference,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestBody @Valid LoanRepaymentRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(loanCollectionService.repay(loanReference, request, jwt.getSubject(), idempotencyKey));
     }
 
     @PutMapping("/{loanReference}/repayment-account")

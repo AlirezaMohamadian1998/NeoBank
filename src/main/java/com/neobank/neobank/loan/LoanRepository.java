@@ -28,6 +28,9 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Loan> findAndLockById(Long id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Loan> findAndLockByLoanReferenceAndCustomer_EmailIgnoreCase(String loanReference, String email);
+
     @Query("""
             select distinct installment.loan.id from LoanInstallment installment
             where installment.repaymentTransaction is null

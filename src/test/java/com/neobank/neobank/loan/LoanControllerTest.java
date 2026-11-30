@@ -4,6 +4,8 @@ import com.neobank.neobank.auth.SecurityConfig;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
+import com.neobank.neobank.loan.dto.LoanRepaymentRequest;
+import com.neobank.neobank.loan.dto.LoanRepaymentScope;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -60,6 +62,9 @@ class LoanControllerTest {
 
     @MockitoBean
     private LoanService loanService;
+
+    @MockitoBean
+    private LoanCollectionService loanCollectionService;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
@@ -139,6 +144,47 @@ class LoanControllerTest {
                 .andExpect(jsonPath("$.disbursementAccountNumber").value("12345678900987"))
                 .andExpect(jsonPath("$.repaymentAccountNumber").value("12345678900988"))
                 .andExpect(jsonPath("$.installments").doesNotExist());
+    }
+
+    @Test
+    void repayReturnsTheUpdatedLoan() throws Exception {
+        LoanRepaymentRequest request = new LoanRepaymentRequest(LoanRepaymentScope.DUE_OVERDUE_AND_CURRENT);
+        given(loanCollectionService.repay(LOAN_REFERENCE, request, EMAIL, IDEMPOTENCY_KEY)).willReturn(loanResponse());
+
+        mockMvc.perform(post("/api/loans/{loanReference}/repayments", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(header().doesNotExist("Location"))
+                .andExpect(jsonPath("$.loanReference").value(LOAN_REFERENCE));
+    }
+
+    @Test
+    void repayRejectsAMissingScopeOrIdempotencyKey() throws Exception {
+        mockMvc.perform(post("/api/loans/{loanReference}/repayments", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoanRepaymentRequest(null))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.scope").exists());
+
+        mockMvc.perform(post("/api/loans/{loanReference}/repayments", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoanRepaymentRequest(LoanRepaymentScope.DUE_AND_OVERDUE))))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/loans/{loanReference}/repayments", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"scope\":\"EVERYTHING\"}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(loanCollectionService);
     }
 
     @Test
