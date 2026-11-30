@@ -152,6 +152,49 @@ class LoanTest {
         assertThat(loan.getNextUnpaidInstallment()).containsSame(loan.getInstallments().getFirst());
     }
 
+    @Test
+    void unpaidInstallmentsDueByTodayAreTheDueAndOverdueOnesInOrder() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThat(loan.getUnpaidInstallmentsDueBy(LocalDate.of(2026, 2, 14))).isEmpty();
+        assertThat(loan.getUnpaidInstallmentsDueBy(LocalDate.of(2026, 3, 15)))
+                .extracting(LoanInstallment::getInstallmentNumber)
+                .containsExactly(1, 2);
+    }
+
+    @Test
+    void paidInstallmentsAreNotDueAnymore() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+        pay(loan.getInstallments().getFirst());
+
+        assertThat(loan.getUnpaidInstallmentsDueBy(LocalDate.of(2026, 3, 15)))
+                .extracting(LoanInstallment::getInstallmentNumber)
+                .containsExactly(2);
+    }
+
+    @Test
+    void currentInstallmentIsTheFirstOneDueAfterToday() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThat(loan.getCurrentInstallmentIfUnpaid(LocalDate.of(2026, 2, 15)))
+                .containsSame(loan.getInstallments().get(1));
+    }
+
+    @Test
+    void prepaidCurrentInstallmentLeavesNothingToPayAhead() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+        pay(loan.getInstallments().getFirst());
+
+        assertThat(loan.getCurrentInstallmentIfUnpaid(LocalDate.of(2026, 2, 1))).isEmpty();
+    }
+
+    @Test
+    void loanPastItsLastDueDateHasNoCurrentInstallment() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThat(loan.getCurrentInstallmentIfUnpaid(LocalDate.of(2027, 1, 15))).isEmpty();
+    }
+
     @ParameterizedTest
     @CsvSource({
             "2026-02-15, false",
@@ -298,6 +341,13 @@ class LoanTest {
 
     private static BankTransaction transaction(TransactionType type, String reference) {
         return BankTransaction.createNew(new BigDecimal("10000.00"), CurrencyCode.USD, type, reference, null);
+    }
+
+    private static void pay(LoanInstallment installment) {
+        installment.recordPayment(
+                BankTransaction.createNew(installment.getInterestAmount(), CurrencyCode.USD, TransactionType.LOAN_INTEREST, "1".repeat(32), null),
+                BankTransaction.createNew(installment.getAmount(), CurrencyCode.USD, TransactionType.LOAN_REPAYMENT, "2".repeat(32), null)
+        );
     }
 
     private Loan loan(BigDecimal principal, BigDecimal annualInterestRate, int termMonths, LocalDate disbursedOn) {

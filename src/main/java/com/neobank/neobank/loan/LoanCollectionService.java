@@ -66,13 +66,8 @@ public class LoanCollectionService {
             return;
         }
 
-        for(LoanInstallment installment : loan.getInstallments()) {
-            if(installment.getRepaymentTransaction() != null) {
-                continue;
-            }
-
-            if(installment.getDueDate().isAfter(today)
-                    || loan.getRepaymentAccount().getBalance().compareTo(installment.getAmount()) < 0) {
+        for(LoanInstallment installment : loan.getUnpaidInstallmentsDueBy(today)) {
+            if(loan.getRepaymentAccount().getBalance().compareTo(installment.getAmount()) < 0) {
                 break;
             }
 
@@ -116,19 +111,10 @@ public class LoanCollectionService {
             throw new LoanPaidOffException("A paid off loan cannot be repaid");
         }
 
-        List<LoanInstallment> installmentsToPay = new ArrayList<>(loan.getInstallments().stream()
-                .filter(installment -> {
-                    LoanInstallmentStatus status = installment.getStatus(today);
-                    return status == LoanInstallmentStatus.DUE || status == LoanInstallmentStatus.OVERDUE;
-                })
-                .toList());
+        List<LoanInstallment> installmentsToPay = new ArrayList<>(loan.getUnpaidInstallmentsDueBy(today));
 
         if(request.scope() == LoanRepaymentScope.DUE_OVERDUE_AND_CURRENT) {
-            loan.getInstallments().stream()
-                    .filter(installment -> installment.getDueDate().isAfter(today))
-                    .findFirst()
-                    .filter(installment -> installment.getRepaymentTransaction() == null)
-                    .ifPresent(installmentsToPay::add);
+            loan.getCurrentInstallmentIfUnpaid(today).ifPresent(installmentsToPay::add);
         }
 
         if(installmentsToPay.isEmpty()) {
@@ -155,7 +141,7 @@ public class LoanCollectionService {
         return LoanMapper.toResponse(loan, today);
     }
 
-    public void collectInstallment(Loan loan, LoanInstallment installment) {
+    private void collectInstallment(Loan loan, LoanInstallment installment) {
         BankTransaction interestTransaction = null;
 
         if(installment.getInterestAmount().signum() > 0) {
