@@ -363,13 +363,14 @@ For example, installment 1 of the loan above (879.11, due February 15) collected
 #### Paying off early
 
 - **Quote.** `POST /api/loans/{loanReference}/payoff-quotes` returns what paying the whole loan off costs today:
-  - `overdueAmount`: the installments whose due date has passed, with their `lateFees` and `penaltyInterest` so far
+  - `overdueAmount`: the installments whose due date has passed
+  - `lateFees` and `penaltyInterest`: what those overdue installments owe on top, so far
   - `currentInstallmentAmount`: the current period's installment in full, interest included. A period runs until its due date, so on a due date that's the installment due today, and nothing of the next period is charged. If the current installment was paid ahead, it's 0.
   - `remainingPrincipalAfterInstallments`: the principal of every later installment, without interest
   - `payoffAmount`: their sum. There is no early-repayment fee.
 - The quote is valid until midnight UTC. It becomes stale as soon as anything is collected from the loan, and then has to be asked for again.
 - **Payoff.** `POST /api/loans/{loanReference}/payoff` with the `quoteId` and an optional `payoffAccountNumber`, another of the customer's current accounts in the loan's currency. Without it, the repayment account pays. The account is used only for this payoff; the repayment account doesn't change.
-- It's all or nothing: the whole payoff amount is taken as one `LOAN_PAYOFF` transaction and the loan becomes `PAID_OFF`. Every installment then shows `PAID`, including the ones that were settled only by the payoff. An expired, stale, or unknown quote, too little money, or a paid-off loan is rejected with `409 Conflict`, and another kind of account or currency with `400 Bad Request`. Nothing changes in either case.
+- It's all or nothing: the whole payoff amount is taken as one `LOAN_PAYOFF` transaction and the loan becomes `PAID_OFF`. Every installment then shows `PAID`, including the ones that were settled only by the payoff. An expired, stale, or unknown quote, too little money, or a paid-off loan is rejected with `409 Conflict`, another kind of account or currency with `400 Bad Request`, and an account that doesn't exist or isn't the customer's with `404 Not Found`. Nothing changes in any of these cases.
 - Repeating a request with the same `Idempotency-Key` returns the loan's current state without paying again.
 
 For example, the loan above with installments 1 to 3 paid, paid off on April 25, 10 days into the 4th period:
