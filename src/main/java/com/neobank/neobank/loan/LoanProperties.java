@@ -23,6 +23,15 @@ public record LoanProperties(
         @Min(1)
         int maxActiveLoans,
 
+        @Min(0)
+        int lateFeeGraceDays,
+
+        @NotNull
+        @DecimalMin("0")
+        @DecimalMax(value = "1", inclusive = false)
+        @Digits(integer = 1, fraction = 4)
+        BigDecimal penaltyInterestMargin,
+
         @NotNull
         Map<CurrencyCode, @Valid @NotNull CurrencyLoanTerms> currencies
 ) {
@@ -56,6 +65,10 @@ public record LoanProperties(
         return getCurrencyLoanTerms(currency).maxPrincipal();
     }
 
+    public BigDecimal getLateFee(CurrencyCode currency) {
+        return getCurrencyLoanTerms(currency).lateFee();
+    }
+
     public BigDecimal getAnnualInterestRate(CurrencyCode currency, int termMonths) {
         return getCurrencyLoanTerms(currency).rateBands().stream()
                 .filter(band -> termMonths <= band.maxTermMonths())
@@ -80,6 +93,9 @@ public record LoanProperties(
 
             @NotNull @Positive @Digits(integer = 17, fraction = 2)
             BigDecimal maxPrincipal,
+
+            @NotNull @Positive @Digits(integer = 17, fraction = 2)
+            BigDecimal lateFee,
 
             @NotEmpty
             List<@Valid @NotNull RateBand> rateBands

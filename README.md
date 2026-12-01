@@ -13,7 +13,7 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 - Credit cards backed by a credit account with a credit limit, repayments from current accounts (cross-currency with an FX rate lock), credit balances after refunds, and payouts of a credit balance to a current account
 - Closing a credit account with a payoff quote: the balance plus interest up to the day, valid until midnight, paid off and closed in one step
 - Monthly credit card statements with a minimum payment, interest on the average daily balance with a grace period, and a late fee when the minimum payment is missed, run by a daily scheduled job
-- Installment loans: instant approval by rules, payout to a current account, a fixed repayment schedule of equal monthly installments, daily automatic collection, and a pay button for due, overdue, and the next installment
+- Installment loans: instant approval by rules, payout to a current account, a fixed repayment schedule of equal monthly installments, daily automatic collection, a pay button for due, overdue, and the next installment, late fees and penalty interest on late installments, and early payoff with a quote
 - Full refunds of card purchases by the merchant account's owner, at current FX rates for cross-currency purchases
 - Per-transaction and daily card spending limits, with bank defaults and maximums per currency that customers can adjust
 - Paginated and filterable transaction history for current accounts, credit cards, and single cards, plus the lines of each credit card statement and the repayment schedule of each loan
@@ -44,13 +44,14 @@ NeoBank is a Spring Boot monolith organized by feature.
 - A late fee is a `CREDIT_CARD_LATE_FEE` transaction that debits the credit account and credits an internal fee income account, also `INCOME`. It is linked to the statement it was charged for, and a statement can hold only one link, so running the job again never charges twice.
 - A credit account is closed when its ledger account is closed; there is no separate status. A closed ledger account rejects every posting.
 - A close takes a pessimistic lock on the credit account as the first query of its transaction, so two closes of the same card run one after the other and the second sees the first one's result.
-- Payoff quotes are kept in a Caffeine cache, keyed by customer, card, and quote ID, and each entry expires at its own `expiresAt`.
+- Payoff quotes are kept in a Caffeine cache, keyed by customer, card (or loan), and quote ID, and each entry expires at its own `expiresAt`. Credit cards and loans each have their own cache.
 - Audit timestamps come from the application's `Clock` bean, so tests can move time.
 - Every transaction list is a page of ledger entries mapped to the same row types, so a purchase, refund, or repayment looks the same whichever list it appears in. Card details for purchase and refund rows, and the loan and installment for loan rows, are loaded with one query per page for each.
 - A loan owns an `ASSET` ledger account that holds the outstanding principal. The payout is a `LOAN_DISBURSEMENT` transaction that debits it and credits the customer's account.
-- A loan's repayment schedule is fixed when it is paid out and stored as one row per installment (see [ADR 0001](docs/adr/0001-fixed-loan-repayment-schedule.md)). An installment's status is derived from its due date and whether it was paid, and a loan is paid off when its ledger account is closed; neither has a status column.
-- Collecting an installment posts two transactions: `LOAN_INTEREST` moves the interest part onto the loan (debit the loan, credit the interest income account), then one `LOAN_REPAYMENT` takes the whole installment from the repayment account. The customer sees one line per installment, and interest becomes income only when it is collected.
-- A daily scheduled job collects due installments. Each loan is handled in its own transaction under a pessimistic lock on the loan row, which the pay button takes too, so the job and the customer can't collect the same installment twice. Applying locks the customer row, so parallel applications can't go over the maximum number of active loans.
+- A loan's repayment schedule is fixed when it is paid out and stored as one row per installment (see [ADR 0001](docs/adr/0001-fixed-loan-repayment-schedule.md)). An installment's status is derived from its due date and whether it was paid, and a loan is paid off when its ledger account is closed; neither has a status column. Late fees and penalty interest aren't stored either: what's owed is worked out from the date, and what was paid is the linked transaction.
+- Collecting an installment moves its charges onto the loan first, each a transaction that debits the loan and credits an income account: `LOAN_INTEREST` and `LOAN_PENALTY_INTEREST` to interest income, `LOAN_LATE_FEE` to fee income. Then one `LOAN_REPAYMENT` takes the installment plus its late fee and penalty interest from the repayment account. The customer sees one line per installment, and interest and fees become income only when they are collected.
+- A payoff works the same way with one `LOAN_PAYOFF` transaction for the whole quoted amount, so the customer sees one line. The charges of the installments it settles are linked to those installments, which is how the installment list can still show what each one was charged.
+- A daily scheduled job collects due installments. Each loan is handled in its own transaction under a pessimistic lock on the loan row, which the pay button and the payoff take too, so they can't collect the same installment twice. Applying locks the customer row, so parallel applications can't go over the maximum number of active loans.
 
 ## Technology stack
 
@@ -116,8 +117,9 @@ On Windows, use `mvnw.cmd` instead of `bash mvnw`.
 | Credit card statements | `GET /api/credit-cards/{cardReference}/statements`, `GET /api/credit-cards/{cardReference}/statements/{statementReference}`, `GET /api/credit-cards/{cardReference}/statements/{statementReference}/lines` |
 | Loans | `POST /api/loans`, `GET /api/loans`, `GET /api/loans/{loanReference}`, `GET /api/loans/{loanReference}/installments` |
 | Loan repayments | `POST /api/loans/{loanReference}/repayments`, `PUT /api/loans/{loanReference}/repayment-account` |
+| Loan payoff | `POST /api/loans/{loanReference}/payoff-quotes`, `POST /api/loans/{loanReference}/payoff` |
 
-Protected endpoints require a bearer token. Money-movement, card issuance, card purchase, card refund, credit card repayment, payout, and closing requests, loan applications, and loan repayments require an `Idempotency-Key` header. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which expires after five minutes.
+Protected endpoints require a bearer token. Money-movement, card issuance, card purchase, card refund, credit card repayment, payout, and closing requests, loan applications, loan repayments, and loan payoffs require an `Idempotency-Key` header. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which expires after five minutes.
 
 List endpoints are paginated with `page` and `size`. A `size` above 100 is capped at 100.
 
@@ -309,7 +311,7 @@ A loan is a fixed amount paid out once and paid back in equal monthly installmen
 
 #### Repayment schedule
 
-- The whole schedule is fixed at payout. Each installment has a due date and a principal and interest part, and the schedule never changes afterwards. Paying late doesn't add interest, and paying early doesn't reduce it. See [ADR 0001](docs/adr/0001-fixed-loan-repayment-schedule.md).
+- The whole schedule is fixed at payout. Each installment has a due date and a principal and interest part, and the schedule never changes afterwards. Paying late adds a late fee and penalty interest on top of the installment, but doesn't change it; paying ahead doesn't reduce its interest. See [ADR 0001](docs/adr/0001-fixed-loan-repayment-schedule.md).
 - Monthly rate r = annual rate / 12. Installment = principal × r / (1 − (1 + r)^−term), rounded half up to cents.
 - Each month's interest part = remaining principal × r, rounded to cents, and the principal part is the rest. The last installment takes whatever principal is left, so the principal adds up exactly; it can differ from the others by a few cents.
 - Installments are due monthly on the day of the month the loan was paid out, capped at the 28th, starting one month after the payout. A loan paid out on January 31 is due on the 28th of each month, so its first period is a few days shorter but still charges a full month of interest.
@@ -329,33 +331,71 @@ The customer pays 549.37 interest in total.
 
 #### Collection and statuses
 
-- A job runs every day at 00:30 UTC (`loan-collections.cron`) and takes every installment that is due today or earlier from the repayment account, oldest first. It takes whole installments only and stops at the first one the account can't cover. If the job missed days, it catches up in one run.
+- A job runs every day at 00:30 UTC (`loan-collections.cron`) and takes every installment that is due today or earlier from the repayment account, oldest first, each together with its late fee and penalty interest. It takes whole installments only and stops at the first one the account can't cover. If the job missed days, it catches up in one run.
 - An installment is `SCHEDULED` before its due date, `DUE` on its due date while unpaid, `OVERDUE` from the next day while unpaid, and `PAID` once collected. The status comes from the date, so an installment shows `DUE` from midnight until the job runs.
 - After the last installment is collected, the loan is `PAID_OFF`.
 - A failed collection gives no error, since there's no request to answer: the installment simply stays unpaid and becomes overdue. Customers see it in the loan's `overdue` flag and the schedule.
+
+#### Late fee and penalty interest
+
+- **Late fee.** An installment still unpaid more than 5 days after its due date (`loan.late-fee-grace-days`) owes a fixed late fee: 25 USD, EUR, or GBP, or 750 TRY (`loan.currencies.<CCY>.late-fee`), capped at the installment itself. An installment due on March 5 owes it from March 11. It's charged once per installment.
+- **Penalty interest.** Every day an installment is overdue adds simple interest on the installment amount, at the loan's rate plus 5 points (`loan.penalty-interest-margin`): installment × (rate + margin) ÷ 365 × days overdue, rounded half up to cents. It counts from the due date and has no cap. It's never charged on fees or on penalty interest, and each overdue installment adds up its own.
+- Both are charged only when the installment is paid, together with it: by the job, the pay button, or a payoff. Until then, the installment list shows what's owed so far.
+
+For example, installment 1 of the loan above (879.11, due February 15) collected on February 25, 10 days late:
+
+| | Amount |
+|---|---|
+| Installment | 879.11 |
+| Late fee (more than 5 days late) | 25.00 |
+| Penalty interest: 879.11 × 14.99% ÷ 365 × 10 | 3.61 |
+| **One `LOAN_REPAYMENT` line** | **907.72** |
 
 #### Paying manually
 
 - `POST /api/loans/{loanReference}/repayments` with a `scope` collects right away instead of waiting for the job:
   - `DUE_AND_OVERDUE` pays every installment that is due or overdue.
-  - `DUE_OVERDUE_AND_CURRENT` also pays the current period's installment, the next one due, ahead of time. Only one period can be paid ahead; paying further ahead will come with full early payoff.
-- There is no amount: the bank adds up what the scope covers. It's all or nothing. If the repayment account can't cover the total, nothing is paid and the request is rejected with `409 Conflict`. Nothing to pay, or a paid-off loan, is rejected with `409 Conflict` too.
+  - `DUE_OVERDUE_AND_CURRENT` also pays the current period's installment, the next one due, ahead of time. Only one period can be paid ahead; to pay more, pay the loan off.
+- There is no amount: the bank adds up what the scope covers, including late fees and penalty interest. It's all or nothing. If the repayment account can't cover the total, nothing is paid and the request is rejected with `409 Conflict`. Nothing to pay, or a paid-off loan, is rejected with `409 Conflict` too.
 - A prepaid installment is skipped by the job on its due date. The schedule and its interest don't change.
 - Repeating a request with the same `Idempotency-Key` returns the loan's current state without paying again.
+
+#### Paying off early
+
+- **Quote.** `POST /api/loans/{loanReference}/payoff-quotes` returns what paying the whole loan off costs today:
+  - `overdueAmount`: the installments whose due date has passed
+  - `lateFees` and `penaltyInterest`: what those overdue installments owe on top, so far
+  - `currentInstallmentAmount`: the current period's installment in full, interest included. A period runs until its due date, so on a due date that's the installment due today, and nothing of the next period is charged. If the current installment was paid ahead, it's 0.
+  - `remainingPrincipalAfterInstallments`: the principal of every later installment, without interest
+  - `payoffAmount`: their sum. There is no early-repayment fee.
+- The quote is valid until midnight UTC. It becomes stale as soon as anything is collected from the loan, and then has to be asked for again.
+- **Payoff.** `POST /api/loans/{loanReference}/payoff` with the `quoteId` and an optional `payoffAccountNumber`, another of the customer's current accounts in the loan's currency. Without it, the repayment account pays. The account is used only for this payoff; the repayment account doesn't change.
+- It's all or nothing: the whole payoff amount is taken as one `LOAN_PAYOFF` transaction and the loan becomes `PAID_OFF`. Every installment then shows `PAID`, including the ones that were settled only by the payoff. An expired, stale, or unknown quote, too little money, or a paid-off loan is rejected with `409 Conflict`, another kind of account or currency with `400 Bad Request`, and an account that doesn't exist or isn't the customer's with `404 Not Found`. Nothing changes in any of these cases.
+- Repeating a request with the same `Idempotency-Key` returns the loan's current state without paying again.
+
+For example, the loan above with installments 1 to 3 paid, paid off on April 25, 10 days into the 4th period:
+
+| | Amount |
+|---|---|
+| Current installment (#4: 815.90 principal + 63.21 interest) | 879.11 |
+| Principal of installments 5 to 12 | 6,776.58 |
+| **One `LOAN_PAYOFF` line** | **7,655.69** |
+
+The interest of installments 5 to 12, 256.35 in all, is never charged.
 
 #### Viewing and changing a loan
 
 - `GET /api/loans` lists the customer's loans, newest first, with the `installmentAmount`, `outstandingPrincipal`, the `nextDueDate` and `nextInstallmentAmount` (the oldest unpaid installment), and an `overdue` flag.
-- `GET /api/loans/{loanReference}` adds the payout and repayment account numbers. `GET /api/loans/{loanReference}/installments` returns the schedule with each installment's status, 12 per page by default, in order.
+- `GET /api/loans/{loanReference}` adds the payout and repayment account numbers. `GET /api/loans/{loanReference}/installments` returns the schedule with each installment's status, `lateFee`, and `penaltyInterest` (owed so far while unpaid, charged once paid), 12 per page by default, in order.
 - `PUT /api/loans/{loanReference}/repayment-account` with an `accountNumber` moves collection to another of the customer's current accounts in the loan's currency, from the next collection on. It's rejected with `400 Bad Request` for another kind of account or currency and with `409 Conflict` for a paid-off loan. The payout account never changes.
 - Another customer's loan gives `404 Not Found`.
-- In account history, the payout shows as `LOAN_DISBURSEMENT` and each collected installment as one `LOAN_REPAYMENT`, both with the `loanReference`, and repayments with the `installmentNumber`.
+- In account history, the payout shows as `LOAN_DISBURSEMENT`, each collected installment as one `LOAN_REPAYMENT` (its late fee and penalty interest included), and a payoff as one `LOAN_PAYOFF`, all with the `loanReference`, and repayments with the `installmentNumber`.
 
 ### Transaction history
 
 | Endpoint | Lists | Filters |
 |---|---|---|
-| `GET /api/transactions` | The customer's current and savings accounts, or one of them: deposits, withdrawals, transfers, debit card purchases and refunds, credit card repayments and payouts, and loan payouts and repayments | `accountNumber`, `type`, `requestedCurrency`, `dateFrom`/`dateTo`, `appliedMin`/`appliedMax` |
+| `GET /api/transactions` | The customer's current and savings accounts, or one of them: deposits, withdrawals, transfers, debit card purchases and refunds, credit card repayments and payouts, and loan payouts, repayments, and payoffs | `accountNumber`, `type`, `requestedCurrency`, `dateFrom`/`dateTo`, `appliedMin`/`appliedMax` |
 | `GET /api/credit-cards/{cardReference}/transactions` | The whole credit account, for any period including the open cycle: purchases, refunds, repayments, payouts, and interest | `type`, `dateFrom`/`dateTo` |
 | `GET /api/cards/{cardReference}/transactions` | Purchases and refunds made with one card, debit or credit. Other cards on the same account and other movements are left out | `dateFrom`/`dateTo` |
 | `GET /api/credit-cards/{cardReference}/statements/{statementReference}/lines` | One closed statement, see [Credit card statements](#credit-card-statements) | none |
@@ -388,13 +428,15 @@ The customer pays 549.37 interest in total.
 - The interest rate is the bank default per currency and can't be changed per account.
 - Repaying more than the outstanding balance is rejected rather than turned into a credit balance.
 - Each credit card has its own credit account. Supplementary cards on a shared credit account are not supported.
-- Loans have no late fees and no early payoff yet: a missed installment only stays overdue and blocks new loans, and a loan can be paid at most one period ahead.
+- A loan can be paid one period ahead or paid off in full, but not partly paid off.
+- A loan's history line doesn't show its breakdown yet. The installment list shows each installment's interest, late fee, and penalty interest, and the payoff quote shows the payoff's parts before paying.
+- Penalty interest uses a 365-day year, also in leap years.
 - A loan's rate depends only on its currency and term, not on the customer.
 - A failed loan collection isn't reported to the customer; there are no email or app notifications.
 
 ## Tests
 
-The test suite includes domain and service tests, controller tests, REST-client tests, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card purchases, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), and the transaction lists.
+The test suite includes domain and service tests, controller tests, REST-client tests, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card purchases, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, and the transaction lists.
 
 ```bash
 bash mvnw test

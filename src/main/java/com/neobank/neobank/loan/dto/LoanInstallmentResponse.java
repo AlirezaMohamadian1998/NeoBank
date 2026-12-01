@@ -11,6 +11,8 @@ public record LoanInstallmentResponse(
         BigDecimal principalAmount,
         BigDecimal interestAmount,
         BigDecimal amount,
+        BigDecimal lateFee,
+        BigDecimal penaltyInterest,
         LoanInstallmentStatus status
 ) {
 }

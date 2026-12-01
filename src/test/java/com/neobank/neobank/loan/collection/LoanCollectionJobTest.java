@@ -1,5 +1,6 @@
-package com.neobank.neobank.loan;
+package com.neobank.neobank.loan.collection;
 
+import com.neobank.neobank.loan.LoanRepository;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;

@@ -1,13 +1,17 @@
 package com.neobank.neobank.loan;
 
 import com.neobank.neobank.auth.SecurityConfig;
+import com.neobank.neobank.loan.collection.LoanCollectionService;
+import com.neobank.neobank.loan.collection.dto.LoanRepaymentRequest;
+import com.neobank.neobank.loan.collection.dto.LoanRepaymentScope;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
-import com.neobank.neobank.loan.dto.LoanRepaymentRequest;
-import com.neobank.neobank.loan.dto.LoanRepaymentScope;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
+import com.neobank.neobank.loan.payoff.LoanPayoffService;
+import com.neobank.neobank.loan.payoff.dto.LoanPayoffQuoteResponse;
+import com.neobank.neobank.loan.payoff.dto.LoanPayoffRequest;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,6 +30,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Stream;
@@ -65,6 +70,9 @@ class LoanControllerTest {
 
     @MockitoBean
     private LoanCollectionService loanCollectionService;
+
+    @MockitoBean
+    private LoanPayoffService loanPayoffService;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
@@ -228,6 +236,8 @@ class LoanControllerTest {
                         new BigDecimal("788.49"),
                         new BigDecimal("100.00"),
                         new BigDecimal("888.49"),
+                        new BigDecimal("0.00"),
+                        new BigDecimal("0.00"),
                         LoanInstallmentStatus.SCHEDULED
                 ))));
 
@@ -239,8 +249,84 @@ class LoanControllerTest {
                 .andExpect(jsonPath("$.content[0].principalAmount").value(788.49))
                 .andExpect(jsonPath("$.content[0].interestAmount").value(100.00))
                 .andExpect(jsonPath("$.content[0].amount").value(888.49))
+                .andExpect(jsonPath("$.content[0].lateFee").value(0.00))
+                .andExpect(jsonPath("$.content[0].penaltyInterest").value(0.00))
                 .andExpect(jsonPath("$.content[0].status").value("SCHEDULED"))
                 .andExpect(jsonPath("$.page.totalElements").value(1));
+    }
+
+    @Test
+    void quotePayoffReturnsCreatedWithTheQuote() throws Exception {
+        given(loanPayoffService.quotePayoff(LOAN_REFERENCE, EMAIL)).willReturn(new LoanPayoffQuoteResponse(
+                "quote-1",
+                LOAN_REFERENCE,
+                CurrencyCode.USD,
+                new BigDecimal("0.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("879.11"),
+                new BigDecimal("9204.14"),
+                new BigDecimal("10083.25"),
+                Instant.parse("2026-01-21T00:00:00Z")
+        ));
+
+        mockMvc.perform(post("/api/loans/{loanReference}/payoff-quotes", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.quoteId").value("quote-1"))
+                .andExpect(jsonPath("$.payoffAmount").value(10083.25))
+                .andExpect(jsonPath("$.expiresAt").value("2026-01-21T00:00:00Z"));
+    }
+
+    @Test
+    void payOffReturnsThePaidOffLoan() throws Exception {
+        LoanPayoffRequest request = new LoanPayoffRequest("quote-1", null);
+        given(loanPayoffService.payOff(LOAN_REFERENCE, request, EMAIL, IDEMPOTENCY_KEY)).willReturn(loanResponse());
+
+        mockMvc.perform(post("/api/loans/{loanReference}/payoff", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(header().doesNotExist("Location"))
+                .andExpect(jsonPath("$.loanReference").value(LOAN_REFERENCE));
+    }
+
+    @Test
+    void payOffRejectsABlankQuoteAMalformedAccountOrAMissingIdempotencyKey() throws Exception {
+        mockMvc.perform(post("/api/loans/{loanReference}/payoff", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoanPayoffRequest(" ", null))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.quoteId").exists());
+
+        mockMvc.perform(post("/api/loans/{loanReference}/payoff", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoanPayoffRequest("quote-1", "123"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.payoffAccountNumber").exists());
+
+        mockMvc.perform(post("/api/loans/{loanReference}/payoff", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoanPayoffRequest("quote-1", null))))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(loanPayoffService);
+    }
+
+    @Test
+    void quotePayoffRejectsAMalformedLoanReference() throws Exception {
+        mockMvc.perform(post("/api/loans/{loanReference}/payoff-quotes", "not-a-reference")
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(loanPayoffService);
     }
 
     @Test

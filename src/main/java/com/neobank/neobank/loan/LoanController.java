@@ -1,11 +1,15 @@
 package com.neobank.neobank.loan;
 
+import com.neobank.neobank.loan.collection.LoanCollectionService;
+import com.neobank.neobank.loan.collection.dto.LoanRepaymentRequest;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
-import com.neobank.neobank.loan.dto.LoanRepaymentRequest;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
+import com.neobank.neobank.loan.payoff.LoanPayoffService;
+import com.neobank.neobank.loan.payoff.dto.LoanPayoffQuoteResponse;
+import com.neobank.neobank.loan.payoff.dto.LoanPayoffRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +30,8 @@ public class LoanController {
     private final LoanService loanService;
 
     private final LoanCollectionService loanCollectionService;
+
+    private final LoanPayoffService loanPayoffService;
 
     @PostMapping
     public ResponseEntity<LoanResponse> applyForLoan(
@@ -66,6 +72,30 @@ public class LoanController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(loanCollectionService.repay(loanReference, request, jwt.getSubject(), idempotencyKey));
+    }
+
+    @PostMapping("/{loanReference}/payoff-quotes")
+    public ResponseEntity<LoanPayoffQuoteResponse> quotePayoff(
+            @PathVariable
+            @Pattern(regexp = "[a-f0-9]{32}", message = "Loan reference must be 32 hexadecimal characters")
+            String loanReference,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(loanPayoffService.quotePayoff(loanReference, jwt.getSubject()));
+    }
+
+    @PostMapping("/{loanReference}/payoff")
+    public ResponseEntity<LoanResponse> payOff(
+            @PathVariable
+            @Pattern(regexp = "[a-f0-9]{32}", message = "Loan reference must be 32 hexadecimal characters")
+            String loanReference,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestBody @Valid LoanPayoffRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(loanPayoffService.payOff(loanReference, request, jwt.getSubject(), idempotencyKey));
     }
 
     @PutMapping("/{loanReference}/repayment-account")

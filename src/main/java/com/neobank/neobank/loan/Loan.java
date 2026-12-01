@@ -64,6 +64,10 @@ public class Loan extends BaseEntity {
     @JoinColumn(name = "disbursement_transaction_id", unique = true)
     private BankTransaction disbursementTransaction;
 
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "payoff_transaction_id", unique = true)
+    private BankTransaction payoffTransaction;
+
     @OneToMany(mappedBy = "loan", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("installmentNumber")
     private List<LoanInstallment> installments = new ArrayList<>();
@@ -153,24 +157,43 @@ public class Loan extends BaseEntity {
         this.disbursementTransaction = disbursementTransaction;
     }
 
+    public void recordPayoff(BankTransaction payoffTransaction) {
+        if(payoffTransaction == null || payoffTransaction.getTransactionType() != TransactionType.LOAN_PAYOFF) {
+            throw new IllegalArgumentException("Payoff transaction must be of type LOAN_PAYOFF");
+        }
+
+        if(this.payoffTransaction != null) {
+            throw new IllegalStateException("Loan is already paid off");
+        }
+
+        this.payoffTransaction = payoffTransaction;
+    }
+
     public void changeRepaymentAccount(Account newRepaymentAccount) {
-        if(newRepaymentAccount == null) {
+        ensureActive();
+        ensureCanBeRepaidFrom(newRepaymentAccount);
+
+        this.repaymentAccount = newRepaymentAccount;
+    }
+
+    public void ensureActive() {
+        if(getStatus() == LoanStatus.PAID_OFF) {
+            throw new LoanPaidOffException("The loan is already paid off");
+        }
+    }
+
+    public void ensureCanBeRepaidFrom(Account account) {
+        if(account == null) {
             throw new IllegalArgumentException("Repayment account cannot be null");
         }
 
-        if(getStatus() == LoanStatus.PAID_OFF) {
-            throw new LoanPaidOffException("The repayment account of a paid off loan cannot be changed");
-        }
-
-        if(newRepaymentAccount.getAccountType() != AccountType.CURRENT) {
+        if(account.getAccountType() != AccountType.CURRENT) {
             throw new InvalidRepaymentAccountException("Loans can only be repaid from a current account");
         }
 
-        if(newRepaymentAccount.getCurrency() != getCurrency()) {
+        if(account.getCurrency() != getCurrency()) {
             throw new InvalidRepaymentAccountException("The repayment account must use the loan currency " + getCurrency());
         }
-
-        this.repaymentAccount = newRepaymentAccount;
     }
 
     public List<LoanInstallment> getInstallments() {
@@ -195,14 +218,14 @@ public class Loan extends BaseEntity {
 
     public Optional<LoanInstallment> getNextUnpaidInstallment() {
         return installments.stream()
-                .filter(installment -> installment.getRepaymentTransaction() == null)
+                .filter(installment -> !installment.isPaid())
                 .findFirst();
     }
 
-    public List<LoanInstallment> getUnpaidInstallmentsDueBy(LocalDate today) {
+    public List<LoanInstallment> getUnpaidInstallmentsDueBy(LocalDate date) {
         return installments.stream()
                 .filter(installment -> {
-                    LoanInstallmentStatus status = installment.getStatus(today);
+                    LoanInstallmentStatus status = installment.getStatus(date);
                     return status == LoanInstallmentStatus.DUE || status == LoanInstallmentStatus.OVERDUE;
                 })
                 .toList();
@@ -212,7 +235,16 @@ public class Loan extends BaseEntity {
         return installments.stream()
                 .filter(installment -> installment.getDueDate().isAfter(today))
                 .findFirst()
-                .filter(installment -> installment.getRepaymentTransaction() == null);
+                .filter(installment -> !installment.isPaid());
+    }
+
+    // Today once the last due date has passed.
+    public LocalDate getNextScheduledDueDate(LocalDate today) {
+        return installments.stream()
+                .map(LoanInstallment::getDueDate)
+                .filter(dueDate -> !dueDate.isBefore(today))
+                .findFirst()
+                .orElse(today);
     }
 
     public boolean hasOverdueInstallment(LocalDate today) {

@@ -22,6 +22,7 @@ import com.neobank.neobank.transaction.history.dto.TransactionHistoryResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -69,7 +70,7 @@ class TransactionHistoryMapperTest {
         ReflectionTestUtils.setField(entry, "createdAt", Instant.parse("2026-09-16T12:00:00Z"));
 
         TransactionHistoryItem item =
-                TransactionHistoryMapper.toResponse(entry, "12345678901234", Map.of(), Map.of(), Map.of(), Map.of());
+                TransactionHistoryMapper.toResponse(entry, "12345678901234", Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
 
         assertThat(item)
                 .isInstanceOf(TransactionHistoryResponse.class);
@@ -175,7 +176,7 @@ class TransactionHistoryMapperTest {
                 Map.of(1L, cardPurchaseDetails),
                 Map.of(),
                 Map.of(),
-                Map.of()
+                Map.of(), Map.of()
         );
 
         assertThat(item)
@@ -252,7 +253,7 @@ class TransactionHistoryMapperTest {
                 fundingLedgerAccount
         );
 
-        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(payerEntry, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
+        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(payerEntry, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Card purchase details not found for transaction " + "3".repeat(32));
     }
@@ -323,7 +324,7 @@ class TransactionHistoryMapperTest {
                 Map.of(),
                 Map.of(2L, cardRefundDetails),
                 Map.of(),
-                Map.of()
+                Map.of(), Map.of()
         );
 
         assertThat(item)
@@ -363,7 +364,7 @@ class TransactionHistoryMapperTest {
                 "9".repeat(32), new BigDecimal("250.00"), new BigDecimal("1000.00"), EntryDirection.CREDIT, fundingLedgerAccount
         );
 
-        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(refundCredit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
+        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(refundCredit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Card refund details not found for transaction " + "7".repeat(32));
     }
@@ -427,7 +428,7 @@ class TransactionHistoryMapperTest {
         );
 
         TransactionHistoryItem item = TransactionHistoryMapper.toResponse(
-                credit, "12".repeat(7), Map.of(), Map.of(), Map.of(7L, loan), Map.of()
+                credit, "12".repeat(7), Map.of(), Map.of(), Map.of(7L, loan), Map.of(), Map.of()
         );
 
         assertThat(item).isInstanceOf(LoanHistoryResponse.class);
@@ -454,7 +455,7 @@ class TransactionHistoryMapperTest {
         );
 
         TransactionHistoryItem item = TransactionHistoryMapper.toResponse(
-                debit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(8L, secondInstallment)
+                debit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(8L, secondInstallment), Map.of()
         );
 
         assertThat(item).isInstanceOf(LoanHistoryResponse.class);
@@ -462,6 +463,78 @@ class TransactionHistoryMapperTest {
         assertThat(result.loanReference()).isEqualTo(loan.getLoanReference());
         assertThat(result.installmentNumber()).isEqualTo(2);
         assertThat(result.direction()).isEqualTo(EntryDirection.DEBIT);
+    }
+
+    @Test
+    void missingInstallmentForARepaymentDebitFailsLoudly() {
+        BankTransaction repayment = BankTransaction.createNew(
+                new BigDecimal("10.00"), CurrencyCode.TRY, TransactionType.LOAN_REPAYMENT, "3".repeat(32), null
+        );
+        ReflectionTestUtils.setField(repayment, "id", 9L);
+        LedgerEntry debit = repayment.addEntry(
+                "4".repeat(32), new BigDecimal("10.00"), new BigDecimal("90.00"), EntryDirection.DEBIT,
+                LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY)
+        );
+
+        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(debit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Loan installment not found for transaction " + "3".repeat(32));
+    }
+
+    @Test
+    void mapsLoanPayoffDebitToLoanResponseWithoutInstallmentNumber() {
+        Loan loan = loan();
+        BankTransaction payoff = BankTransaction.createNew(
+                new BigDecimal("10083.25"), CurrencyCode.TRY, TransactionType.LOAN_PAYOFF, "3".repeat(32), null
+        );
+        ReflectionTestUtils.setField(payoff, "id", 10L);
+        LedgerEntry debit = payoff.addEntry(
+                "4".repeat(32), new BigDecimal("10083.25"), new BigDecimal("100.00"), EntryDirection.DEBIT,
+                loan.getRepaymentAccount().getLedgerAccount()
+        );
+
+        TransactionHistoryItem item = TransactionHistoryMapper.toResponse(
+                debit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(10L, loan)
+        );
+
+        assertThat(item).isInstanceOf(LoanHistoryResponse.class);
+        LoanHistoryResponse result = (LoanHistoryResponse) item;
+        assertThat(result.loanReference()).isEqualTo(loan.getLoanReference());
+        assertThat(result.installmentNumber()).isNull();
+        assertThat(result.transactionType()).isEqualTo(TransactionType.LOAN_PAYOFF);
+        assertThat(result.appliedAmount()).isEqualByComparingTo("10083.25");
+    }
+
+    @Test
+    void missingLoanForAPayoffDebitFailsLoudly() {
+        BankTransaction payoff = BankTransaction.createNew(
+                new BigDecimal("10.00"), CurrencyCode.TRY, TransactionType.LOAN_PAYOFF, "3".repeat(32), null
+        );
+        ReflectionTestUtils.setField(payoff, "id", 10L);
+        LedgerEntry debit = payoff.addEntry(
+                "4".repeat(32), new BigDecimal("10.00"), new BigDecimal("90.00"), EntryDirection.DEBIT,
+                LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY)
+        );
+
+        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(debit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Loan not found for payoff transaction " + "3".repeat(32));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "LOAN_PAYOFF, DEBIT, true",
+            "LOAN_PAYOFF, CREDIT, false",
+            "LOAN_REPAYMENT, DEBIT, false"
+    })
+    void onlyPayoffDebitsArePayoffLines(TransactionType type, EntryDirection direction, boolean expected) {
+        BankTransaction transaction = BankTransaction.createNew(new BigDecimal("100.00"), CurrencyCode.TRY, type, "3".repeat(32), null);
+        LedgerEntry entry = transaction.addEntry(
+                "4".repeat(32), new BigDecimal("100.00"), new BigDecimal("900.00"), direction,
+                LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY)
+        );
+
+        assertThat(TransactionHistoryMapper.isLoanPayoffPayerEntry(entry)).isEqualTo(expected);
     }
 
     @Test
@@ -475,7 +548,7 @@ class TransactionHistoryMapperTest {
                 LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY)
         );
 
-        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(credit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
+        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(credit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Loan not found for disbursement transaction " + "3".repeat(32));
     }
@@ -504,6 +577,8 @@ class TransactionHistoryMapperTest {
                 Arguments.of(TransactionType.LOAN_DISBURSEMENT, EntryDirection.DEBIT, false, false),
                 Arguments.of(TransactionType.LOAN_REPAYMENT, EntryDirection.DEBIT, false, true),
                 Arguments.of(TransactionType.LOAN_REPAYMENT, EntryDirection.CREDIT, false, false),
+                Arguments.of(TransactionType.LOAN_LATE_FEE, EntryDirection.DEBIT, false, false),
+                Arguments.of(TransactionType.LOAN_PENALTY_INTEREST, EntryDirection.DEBIT, false, false),
                 Arguments.of(TransactionType.LOAN_INTEREST, EntryDirection.DEBIT, false, false)
         );
     }

@@ -91,10 +91,13 @@ loan:
   min-term-months: 6
   max-term-months: 60
   max-active-loans: 2
+  late-fee-grace-days: 5
+  penalty-interest-margin: 0.05
   currencies:
     USD: &standard-loan-terms
       min-principal: 500.00
       max-principal: 50000.00
+      late-fee: 25.00
       rate-bands:
         - max-term-months: 12
           annual-interest-rate: 0.0999
@@ -107,6 +110,7 @@ loan:
     TRY:
       min-principal: 15000.00
       max-principal: 1500000.00
+      late-fee: 750.00
       rate-bands:
         - max-term-months: 12
           annual-interest-rate: 0.4499

@@ -17,6 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -197,6 +198,55 @@ class LoanTest {
 
     @ParameterizedTest
     @CsvSource({
+            "2026-01-20, 2026-02-15",
+            "2026-02-15, 2026-02-15",
+            "2026-02-16, 2026-03-15",
+            "2027-02-01, 2027-02-01"
+    })
+    void nextScheduledDueDateIsTheFirstOnOrAfterTodayOrTodayOnceTheScheduleHasEnded(LocalDate today, LocalDate expected) {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThat(loan.getNextScheduledDueDate(today)).isEqualTo(expected);
+    }
+
+    @Test
+    void unpaidInstallmentsDueByTheNextScheduledDueDateIncludeTheOverdueOnes() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThat(loan.getUnpaidInstallmentsDueBy(loan.getNextScheduledDueDate(LocalDate.of(2026, 1, 20))))
+                .extracting(LoanInstallment::getInstallmentNumber)
+                .containsExactly(1);
+        assertThat(loan.getUnpaidInstallmentsDueBy(loan.getNextScheduledDueDate(LocalDate.of(2026, 3, 20))))
+                .extracting(LoanInstallment::getInstallmentNumber)
+                .containsExactly(1, 2, 3);
+    }
+
+    @Test
+    void nextScheduledDueDateOnADueDateDoesNotReachIntoTheNextPeriod() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThat(loan.getUnpaidInstallmentsDueBy(loan.getNextScheduledDueDate(LocalDate.of(2026, 2, 15))))
+                .extracting(LoanInstallment::getInstallmentNumber)
+                .containsExactly(1);
+    }
+
+    @Test
+    void prepaidInstallmentIsNotDueByTheNextScheduledDueDate() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+        pay(loan.getInstallments().getFirst());
+
+        assertThat(loan.getUnpaidInstallmentsDueBy(loan.getNextScheduledDueDate(LocalDate.of(2026, 2, 1)))).isEmpty();
+    }
+
+    @Test
+    void pastTheLastDueDateEveryUnpaidInstallmentIsDueByTheNextScheduledDueDate() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThat(loan.getUnpaidInstallmentsDueBy(loan.getNextScheduledDueDate(LocalDate.of(2027, 2, 1)))).hasSize(12);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
             "2026-02-15, false",
             "2026-02-16, true"
     })
@@ -229,6 +279,44 @@ class LoanTest {
         assertThatThrownBy(() -> loan.recordDisbursement(null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Disbursement transaction cannot be null");
+    }
+
+    @Test
+    void payoffIsRecordedOnce() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+        BankTransaction payoff = transaction(TransactionType.LOAN_PAYOFF, "d".repeat(32));
+
+        loan.recordPayoff(payoff);
+
+        assertThat(loan.getPayoffTransaction()).isSameAs(payoff);
+        assertThatThrownBy(() -> loan.recordPayoff(transaction(TransactionType.LOAN_PAYOFF, "e".repeat(32))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Loan is already paid off");
+    }
+
+    @Test
+    void payoffOfAnotherTransactionTypeIsRejected() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThatThrownBy(() -> loan.recordPayoff(transaction(TransactionType.LOAN_REPAYMENT, "d".repeat(32))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Payoff transaction must be of type LOAN_PAYOFF");
+    }
+
+    @Test
+    void installmentsLeftUnpaidByAPayoffArePaidAndOweNothing() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+        loan.getLedgerAccount().close();
+        LocalDate muchLater = LocalDate.of(2026, 9, 1);
+
+        assertThat(loan.getInstallments()).allSatisfy(installment -> {
+            assertThat(installment.getStatus(muchLater)).isEqualTo(LoanInstallmentStatus.PAID);
+            assertThat(installment.getLateFee(muchLater, loanProperties("25.00"))).isEqualByComparingTo("0.00");
+            assertThat(installment.getPenaltyInterest(muchLater, loanProperties("25.00"))).isEqualByComparingTo("0.00");
+        });
+        assertThat(loan.getNextUnpaidInstallment()).isEmpty();
+        assertThat(loan.getUnpaidInstallmentsDueBy(muchLater)).isEmpty();
+        assertThat(loan.hasOverdueInstallment(muchLater)).isFalse();
     }
 
     @Test
@@ -346,6 +434,8 @@ class LoanTest {
     private static void pay(LoanInstallment installment) {
         installment.recordPayment(
                 BankTransaction.createNew(installment.getInterestAmount(), CurrencyCode.USD, TransactionType.LOAN_INTEREST, "1".repeat(32), null),
+                null,
+                null,
                 BankTransaction.createNew(installment.getAmount(), CurrencyCode.USD, TransactionType.LOAN_REPAYMENT, "2".repeat(32), null)
         );
     }
@@ -362,5 +452,17 @@ class LoanTest {
                 termMonths,
                 disbursedOn
         );
+    }
+
+    private static LoanProperties loanProperties(String lateFee) {
+        return new LoanProperties(6, 60, 2, 5, new BigDecimal("0.05"), Map.of(
+                CurrencyCode.USD,
+                new LoanProperties.CurrencyLoanTerms(
+                        new BigDecimal("500.00"),
+                        new BigDecimal("50000.00"),
+                        new BigDecimal(lateFee),
+                        List.of(new LoanProperties.RateBand(60, new BigDecimal("0.12")))
+                )
+        ));
     }
 }

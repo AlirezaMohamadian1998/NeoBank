@@ -1,4 +1,4 @@
-package com.neobank.neobank.loan;
+package com.neobank.neobank.loan.collection;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.customer.Customer;
@@ -6,9 +6,12 @@ import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountType;
+import com.neobank.neobank.loan.LoanInstallment;
+import com.neobank.neobank.loan.LoanInstallmentStatus;
+import com.neobank.neobank.loan.LoanService;
+import com.neobank.neobank.loan.collection.dto.LoanRepaymentRequest;
+import com.neobank.neobank.loan.collection.dto.LoanRepaymentScope;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
-import com.neobank.neobank.loan.dto.LoanRepaymentRequest;
-import com.neobank.neobank.loan.dto.LoanRepaymentScope;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -24,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.concurrent.CountDownLatch;
@@ -53,6 +57,8 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
     @Autowired
     private LoanCollectionJob loanCollectionJob;
 
+    private static final BigDecimal LATE_FEE = new BigDecimal("750.00");
+
     private Account repaymentAccount;
 
     private String loanReference;
@@ -62,6 +68,10 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
         internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.INTEREST_INCOME,
                 LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.TRY)
+        ));
+        internalAccountRepository.save(InternalAccount.createNew(
+                InternalAccountPurpose.FEE_INCOME,
+                LedgerAccount.createNew("5b1e7c42a8f34d0c9e6a2b8d4f7c1e93", LedgerAccountType.INCOME, CurrencyCode.TRY)
         ));
 
         repaymentAccount = accountRepository.save(
@@ -95,7 +105,22 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
         assertThat(isPaid(2)).isTrue();
         assertThat(isPaid(3)).isFalse();
         assertThat(balanceOf(repaymentAccount))
-                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)).subtract(amountOf(2)));
+                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)).subtract(LATE_FEE).subtract(penalty(amountOf(1), 33))
+                        .subtract(amountOf(2)).subtract(penalty(amountOf(2), 5)));
+    }
+
+    @Test
+    void lateFeeIsPartOfTheAllOrNothingTotal() throws Exception {
+        today("2026-03-20T10:00:00Z");
+        BigDecimal installmentsOnly = amountOf(1).add(amountOf(2));
+        creditAndSave(repaymentAccount, installmentsOnly);
+
+        pay(LoanRepaymentScope.DUE_AND_OVERDUE, IDEMPOTENCY_KEY)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Insufficient funds"));
+
+        assertThat(isPaid(1)).isFalse();
+        assertThat(balanceOf(repaymentAccount)).isEqualByComparingTo(installmentsOnly);
     }
 
     @Test
@@ -213,7 +238,8 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
 
         assertThat(repaymentCount()).isEqualTo(2);
         assertThat(balanceOf(repaymentAccount))
-                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)).subtract(amountOf(2)));
+                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)).subtract(LATE_FEE).subtract(penalty(amountOf(1), 33))
+                        .subtract(amountOf(2)).subtract(penalty(amountOf(2), 5)));
     }
 
     @Test
@@ -305,11 +331,19 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
     }
 
     private boolean isPaid(int number) {
-        return installment(number).getStatus(LocalDate.of(2026, 1, 1)) == LoanInstallmentStatus.PAID;
+        return transactionTemplate.execute(status ->
+                loanRepository.findAll().getFirst().getInstallments().get(number - 1).getStatus(LocalDate.of(2026, 1, 1)) == LoanInstallmentStatus.PAID);
     }
 
     private BigDecimal amountOf(int number) {
         return installment(number).getAmount();
+    }
+
+    // The loan's 44.99% TRY rate + the 5-point margin, simple interest per day.
+    private static BigDecimal penalty(BigDecimal amount, int daysOverdue) {
+        return amount.multiply(new BigDecimal("0.4999"))
+                .multiply(BigDecimal.valueOf(daysOverdue))
+                .divide(BigDecimal.valueOf(365), 2, RoundingMode.HALF_UP);
     }
 
     private long repaymentCount() {

@@ -1,16 +1,20 @@
-package com.neobank.neobank.loan;
+package com.neobank.neobank.loan.collection;
 
 import com.neobank.neobank.idempotency.IdempotencyKeyRaceException;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.RequestHasher;
-import com.neobank.neobank.internalaccount.InternalAccountPurpose;
-import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.InsufficientFundsException;
-import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerPostingService;
-import com.neobank.neobank.loan.dto.LoanRepaymentRequest;
-import com.neobank.neobank.loan.dto.LoanRepaymentScope;
+import com.neobank.neobank.loan.Loan;
+import com.neobank.neobank.loan.LoanInstallment;
+import com.neobank.neobank.loan.LoanMapper;
+import com.neobank.neobank.loan.LoanNotFoundException;
+import com.neobank.neobank.loan.LoanProperties;
+import com.neobank.neobank.loan.LoanRepository;
+import com.neobank.neobank.loan.LoanStatus;
+import com.neobank.neobank.loan.collection.dto.LoanRepaymentRequest;
+import com.neobank.neobank.loan.collection.dto.LoanRepaymentScope;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.BankTransaction;
@@ -37,7 +41,7 @@ public class LoanCollectionService {
 
     private final BankTransactionRepository bankTransactionRepository;
 
-    private final InternalAccountRepository internalAccountRepository;
+    private final LoanChargePostingService loanChargePostingService;
 
     private final LedgerPostingService ledgerPostingService;
 
@@ -46,6 +50,8 @@ public class LoanCollectionService {
     private final IdempotencyService idempotencyService;
 
     private final RequestHasher requestHasher;
+
+    private final LoanProperties loanProperties;
 
     private final Clock clock;
 
@@ -67,11 +73,11 @@ public class LoanCollectionService {
         }
 
         for(LoanInstallment installment : loan.getUnpaidInstallmentsDueBy(today)) {
-            if(loan.getRepaymentAccount().getBalance().compareTo(installment.getAmount()) < 0) {
+            if(loan.getRepaymentAccount().getBalance().compareTo(getAmountToCollect(installment, today)) < 0) {
                 break;
             }
 
-            collectInstallment(loan, installment);
+            collectInstallment(loan, installment, today);
         }
     }
 
@@ -107,9 +113,7 @@ public class LoanCollectionService {
             return LoanMapper.toResponse(loan, today);
         }
 
-        if(loan.getStatus() == LoanStatus.PAID_OFF) {
-            throw new LoanPaidOffException("A paid off loan cannot be repaid");
-        }
+        loan.ensureActive();
 
         List<LoanInstallment> installmentsToPay = new ArrayList<>(loan.getUnpaidInstallmentsDueBy(today));
 
@@ -122,14 +126,14 @@ public class LoanCollectionService {
         }
 
         BigDecimal total = installmentsToPay.stream()
-                .map(LoanInstallment::getAmount)
+                .map(installment -> getAmountToCollect(installment, today))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         if(loan.getRepaymentAccount().getBalance().compareTo(total) < 0) {
             throw new InsufficientFundsException();
         }
 
-        installmentsToPay.forEach(installment -> collectInstallment(loan, installment));
+        installmentsToPay.forEach(installment -> collectInstallment(loan, installment, today));
 
         idempotencyService.save(IdempotencyRecord.createNew(
                 idempotencyKey,
@@ -141,44 +145,35 @@ public class LoanCollectionService {
         return LoanMapper.toResponse(loan, today);
     }
 
-    private void collectInstallment(Loan loan, LoanInstallment installment) {
-        BankTransaction interestTransaction = null;
+    private BigDecimal getAmountToCollect(LoanInstallment installment, LocalDate today) {
+        return installment.getAmount()
+                .add(installment.getLateFee(today, loanProperties))
+                .add(installment.getPenaltyInterest(today, loanProperties));
+    }
 
-        if(installment.getInterestAmount().signum() > 0) {
-            LedgerAccount interestIncomeLedger = internalAccountRepository
-                    .findByPurposeAndCurrency(InternalAccountPurpose.INTEREST_INCOME, loan.getCurrency())
-                    .orElseThrow(() -> new IllegalStateException("Interest income account not found for " + loan.getCurrency()))
-                    .getLedgerAccount();
-
-            interestTransaction = BankTransaction.createNew(
-                    installment.getInterestAmount(),
-                    loan.getCurrency(),
-                    TransactionType.LOAN_INTEREST,
-                    referenceGenerator.generate(),
-                    null
-            );
-
-            ledgerPostingService.post(interestTransaction, loan.getLedgerAccount(), EntryDirection.DEBIT, installment.getInterestAmount());
-            ledgerPostingService.post(interestTransaction, interestIncomeLedger, EntryDirection.CREDIT, installment.getInterestAmount());
-
-            interestTransaction.complete();
-            interestTransaction = bankTransactionRepository.save(interestTransaction);
-        }
+    private void collectInstallment(Loan loan, LoanInstallment installment, LocalDate today) {
+        BigDecimal amountToCollect = getAmountToCollect(installment, today);
+        LoanInstallmentCharges charges = loanChargePostingService.postCharges(loan, installment, today);
 
         BankTransaction repaymentTransaction = BankTransaction.createNew(
-                installment.getAmount(),
+                amountToCollect,
                 loan.getCurrency(),
                 TransactionType.LOAN_REPAYMENT,
                 referenceGenerator.generate(),
                 null
         );
 
-        ledgerPostingService.post(repaymentTransaction, loan.getRepaymentAccount().getLedgerAccount(), EntryDirection.DEBIT, installment.getAmount());
-        ledgerPostingService.post(repaymentTransaction, loan.getLedgerAccount(), EntryDirection.CREDIT, installment.getAmount());
+        ledgerPostingService.post(repaymentTransaction, loan.getRepaymentAccount().getLedgerAccount(), EntryDirection.DEBIT, amountToCollect);
+        ledgerPostingService.post(repaymentTransaction, loan.getLedgerAccount(), EntryDirection.CREDIT, amountToCollect);
 
         repaymentTransaction.complete();
 
-        installment.recordPayment(interestTransaction, bankTransactionRepository.save(repaymentTransaction));
+        installment.recordPayment(
+                charges.interestTransaction(),
+                charges.lateFeeTransaction(),
+                charges.penaltyInterestTransaction(),
+                bankTransactionRepository.save(repaymentTransaction)
+        );
 
         if(loan.getNextUnpaidInstallment().isEmpty()) {
             loan.getLedgerAccount().close();

@@ -95,6 +95,21 @@ public class TransactionHistoryItemAssembler {
                                 installment -> installment
                         ));
 
+        List<Long> loanPayoffTransactionIds = entries.stream()
+                .filter(TransactionHistoryMapper::isLoanPayoffPayerEntry)
+                .map(entry -> entry.getBankTransaction().getId())
+                .toList();
+
+        Map<Long, Loan> loansByPayoffTransactionId =
+                loanPayoffTransactionIds.isEmpty()
+                        ? Map.of()
+                        : loanRepository.findAllByPayoffTransaction_IdIn(loanPayoffTransactionIds)
+                        .stream()
+                        .collect(Collectors.toMap(
+                                loan -> loan.getPayoffTransaction().getId(),
+                                loan -> loan
+                        ));
+
         return entries.map(entry ->
                 TransactionHistoryMapper.toResponse(
                         entry,
@@ -102,7 +117,8 @@ public class TransactionHistoryItemAssembler {
                         cardPurchaseDetailsByTransactionId,
                         cardRefundDetailsByTransactionId,
                         loansByDisbursementTransactionId,
-                        loanInstallmentsByRepaymentTransactionId
+                        loanInstallmentsByRepaymentTransactionId,
+                        loansByPayoffTransactionId
                 )
         );
     }
