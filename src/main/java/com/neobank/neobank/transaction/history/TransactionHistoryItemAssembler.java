@@ -80,15 +80,15 @@ public class TransactionHistoryItemAssembler {
                                 loan -> loan
                         ));
 
-        List<Long> loanInstallmentTransactionIds = entries.stream()
-                .filter(TransactionHistoryMapper::isLoanInstallmentPayerEntry)
+        List<Long> loanRepaymentTransactionIds = entries.stream()
+                .filter(TransactionHistoryMapper::isLoanRepaymentPayerEntry)
                 .map(entry -> entry.getBankTransaction().getId())
                 .toList();
 
-        Map<Long, LoanInstallment> loanInstallmentsByTransactionId =
-                loanInstallmentTransactionIds.isEmpty()
+        Map<Long, LoanInstallment> loanInstallmentsByRepaymentTransactionId =
+                loanRepaymentTransactionIds.isEmpty()
                         ? Map.of()
-                        : loanInstallmentRepository.findAllByRepaymentTransaction_IdIn(loanInstallmentTransactionIds)
+                        : loanInstallmentRepository.findAllByRepaymentTransaction_IdIn(loanRepaymentTransactionIds)
                         .stream()
                         .collect(Collectors.toMap(
                                 installment -> installment.getRepaymentTransaction().getId(),
@@ -117,7 +117,7 @@ public class TransactionHistoryItemAssembler {
                         cardPurchaseDetailsByTransactionId,
                         cardRefundDetailsByTransactionId,
                         loansByDisbursementTransactionId,
-                        loanInstallmentsByTransactionId,
+                        loanInstallmentsByRepaymentTransactionId,
                         loansByPayoffTransactionId
                 )
         );

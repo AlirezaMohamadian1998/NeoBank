@@ -22,7 +22,7 @@ public class TransactionHistoryMapper {
             Map<Long, CardPurchaseDetails> cardPurchaseDetailsByTransactionId,
             Map<Long, CardRefundDetails> cardRefundDetailsByTransactionId,
             Map<Long, Loan> loansByDisbursementTransactionId,
-            Map<Long, LoanInstallment> loanInstallmentsByTransactionId,
+            Map<Long, LoanInstallment> loanInstallmentsByRepaymentTransactionId,
             Map<Long, Loan> loansByPayoffTransactionId
     ) {
         if(isLoanPayoffPayerEntry(entry)) {
@@ -49,8 +49,8 @@ public class TransactionHistoryMapper {
             return toLoanResponse(entry, accountNumber, loan.getLoanReference(), null);
         }
 
-        if(isLoanInstallmentPayerEntry(entry)) {
-            LoanInstallment installment = loanInstallmentsByTransactionId.get(entry.getBankTransaction().getId());
+        if(isLoanRepaymentPayerEntry(entry)) {
+            LoanInstallment installment = loanInstallmentsByRepaymentTransactionId.get(entry.getBankTransaction().getId());
 
             if(installment == null) {
                 throw new IllegalStateException(
@@ -117,7 +117,7 @@ public class TransactionHistoryMapper {
                 (entry.getDirection() == EntryDirection.CREDIT);
     }
 
-    public static boolean isLoanInstallmentPayerEntry(LedgerEntry entry) {
+    public static boolean isLoanRepaymentPayerEntry(LedgerEntry entry) {
         return (entry.getBankTransaction().getTransactionType() == TransactionType.LOAN_REPAYMENT)
                 &&
                 (entry.getDirection() == EntryDirection.DEBIT);

@@ -555,11 +555,11 @@ class TransactionHistoryMapperTest {
 
     @ParameterizedTest
     @MethodSource("loanEntrySource")
-    void onlyDisbursementCreditsAndInstallmentPaymentDebitsAreLoanLines(
+    void onlyDisbursementCreditsAndRepaymentDebitsAreLoanLines(
             TransactionType type,
             EntryDirection direction,
             boolean expectedDisbursementLine,
-            boolean expectedInstallmentLine
+            boolean expectedRepaymentLine
     ) {
         BankTransaction transaction = BankTransaction.createNew(new BigDecimal("100.00"), CurrencyCode.TRY, type, "3".repeat(32), null);
         LedgerEntry entry = transaction.addEntry(
@@ -568,7 +568,7 @@ class TransactionHistoryMapperTest {
         );
 
         assertThat(TransactionHistoryMapper.isLoanDisbursementReceiverEntry(entry)).isEqualTo(expectedDisbursementLine);
-        assertThat(TransactionHistoryMapper.isLoanInstallmentPayerEntry(entry)).isEqualTo(expectedInstallmentLine);
+        assertThat(TransactionHistoryMapper.isLoanRepaymentPayerEntry(entry)).isEqualTo(expectedRepaymentLine);
     }
 
     static Stream<Arguments> loanEntrySource() {
