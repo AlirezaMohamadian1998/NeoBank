@@ -178,8 +178,8 @@ class TransactionHistoryServiceTest {
 
         assertThat(response.getContent())
                 .containsExactly(
-                        TransactionHistoryMapper.toResponse(payerEntry, account.getAccountNumber(), Map.of(10L, cardPurchaseDetails), Map.of(), Map.of(), Map.of()),
-                        TransactionHistoryMapper.toResponse(depositEntry, account.getAccountNumber(), Map.of(), Map.of(), Map.of(), Map.of())
+                        TransactionHistoryMapper.toResponse(payerEntry, account.getAccountNumber(), Map.of(10L, cardPurchaseDetails), Map.of(), Map.of(), Map.of(), Map.of()),
+                        TransactionHistoryMapper.toResponse(depositEntry, account.getAccountNumber(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of())
                 );
 
         assertThat(response.getContent().get(0))
@@ -262,7 +262,7 @@ class TransactionHistoryServiceTest {
 
         assertThat(response.getContent())
                 .containsExactly(
-                        TransactionHistoryMapper.toResponse(merchantEntry, merchantAccount.getAccountNumber(), Map.of(), Map.of(), Map.of(), Map.of())
+                        TransactionHistoryMapper.toResponse(merchantEntry, merchantAccount.getAccountNumber(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of())
                 );
 
         assertThat(response.getContent().get(0))

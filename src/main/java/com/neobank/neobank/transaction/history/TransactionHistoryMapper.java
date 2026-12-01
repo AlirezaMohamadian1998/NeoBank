@@ -22,8 +22,21 @@ public class TransactionHistoryMapper {
             Map<Long, CardPurchaseDetails> cardPurchaseDetailsByTransactionId,
             Map<Long, CardRefundDetails> cardRefundDetailsByTransactionId,
             Map<Long, Loan> loansByDisbursementTransactionId,
-            Map<Long, LoanInstallment> loanInstallmentsByTransactionId
+            Map<Long, LoanInstallment> loanInstallmentsByTransactionId,
+            Map<Long, Loan> loansByPayoffTransactionId
     ) {
+        if(isLoanPayoffPayerEntry(entry)) {
+            Loan loan = loansByPayoffTransactionId.get(entry.getBankTransaction().getId());
+
+            if(loan == null) {
+                throw new IllegalStateException(
+                        "Loan not found for payoff transaction " + entry.getBankTransaction().getReference()
+                );
+            }
+
+            return toLoanResponse(entry, accountNumber, loan.getLoanReference(), null);
+        }
+
         if(isLoanDisbursementReceiverEntry(entry)) {
             Loan loan = loansByDisbursementTransactionId.get(entry.getBankTransaction().getId());
 
@@ -106,6 +119,12 @@ public class TransactionHistoryMapper {
 
     public static boolean isLoanInstallmentPayerEntry(LedgerEntry entry) {
         return (entry.getBankTransaction().getTransactionType() == TransactionType.LOAN_REPAYMENT)
+                &&
+                (entry.getDirection() == EntryDirection.DEBIT);
+    }
+
+    public static boolean isLoanPayoffPayerEntry(LedgerEntry entry) {
+        return (entry.getBankTransaction().getTransactionType() == TransactionType.LOAN_PAYOFF)
                 &&
                 (entry.getDirection() == EntryDirection.DEBIT);
     }

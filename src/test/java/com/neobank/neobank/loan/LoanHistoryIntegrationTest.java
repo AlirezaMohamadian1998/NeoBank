@@ -5,6 +5,8 @@ import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
+import com.neobank.neobank.loan.dto.LoanPayoffQuoteResponse;
+import com.neobank.neobank.loan.dto.LoanPayoffRequest;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -35,9 +37,43 @@ class LoanHistoryIntegrationTest extends TransactionApiIntegrationTestSupport {
     @Autowired
     private LoanCollectionJob loanCollectionJob;
 
+    @Autowired
+    private LoanPayoffService loanPayoffService;
+
     @AfterEach
     void resetClock() {
         mutableClock.reset();
+    }
+
+    @Test
+    void payoffShowsAsOneLineWithItsLoanAndNoInstallment() throws Exception {
+        internalAccountRepository.save(InternalAccount.createNew(
+                InternalAccountPurpose.INTEREST_INCOME,
+                LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.TRY)
+        ));
+
+        mutableClock.setInstant(Instant.parse("2026-01-15T10:00:00Z"));
+        String loanReference = loanService.applyForLoan(
+                new LoanApplicationRequest(new BigDecimal("20000.00"), 6, account.getAccountNumber(), account.getAccountNumber()),
+                customer.getEmail(),
+                IDEMPOTENCY_KEY
+        ).loanReference();
+        creditAndSave(accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow(), new BigDecimal("1000.00"));
+
+        mutableClock.setInstant(Instant.parse("2026-01-20T10:00:00Z"));
+        LoanPayoffQuoteResponse quote = loanPayoffService.quotePayoff(loanReference, customer.getEmail());
+        loanPayoffService.payOff(loanReference, new LoanPayoffRequest(quote.quoteId(), null), customer.getEmail(), "2".repeat(32));
+
+        mockMvc.perform(get("/api/transactions")
+                        .param("accountNumber", account.getAccountNumber())
+                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].transactionType").value("LOAN_PAYOFF"))
+                .andExpect(jsonPath("$.content[0].direction").value("DEBIT"))
+                .andExpect(jsonPath("$.content[0].appliedAmount").value(quote.payoffAmount().doubleValue()))
+                .andExpect(jsonPath("$.content[0].loanReference").value(loanReference))
+                .andExpect(jsonPath("$.content[0].installmentNumber").doesNotExist());
     }
 
     @Test

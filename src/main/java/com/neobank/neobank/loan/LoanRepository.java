@@ -45,6 +45,8 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
 
     List<Loan> findAllByDisbursementTransaction_IdIn(Collection<Long> disbursementTransactionIds);
 
+    List<Loan> findAllByPayoffTransaction_IdIn(Collection<Long> payoffTransactionIds);
+
     long countByCustomerAndLedgerAccount_Status(Customer customer, LedgerAccountStatus status);
 
     @Query("""
