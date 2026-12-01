@@ -106,9 +106,7 @@ public class LoanCollectionService {
             return LoanMapper.toResponse(loan, today);
         }
 
-        if(loan.getStatus() == LoanStatus.PAID_OFF) {
-            throw new LoanPaidOffException("A paid off loan cannot be repaid");
-        }
+        loan.ensureActive();
 
         List<LoanInstallment> installmentsToPay = new ArrayList<>(loan.getUnpaidInstallmentsDueBy(today));
 

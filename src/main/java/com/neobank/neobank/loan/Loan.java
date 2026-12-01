@@ -170,13 +170,16 @@ public class Loan extends BaseEntity {
     }
 
     public void changeRepaymentAccount(Account newRepaymentAccount) {
-        if(getStatus() == LoanStatus.PAID_OFF) {
-            throw new LoanPaidOffException("The repayment account of a paid off loan cannot be changed");
-        }
-
+        ensureActive();
         ensureCanBeRepaidFrom(newRepaymentAccount);
 
         this.repaymentAccount = newRepaymentAccount;
+    }
+
+    public void ensureActive() {
+        if(getStatus() == LoanStatus.PAID_OFF) {
+            throw new LoanPaidOffException("The loan is already paid off");
+        }
     }
 
     public void ensureCanBeRepaidFrom(Account account) {

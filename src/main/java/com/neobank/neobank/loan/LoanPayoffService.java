@@ -61,9 +61,7 @@ public class LoanPayoffService {
         Loan loan = loanRepository.findByLoanReferenceAndCustomer_EmailIgnoreCase(loanReference, customerEmail)
                 .orElseThrow(() -> new LoanNotFoundException("Loan not found"));
 
-        if(loan.getStatus() == LoanStatus.PAID_OFF) {
-            throw new LoanPaidOffException("A paid off loan cannot be paid off again");
-        }
+        loan.ensureActive();
 
         LocalDate today = LocalDate.now(clock);
         LoanPayoffQuoteResponse breakdown = breakDownPayoff(
@@ -117,9 +115,7 @@ public class LoanPayoffService {
             return LoanMapper.toResponse(loan, today);
         }
 
-        if(loan.getStatus() == LoanStatus.PAID_OFF) {
-            throw new LoanPaidOffException("A paid off loan cannot be paid off again");
-        }
+        loan.ensureActive();
 
         Account payerAccount = request.payoffAccountNumber() == null
                 ? loan.getRepaymentAccount()
