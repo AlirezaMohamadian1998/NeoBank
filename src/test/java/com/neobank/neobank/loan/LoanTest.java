@@ -197,6 +197,55 @@ class LoanTest {
 
     @ParameterizedTest
     @CsvSource({
+            "2026-01-20, 2026-02-15",
+            "2026-02-15, 2026-02-15",
+            "2026-02-16, 2026-03-15",
+            "2027-02-01, 2027-02-01"
+    })
+    void nextScheduledDueDateIsTheFirstOnOrAfterTodayOrTodayOnceTheScheduleHasEnded(LocalDate today, LocalDate expected) {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThat(loan.getNextScheduledDueDate(today)).isEqualTo(expected);
+    }
+
+    @Test
+    void unpaidInstallmentsDueByTheNextScheduledDueDateIncludeTheOverdueOnes() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThat(loan.getUnpaidInstallmentsDueBy(loan.getNextScheduledDueDate(LocalDate.of(2026, 1, 20))))
+                .extracting(LoanInstallment::getInstallmentNumber)
+                .containsExactly(1);
+        assertThat(loan.getUnpaidInstallmentsDueBy(loan.getNextScheduledDueDate(LocalDate.of(2026, 3, 20))))
+                .extracting(LoanInstallment::getInstallmentNumber)
+                .containsExactly(1, 2, 3);
+    }
+
+    @Test
+    void nextScheduledDueDateOnADueDateDoesNotReachIntoTheNextPeriod() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThat(loan.getUnpaidInstallmentsDueBy(loan.getNextScheduledDueDate(LocalDate.of(2026, 2, 15))))
+                .extracting(LoanInstallment::getInstallmentNumber)
+                .containsExactly(1);
+    }
+
+    @Test
+    void prepaidInstallmentIsNotDueByTheNextScheduledDueDate() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+        pay(loan.getInstallments().getFirst());
+
+        assertThat(loan.getUnpaidInstallmentsDueBy(loan.getNextScheduledDueDate(LocalDate.of(2026, 2, 1)))).isEmpty();
+    }
+
+    @Test
+    void pastTheLastDueDateEveryUnpaidInstallmentIsDueByTheNextScheduledDueDate() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThat(loan.getUnpaidInstallmentsDueBy(loan.getNextScheduledDueDate(LocalDate.of(2027, 2, 1)))).hasSize(12);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
             "2026-02-15, false",
             "2026-02-16, true"
     })

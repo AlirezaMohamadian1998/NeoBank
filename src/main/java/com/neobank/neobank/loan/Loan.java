@@ -199,10 +199,10 @@ public class Loan extends BaseEntity {
                 .findFirst();
     }
 
-    public List<LoanInstallment> getUnpaidInstallmentsDueBy(LocalDate today) {
+    public List<LoanInstallment> getUnpaidInstallmentsDueBy(LocalDate date) {
         return installments.stream()
                 .filter(installment -> {
-                    LoanInstallmentStatus status = installment.getStatus(today);
+                    LoanInstallmentStatus status = installment.getStatus(date);
                     return status == LoanInstallmentStatus.DUE || status == LoanInstallmentStatus.OVERDUE;
                 })
                 .toList();
@@ -213,6 +213,15 @@ public class Loan extends BaseEntity {
                 .filter(installment -> installment.getDueDate().isAfter(today))
                 .findFirst()
                 .filter(installment -> installment.getRepaymentTransaction() == null);
+    }
+
+    // Today once the last due date has passed.
+    public LocalDate getNextScheduledDueDate(LocalDate today) {
+        return installments.stream()
+                .map(LoanInstallment::getDueDate)
+                .filter(dueDate -> !dueDate.isBefore(today))
+                .findFirst()
+                .orElse(today);
     }
 
     public boolean hasOverdueInstallment(LocalDate today) {

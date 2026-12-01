@@ -3,6 +3,7 @@ package com.neobank.neobank.loan;
 import com.neobank.neobank.auth.SecurityConfig;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
+import com.neobank.neobank.loan.dto.LoanPayoffQuoteResponse;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
 import com.neobank.neobank.loan.dto.LoanRepaymentRequest;
 import com.neobank.neobank.loan.dto.LoanRepaymentScope;
@@ -26,6 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Stream;
@@ -65,6 +67,9 @@ class LoanControllerTest {
 
     @MockitoBean
     private LoanCollectionService loanCollectionService;
+
+    @MockitoBean
+    private LoanPayoffService loanPayoffService;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
@@ -245,6 +250,38 @@ class LoanControllerTest {
                 .andExpect(jsonPath("$.content[0].penaltyInterest").value(0.00))
                 .andExpect(jsonPath("$.content[0].status").value("SCHEDULED"))
                 .andExpect(jsonPath("$.page.totalElements").value(1));
+    }
+
+    @Test
+    void quotePayoffReturnsCreatedWithTheQuote() throws Exception {
+        given(loanPayoffService.quotePayoff(LOAN_REFERENCE, EMAIL)).willReturn(new LoanPayoffQuoteResponse(
+                "quote-1",
+                LOAN_REFERENCE,
+                CurrencyCode.USD,
+                new BigDecimal("0.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("879.11"),
+                new BigDecimal("9204.14"),
+                new BigDecimal("10083.25"),
+                Instant.parse("2026-01-21T00:00:00Z")
+        ));
+
+        mockMvc.perform(post("/api/loans/{loanReference}/payoff-quotes", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.quoteId").value("quote-1"))
+                .andExpect(jsonPath("$.payoffAmount").value(10083.25))
+                .andExpect(jsonPath("$.expiresAt").value("2026-01-21T00:00:00Z"));
+    }
+
+    @Test
+    void quotePayoffRejectsAMalformedLoanReference() throws Exception {
+        mockMvc.perform(post("/api/loans/{loanReference}/payoff-quotes", "not-a-reference")
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(loanPayoffService);
     }
 
     @Test
