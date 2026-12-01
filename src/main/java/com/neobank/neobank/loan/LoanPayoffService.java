@@ -52,7 +52,7 @@ public class LoanPayoffService {
 
     private final BankTransactionRepository bankTransactionRepository;
 
-    private final LoanCollectionService loanCollectionService;
+    private final LoanChargePostingService loanChargePostingService;
 
     private final LedgerPostingService ledgerPostingService;
 
@@ -170,8 +170,7 @@ public class LoanPayoffService {
 
         // Interest, fees and penalties move inside the bank first, so the customer sees one line for the full amount.
         for(LoanInstallment installment : breakdown.installments()) {
-            LoanCollectionService.InstallmentCharges charges =
-                    loanCollectionService.postCharges(loan, installment, today);
+            LoanInstallmentCharges charges = loanChargePostingService.postCharges(loan, installment, today);
 
             installment.recordInterestAndPenalties(
                     charges.interestTransaction(),

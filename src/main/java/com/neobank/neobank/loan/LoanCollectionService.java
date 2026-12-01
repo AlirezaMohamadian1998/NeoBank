@@ -4,10 +4,7 @@ import com.neobank.neobank.idempotency.IdempotencyKeyRaceException;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.RequestHasher;
-import com.neobank.neobank.internalaccount.InternalAccountPurpose;
-import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.InsufficientFundsException;
-import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.loan.dto.LoanRepaymentRequest;
 import com.neobank.neobank.loan.dto.LoanRepaymentScope;
@@ -33,18 +30,11 @@ import java.util.List;
 @RequiredArgsConstructor
 public class LoanCollectionService {
 
-    record InstallmentCharges(
-            BankTransaction interestTransaction,
-            BankTransaction lateFeeTransaction,
-            BankTransaction penaltyInterestTransaction
-    ) {
-    }
-
     private final LoanRepository loanRepository;
 
     private final BankTransactionRepository bankTransactionRepository;
 
-    private final InternalAccountRepository internalAccountRepository;
+    private final LoanChargePostingService loanChargePostingService;
 
     private final LedgerPostingService ledgerPostingService;
 
@@ -162,7 +152,7 @@ public class LoanCollectionService {
 
     private void collectInstallment(Loan loan, LoanInstallment installment, LocalDate today) {
         BigDecimal amountToCollect = getAmountToCollect(loan, installment, today);
-        InstallmentCharges charges = postCharges(loan, installment, today);
+        LoanInstallmentCharges charges = loanChargePostingService.postCharges(loan, installment, today);
 
         BankTransaction repaymentTransaction = BankTransaction.createNew(
                 amountToCollect,
@@ -187,81 +177,5 @@ public class LoanCollectionService {
         if(loan.getNextUnpaidInstallment().isEmpty()) {
             loan.getLedgerAccount().close();
         }
-    }
-
-    // Charged to the loan ledger, so the customer's single repayment or payoff line covers them.
-    InstallmentCharges postCharges(Loan loan, LoanInstallment installment, LocalDate today) {
-        BigDecimal lateFee = getLateFee(loan, installment, today);
-        BankTransaction lateFeeTransaction = null;
-
-        if(lateFee.signum() > 0) {
-            LedgerAccount feeIncomeLedger = internalAccountRepository
-                    .findByPurposeAndCurrency(InternalAccountPurpose.FEE_INCOME, loan.getCurrency())
-                    .orElseThrow(() -> new IllegalStateException("Fee income account not found for " + loan.getCurrency()))
-                    .getLedgerAccount();
-
-            lateFeeTransaction = BankTransaction.createNew(
-                    lateFee,
-                    loan.getCurrency(),
-                    TransactionType.LOAN_LATE_FEE,
-                    referenceGenerator.generate(),
-                    null
-            );
-
-            ledgerPostingService.post(lateFeeTransaction, loan.getLedgerAccount(), EntryDirection.DEBIT, lateFee);
-            ledgerPostingService.post(lateFeeTransaction, feeIncomeLedger, EntryDirection.CREDIT, lateFee);
-
-            lateFeeTransaction.complete();
-            lateFeeTransaction = bankTransactionRepository.save(lateFeeTransaction);
-        }
-
-        BigDecimal penaltyInterest = installment.getPenaltyInterest(today, loanProperties.penaltyInterestMargin());
-        BankTransaction penaltyInterestTransaction = null;
-
-        if(penaltyInterest.signum() > 0) {
-            LedgerAccount interestIncomeLedger = internalAccountRepository
-                    .findByPurposeAndCurrency(InternalAccountPurpose.INTEREST_INCOME, loan.getCurrency())
-                    .orElseThrow(() -> new IllegalStateException("Interest income account not found for " + loan.getCurrency()))
-                    .getLedgerAccount();
-
-            penaltyInterestTransaction = BankTransaction.createNew(
-                    penaltyInterest,
-                    loan.getCurrency(),
-                    TransactionType.LOAN_PENALTY_INTEREST,
-                    referenceGenerator.generate(),
-                    null
-            );
-
-            ledgerPostingService.post(penaltyInterestTransaction, loan.getLedgerAccount(), EntryDirection.DEBIT, penaltyInterest);
-            ledgerPostingService.post(penaltyInterestTransaction, interestIncomeLedger, EntryDirection.CREDIT, penaltyInterest);
-
-            penaltyInterestTransaction.complete();
-            penaltyInterestTransaction = bankTransactionRepository.save(penaltyInterestTransaction);
-        }
-
-        BankTransaction interestTransaction = null;
-
-        if(installment.getInterestAmount().signum() > 0) {
-            LedgerAccount interestIncomeLedger = internalAccountRepository
-                    .findByPurposeAndCurrency(InternalAccountPurpose.INTEREST_INCOME, loan.getCurrency())
-                    .orElseThrow(() -> new IllegalStateException("Interest income account not found for " + loan.getCurrency()))
-                    .getLedgerAccount();
-
-            interestTransaction = BankTransaction.createNew(
-                    installment.getInterestAmount(),
-                    loan.getCurrency(),
-                    TransactionType.LOAN_INTEREST,
-                    referenceGenerator.generate(),
-                    null
-            );
-
-            ledgerPostingService.post(interestTransaction, loan.getLedgerAccount(), EntryDirection.DEBIT, installment.getInterestAmount());
-            ledgerPostingService.post(interestTransaction, interestIncomeLedger, EntryDirection.CREDIT, installment.getInterestAmount());
-
-            interestTransaction.complete();
-            interestTransaction = bankTransactionRepository.save(interestTransaction);
-        }
-
-        return new InstallmentCharges(interestTransaction, lateFeeTransaction, penaltyInterestTransaction);
     }
 }
