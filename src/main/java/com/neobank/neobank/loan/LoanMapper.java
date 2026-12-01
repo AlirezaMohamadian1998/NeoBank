@@ -50,7 +50,12 @@ public class LoanMapper {
         );
     }
 
-    public static LoanInstallmentResponse toInstallmentResponse(LoanInstallment installment, LocalDate today, BigDecimal lateFee) {
+    public static LoanInstallmentResponse toInstallmentResponse(
+            LoanInstallment installment,
+            LocalDate today,
+            BigDecimal lateFee,
+            BigDecimal penaltyInterest
+    ) {
         return new LoanInstallmentResponse(
                 installment.getInstallmentNumber(),
                 installment.getDueDate(),
@@ -58,6 +63,7 @@ public class LoanMapper {
                 installment.getInterestAmount(),
                 installment.getAmount(),
                 lateFee,
+                penaltyInterest,
                 installment.getStatus(today)
         );
     }

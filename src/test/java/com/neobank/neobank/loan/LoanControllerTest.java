@@ -229,6 +229,7 @@ class LoanControllerTest {
                         new BigDecimal("100.00"),
                         new BigDecimal("888.49"),
                         new BigDecimal("0.00"),
+                        new BigDecimal("0.00"),
                         LoanInstallmentStatus.SCHEDULED
                 ))));
 
@@ -241,6 +242,7 @@ class LoanControllerTest {
                 .andExpect(jsonPath("$.content[0].interestAmount").value(100.00))
                 .andExpect(jsonPath("$.content[0].amount").value(888.49))
                 .andExpect(jsonPath("$.content[0].lateFee").value(0.00))
+                .andExpect(jsonPath("$.content[0].penaltyInterest").value(0.00))
                 .andExpect(jsonPath("$.content[0].status").value("SCHEDULED"))
                 .andExpect(jsonPath("$.page.totalElements").value(1));
     }

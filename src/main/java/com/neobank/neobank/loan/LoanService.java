@@ -214,7 +214,8 @@ public class LoanService {
                                 today,
                                 loanProperties.lateFeeGraceDays(),
                                 loanProperties.getLateFee(installment.getLoan().getCurrency())
-                        )
+                        ),
+                        installment.getPenaltyInterest(today, loanProperties.penaltyInterestMargin())
                 ));
     }
 

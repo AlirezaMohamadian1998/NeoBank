@@ -144,7 +144,9 @@ public class LoanCollectionService {
     }
 
     private BigDecimal getAmountToCollect(Loan loan, LoanInstallment installment, LocalDate today) {
-        return installment.getAmount().add(getLateFee(loan, installment, today));
+        return installment.getAmount()
+                .add(getLateFee(loan, installment, today))
+                .add(installment.getPenaltyInterest(today, loanProperties.penaltyInterestMargin()));
     }
 
     private BigDecimal getLateFee(Loan loan, LoanInstallment installment, LocalDate today) {
@@ -174,6 +176,30 @@ public class LoanCollectionService {
 
             lateFeeTransaction.complete();
             lateFeeTransaction = bankTransactionRepository.save(lateFeeTransaction);
+        }
+
+        BigDecimal penaltyInterest = installment.getPenaltyInterest(today, loanProperties.penaltyInterestMargin());
+        BankTransaction penaltyInterestTransaction = null;
+
+        if(penaltyInterest.signum() > 0) {
+            LedgerAccount interestIncomeLedger = internalAccountRepository
+                    .findByPurposeAndCurrency(InternalAccountPurpose.INTEREST_INCOME, loan.getCurrency())
+                    .orElseThrow(() -> new IllegalStateException("Interest income account not found for " + loan.getCurrency()))
+                    .getLedgerAccount();
+
+            penaltyInterestTransaction = BankTransaction.createNew(
+                    penaltyInterest,
+                    loan.getCurrency(),
+                    TransactionType.LOAN_PENALTY_INTEREST,
+                    referenceGenerator.generate(),
+                    null
+            );
+
+            ledgerPostingService.post(penaltyInterestTransaction, loan.getRepaymentAccount().getLedgerAccount(), EntryDirection.DEBIT, penaltyInterest);
+            ledgerPostingService.post(penaltyInterestTransaction, interestIncomeLedger, EntryDirection.CREDIT, penaltyInterest);
+
+            penaltyInterestTransaction.complete();
+            penaltyInterestTransaction = bankTransactionRepository.save(penaltyInterestTransaction);
         }
 
         BankTransaction interestTransaction = null;
@@ -212,7 +238,12 @@ public class LoanCollectionService {
 
         repaymentTransaction.complete();
 
-        installment.recordPayment(interestTransaction, lateFeeTransaction, bankTransactionRepository.save(repaymentTransaction));
+        installment.recordPayment(
+                interestTransaction,
+                lateFeeTransaction,
+                penaltyInterestTransaction,
+                bankTransactionRepository.save(repaymentTransaction)
+        );
 
         if(loan.getNextUnpaidInstallment().isEmpty()) {
             loan.getLedgerAccount().close();

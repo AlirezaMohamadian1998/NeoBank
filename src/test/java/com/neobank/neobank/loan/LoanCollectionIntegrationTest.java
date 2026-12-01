@@ -27,6 +27,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.function.Consumer;
@@ -140,7 +141,7 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
 
         assertThat(installment(1).getStatus(LocalDate.of(2026, 2, 16))).isEqualTo(LoanInstallmentStatus.OVERDUE);
 
-        creditAndSave(repaymentAccount, installment(1).getAmount());
+        creditAndSave(repaymentAccount, installment(1).getAmount().add(penalty(installment(1).getAmount(), 2)));
         runJobAt("2026-02-17T00:30:00Z");
 
         assertThat(installment(1).getStatus(LocalDate.of(2026, 2, 17))).isEqualTo(LoanInstallmentStatus.PAID);
@@ -149,7 +150,8 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
 
     @Test
     void oldestInstallmentIsCollectedFirstAndCollectionStopsAtTheFirstThatDoesNotFit() {
-        creditAndSave(repaymentAccount, installment(1).getAmount().add(LATE_FEE).add(new BigDecimal("100.00")));
+        BigDecimal amount = installment(1).getAmount();
+        creditAndSave(repaymentAccount, amount.add(LATE_FEE).add(penalty(amount, 28)).add(new BigDecimal("100.00")));
 
         runJobAt("2026-03-15T00:30:00Z");
 
@@ -231,7 +233,7 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
         runJobAt("2026-02-21T00:30:00Z");
 
         assertThat(balanceOf(repaymentAccount))
-                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amount).subtract(LATE_FEE));
+                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amount).subtract(LATE_FEE).subtract(penalty(amount, 6)));
         assertThat(ledgerBalanceOf(feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo(LATE_FEE);
 
         withLoan(loan -> {
@@ -269,6 +271,67 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
         assertThat(loanService.getInstallments(loanReference, customer.getEmail(), PageRequest.of(0, 1)))
                 .extracting(LoanInstallmentResponse::lateFee, LoanInstallmentResponse::status)
                 .containsExactly(tuple(LATE_FEE, LoanInstallmentStatus.PAID));
+    }
+
+    @Test
+    void penaltyInterestIsCollectedForEachDayOverdue() {
+        BigDecimal amount = installment(1).getAmount();
+        BigDecimal interest = installment(1).getInterestAmount();
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+
+        runJobAt("2026-02-18T00:30:00Z");
+
+        assertThat(balanceOf(repaymentAccount))
+                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amount).subtract(penalty(amount, 3)));
+        assertThat(ledgerBalanceOf(interestIncomeAccount.getLedgerAccount()))
+                .isEqualByComparingTo(interest.add(penalty(amount, 3)));
+
+        withLoan(loan -> {
+            LoanInstallment first = loan.getInstallments().getFirst();
+
+            assertThat(first.getLateFeeTransaction()).isNull();
+            assertThat(first.getPenaltyInterestTransaction().getTransactionType()).isEqualTo(TransactionType.LOAN_PENALTY_INTEREST);
+            assertThat(first.getPenaltyInterestTransaction().getRequestedAmount()).isEqualByComparingTo(penalty(amount, 3));
+        });
+    }
+
+    @Test
+    void eachOverdueInstallmentPaysItsOwnPenaltyInterest() {
+        BigDecimal amount = installment(1).getAmount();
+        creditAndSave(repaymentAccount, new BigDecimal("20000.00"));
+
+        runJobAt("2026-05-01T00:30:00Z");
+
+        BigDecimal penalties = penalty(amount, 75).add(penalty(amount, 47)).add(penalty(amount, 16));
+
+        assertThat(balanceOf(repaymentAccount)).isEqualByComparingTo(new BigDecimal("20000.00")
+                .subtract(amount.multiply(BigDecimal.valueOf(3)))
+                .subtract(LATE_FEE.multiply(BigDecimal.valueOf(3)))
+                .subtract(penalties));
+
+        withLoan(loan -> assertThat(loan.getInstallments().subList(0, 3))
+                .extracting(installment -> installment.getPenaltyInterestTransaction().getRequestedAmount())
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(penalty(amount, 75), penalty(amount, 47), penalty(amount, 16)));
+    }
+
+    @Test
+    void installmentsShowThePenaltyInterestOwedSoFar() {
+        BigDecimal amount = installment(1).getAmount();
+
+        runJobAt("2026-02-25T00:30:00Z");
+
+        assertThat(loanService.getInstallments(loanReference, customer.getEmail(), PageRequest.of(0, 2)))
+                .extracting(LoanInstallmentResponse::penaltyInterest)
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(penalty(amount, 10), BigDecimal.ZERO);
+    }
+
+    // The loan's 44.99% TRY rate + the 5-point margin, simple interest per day.
+    private static BigDecimal penalty(BigDecimal amount, int daysOverdue) {
+        return amount.multiply(new BigDecimal("0.4999"))
+                .multiply(BigDecimal.valueOf(daysOverdue))
+                .divide(BigDecimal.valueOf(365), 2, RoundingMode.HALF_UP);
     }
 
     private void runJobAt(String instant) {

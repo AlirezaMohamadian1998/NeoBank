@@ -24,6 +24,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.concurrent.CountDownLatch;
@@ -101,7 +102,8 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
         assertThat(isPaid(2)).isTrue();
         assertThat(isPaid(3)).isFalse();
         assertThat(balanceOf(repaymentAccount))
-                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)).subtract(LATE_FEE).subtract(amountOf(2)));
+                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)).subtract(LATE_FEE).subtract(penalty(amountOf(1), 33))
+                        .subtract(amountOf(2)).subtract(penalty(amountOf(2), 5)));
     }
 
     @Test
@@ -233,7 +235,8 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
 
         assertThat(repaymentCount()).isEqualTo(2);
         assertThat(balanceOf(repaymentAccount))
-                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)).subtract(LATE_FEE).subtract(amountOf(2)));
+                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)).subtract(LATE_FEE).subtract(penalty(amountOf(1), 33))
+                        .subtract(amountOf(2)).subtract(penalty(amountOf(2), 5)));
     }
 
     @Test
@@ -330,6 +333,13 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
 
     private BigDecimal amountOf(int number) {
         return installment(number).getAmount();
+    }
+
+    // The loan's 44.99% TRY rate + the 5-point margin, simple interest per day.
+    private static BigDecimal penalty(BigDecimal amount, int daysOverdue) {
+        return amount.multiply(new BigDecimal("0.4999"))
+                .multiply(BigDecimal.valueOf(daysOverdue))
+                .divide(BigDecimal.valueOf(365), 2, RoundingMode.HALF_UP);
     }
 
     private long repaymentCount() {

@@ -70,6 +70,7 @@ public class LoanInstallment extends BaseEntity {
     public void recordPayment(
             BankTransaction interestTransaction,
             BankTransaction lateFeeTransaction,
+            BankTransaction penaltyInterestTransaction,
             BankTransaction repaymentTransaction
     ) {
         if(this.repaymentTransaction != null) {
@@ -96,26 +97,15 @@ public class LoanInstallment extends BaseEntity {
             throw new IllegalArgumentException("Late fee must not exceed the installment amount");
         }
 
-        this.interestTransaction = interestTransaction;
-        this.lateFeeTransaction = lateFeeTransaction;
-        this.repaymentTransaction = repaymentTransaction;
-    }
-
-    public void recordPenaltyInterest(BankTransaction penaltyInterestTransaction) {
-        if(repaymentTransaction != null) {
-            throw new IllegalStateException("Installment is already paid");
-        }
-
-        if(this.penaltyInterestTransaction != null) {
-            throw new IllegalStateException("Penalty interest is already charged");
-        }
-
-        if(penaltyInterestTransaction == null
-                || penaltyInterestTransaction.getTransactionType() != TransactionType.LOAN_PENALTY_INTEREST) {
+        if(penaltyInterestTransaction != null
+                && penaltyInterestTransaction.getTransactionType() != TransactionType.LOAN_PENALTY_INTEREST) {
             throw new IllegalArgumentException("Penalty interest transaction must be of type LOAN_PENALTY_INTEREST");
         }
 
+        this.interestTransaction = interestTransaction;
+        this.lateFeeTransaction = lateFeeTransaction;
         this.penaltyInterestTransaction = penaltyInterestTransaction;
+        this.repaymentTransaction = repaymentTransaction;
     }
 
     public BigDecimal getAmount() {
