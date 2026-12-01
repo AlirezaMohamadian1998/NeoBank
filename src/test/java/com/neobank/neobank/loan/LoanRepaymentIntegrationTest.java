@@ -328,7 +328,8 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
     }
 
     private boolean isPaid(int number) {
-        return installment(number).getStatus(LocalDate.of(2026, 1, 1)) == LoanInstallmentStatus.PAID;
+        return transactionTemplate.execute(status ->
+                loanRepository.findAll().getFirst().getInstallments().get(number - 1).getStatus(LocalDate.of(2026, 1, 1)) == LoanInstallmentStatus.PAID);
     }
 
     private BigDecimal amountOf(int number) {

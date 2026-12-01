@@ -15,9 +15,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 
-import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -74,7 +74,7 @@ class LoanHistoryIntegrationTest extends TransactionApiIntegrationTestSupport {
     }
 
     @Test
-    void lateFeeAndPenaltyInterestLinesShowTheirLoanAndInstallment() throws Exception {
+    void lateFeeAndPenaltyInterestAreInsideTheSingleRepaymentLine() throws Exception {
         internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.INTEREST_INCOME,
                 LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.TRY)
@@ -91,6 +91,13 @@ class LoanHistoryIntegrationTest extends TransactionApiIntegrationTestSupport {
                 IDEMPOTENCY_KEY
         ).loanReference();
 
+        BigDecimal installmentAmount = transactionTemplate.execute(status ->
+                loanRepository.findAll().getFirst().getInstallments().getFirst().getAmount());
+        // 6 days late: the 750.00 late fee + 6 days of penalty interest at 44.99% + 5 points.
+        BigDecimal penaltyInterest = installmentAmount.multiply(new BigDecimal("0.4999"))
+                .multiply(BigDecimal.valueOf(6))
+                .divide(BigDecimal.valueOf(365), 2, RoundingMode.HALF_UP);
+
         mutableClock.setInstant(Instant.parse("2026-02-21T00:30:00Z"));
         loanCollectionJob.collectDueInstallments();
 
@@ -98,13 +105,12 @@ class LoanHistoryIntegrationTest extends TransactionApiIntegrationTestSupport {
                         .param("accountNumber", account.getAccountNumber())
                         .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(4))
-                .andExpect(jsonPath("$.content[?(@.transactionType == 'LOAN_LATE_FEE')].appliedAmount", contains(750.00)))
-                .andExpect(jsonPath("$.content[?(@.transactionType == 'LOAN_LATE_FEE')].installmentNumber", contains(1)))
-                .andExpect(jsonPath("$.content[?(@.transactionType == 'LOAN_LATE_FEE')].loanReference", contains(loanReference)))
-                .andExpect(jsonPath("$.content[?(@.transactionType == 'LOAN_PENALTY_INTEREST')].direction", contains("DEBIT")))
-                .andExpect(jsonPath("$.content[?(@.transactionType == 'LOAN_PENALTY_INTEREST')].installmentNumber", contains(1)))
-                .andExpect(jsonPath("$.content[?(@.transactionType == 'LOAN_PENALTY_INTEREST')].loanReference", contains(loanReference)))
-                .andExpect(jsonPath("$.content[?(@.transactionType == 'LOAN_REPAYMENT')].installmentNumber", contains(1)));
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].transactionType").value("LOAN_REPAYMENT"))
+                .andExpect(jsonPath("$.content[0].appliedAmount")
+                        .value(installmentAmount.add(new BigDecimal("750.00")).add(penaltyInterest).doubleValue()))
+                .andExpect(jsonPath("$.content[0].loanReference").value(loanReference))
+                .andExpect(jsonPath("$.content[0].installmentNumber").value(1))
+                .andExpect(jsonPath("$.content[1].transactionType").value("LOAN_DISBURSEMENT"));
     }
 }

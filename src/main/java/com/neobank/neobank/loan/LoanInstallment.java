@@ -73,12 +73,26 @@ public class LoanInstallment extends BaseEntity {
             BankTransaction penaltyInterestTransaction,
             BankTransaction repaymentTransaction
     ) {
-        if(this.repaymentTransaction != null) {
+        if(isPaid()) {
             throw new IllegalStateException("Installment is already paid");
         }
 
         if(repaymentTransaction == null || repaymentTransaction.getTransactionType() != TransactionType.LOAN_REPAYMENT) {
             throw new IllegalArgumentException("Repayment transaction must be of type LOAN_REPAYMENT");
+        }
+
+        recordInterestAndPenalties(interestTransaction, lateFeeTransaction, penaltyInterestTransaction);
+        this.repaymentTransaction = repaymentTransaction;
+    }
+
+    // A payoff settles the installment through the loan ledger, so there is no repayment of its own.
+    public void recordInterestAndPenalties(
+            BankTransaction interestTransaction,
+            BankTransaction lateFeeTransaction,
+            BankTransaction penaltyInterestTransaction
+    ) {
+        if(isPaid()) {
+            throw new IllegalStateException("Installment is already paid");
         }
 
         if((interestAmount.signum() > 0) != (interestTransaction != null)) {
@@ -105,11 +119,15 @@ public class LoanInstallment extends BaseEntity {
         this.interestTransaction = interestTransaction;
         this.lateFeeTransaction = lateFeeTransaction;
         this.penaltyInterestTransaction = penaltyInterestTransaction;
-        this.repaymentTransaction = repaymentTransaction;
     }
 
     public BigDecimal getAmount() {
         return principalAmount.add(interestAmount);
+    }
+
+    // A payoff settles the installments it doesn't collect one by one.
+    public boolean isPaid() {
+        return repaymentTransaction != null || loan.getStatus() == LoanStatus.PAID_OFF;
     }
 
     // Collected amount once charged; otherwise what is owed today (0 when paid in time).
@@ -118,7 +136,7 @@ public class LoanInstallment extends BaseEntity {
             return lateFeeTransaction.getRequestedAmount();
         }
 
-        if(repaymentTransaction != null || !today.isAfter(dueDate.plusDays(graceDays))) {
+        if(isPaid() || !today.isAfter(dueDate.plusDays(graceDays))) {
             return BigDecimal.ZERO.setScale(2);
         }
 
@@ -131,7 +149,7 @@ public class LoanInstallment extends BaseEntity {
             return penaltyInterestTransaction.getRequestedAmount();
         }
 
-        if(repaymentTransaction != null || !today.isAfter(dueDate)) {
+        if(isPaid() || !today.isAfter(dueDate)) {
             return BigDecimal.ZERO.setScale(2);
         }
 
@@ -146,7 +164,7 @@ public class LoanInstallment extends BaseEntity {
             throw new IllegalArgumentException("Today must not be null");
         }
 
-        if(repaymentTransaction != null) {
+        if(isPaid()) {
             return LoanInstallmentStatus.PAID;
         }
 

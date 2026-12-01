@@ -3,6 +3,7 @@ package com.neobank.neobank.loan;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
 import com.neobank.neobank.loan.dto.LoanPayoffQuoteResponse;
+import com.neobank.neobank.loan.dto.LoanPayoffRequest;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
 import com.neobank.neobank.loan.dto.LoanRepaymentRequest;
 import com.neobank.neobank.loan.dto.LoanResponse;
@@ -80,6 +81,19 @@ public class LoanController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(loanPayoffService.quotePayoff(loanReference, jwt.getSubject()));
+    }
+
+    @PostMapping("/{loanReference}/payoff")
+    public ResponseEntity<LoanResponse> payOff(
+            @PathVariable
+            @Pattern(regexp = "[a-f0-9]{32}", message = "Loan reference must be 32 hexadecimal characters")
+            String loanReference,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestBody @Valid LoanPayoffRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(loanPayoffService.payOff(loanReference, request, jwt.getSubject(), idempotencyKey));
     }
 
     @PutMapping("/{loanReference}/repayment-account")

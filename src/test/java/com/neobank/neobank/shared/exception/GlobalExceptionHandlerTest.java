@@ -39,6 +39,7 @@ import com.neobank.neobank.loan.LoanNotFoundException;
 import com.neobank.neobank.loan.InvalidRepaymentAccountException;
 import com.neobank.neobank.loan.LoanOverdueException;
 import com.neobank.neobank.loan.LoanPaidOffException;
+import com.neobank.neobank.loan.LoanPayoffQuoteExpiredException;
 import com.neobank.neobank.loan.NothingToRepayException;
 import com.neobank.neobank.transaction.deposit.InvalidDepositException;
 import com.neobank.neobank.transaction.history.InvalidHistorySortException;
@@ -122,6 +123,7 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new LoanLimitReachedException("detail"), HttpStatus.CONFLICT, "Loan limit reached"),
                 Arguments.of(new LoanOverdueException("detail"), HttpStatus.CONFLICT, "Loan overdue"),
                 Arguments.of(new LoanPaidOffException("detail"), HttpStatus.CONFLICT, "Loan paid off"),
+                Arguments.of(new LoanPayoffQuoteExpiredException("detail"), HttpStatus.CONFLICT, "Payoff quote expired"),
                 Arguments.of(new NothingToRepayException("detail"), HttpStatus.CONFLICT, "Nothing to repay"),
                 Arguments.of(new InvalidRepaymentAccountException("detail"), HttpStatus.BAD_REQUEST, "Invalid repayment account"),
                 Arguments.of(new InsufficientFundsException(), HttpStatus.CONFLICT, "Insufficient funds"),

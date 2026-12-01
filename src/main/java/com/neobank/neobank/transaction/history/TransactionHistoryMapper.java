@@ -105,11 +105,7 @@ public class TransactionHistoryMapper {
     }
 
     public static boolean isLoanInstallmentPayerEntry(LedgerEntry entry) {
-        TransactionType type = entry.getBankTransaction().getTransactionType();
-
-        return (type == TransactionType.LOAN_REPAYMENT
-                || type == TransactionType.LOAN_LATE_FEE
-                || type == TransactionType.LOAN_PENALTY_INTEREST)
+        return (entry.getBankTransaction().getTransactionType() == TransactionType.LOAN_REPAYMENT)
                 &&
                 (entry.getDirection() == EntryDirection.DEBIT);
     }

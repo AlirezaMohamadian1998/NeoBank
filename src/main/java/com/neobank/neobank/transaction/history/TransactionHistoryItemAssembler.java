@@ -14,13 +14,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 @Component
 @RequiredArgsConstructor
@@ -88,19 +85,15 @@ public class TransactionHistoryItemAssembler {
                 .map(entry -> entry.getBankTransaction().getId())
                 .toList();
 
-        Map<Long, LoanInstallment> loanInstallmentsByTransactionId = new HashMap<>();
-
-        if(!loanInstallmentTransactionIds.isEmpty()) {
-            loanInstallmentRepository.findAllByPaymentTransactionIdIn(loanInstallmentTransactionIds).forEach(installment ->
-                    Stream.of(
-                                    installment.getRepaymentTransaction(),
-                                    installment.getLateFeeTransaction(),
-                                    installment.getPenaltyInterestTransaction()
-                            )
-                            .filter(Objects::nonNull)
-                            .forEach(transaction -> loanInstallmentsByTransactionId.put(transaction.getId(), installment))
-            );
-        }
+        Map<Long, LoanInstallment> loanInstallmentsByTransactionId =
+                loanInstallmentTransactionIds.isEmpty()
+                        ? Map.of()
+                        : loanInstallmentRepository.findAllByRepaymentTransaction_IdIn(loanInstallmentTransactionIds)
+                        .stream()
+                        .collect(Collectors.toMap(
+                                installment -> installment.getRepaymentTransaction().getId(),
+                                installment -> installment
+                        ));
 
         return entries.map(entry ->
                 TransactionHistoryMapper.toResponse(

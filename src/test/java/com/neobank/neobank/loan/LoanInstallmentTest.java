@@ -125,6 +125,19 @@ class LoanInstallmentTest {
     }
 
     @Test
+    void interestAndPenaltiesCanBeRecordedWithoutARepayment() {
+        firstInstallment.recordInterestAndPenalties(
+                transaction(TransactionType.LOAN_INTEREST, firstInstallment.getInterestAmount(), "a".repeat(32)),
+                transaction(TransactionType.LOAN_LATE_FEE, new BigDecimal("25.00"), "c".repeat(32)),
+                transaction(TransactionType.LOAN_PENALTY_INTEREST, new BigDecimal("12.41"), "d".repeat(32))
+        );
+
+        assertThat(firstInstallment.getRepaymentTransaction()).isNull();
+        assertThat(firstInstallment.getLateFee(LocalDate.of(2026, 6, 1), 5, new BigDecimal("40.00"))).isEqualByComparingTo("25.00");
+        assertThat(firstInstallment.getPenaltyInterest(LocalDate.of(2026, 6, 1), new BigDecimal("0.05"))).isEqualByComparingTo("12.41");
+    }
+
+    @Test
     void lateFeeCannotExceedTheInstallmentAmount() {
         assertThatThrownBy(() -> firstInstallment.recordPayment(
                 transaction(TransactionType.LOAN_INTEREST, firstInstallment.getInterestAmount(), "a".repeat(32)),

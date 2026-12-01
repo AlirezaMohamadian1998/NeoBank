@@ -52,6 +52,7 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
             where installment.loan.customer = :customer
               and installment.repaymentTransaction is null
               and installment.dueDate < :today
+              and installment.loan.ledgerAccount.status = com.neobank.neobank.ledger.LedgerAccountStatus.ACTIVE
             """)
     boolean hasOverdueInstallment(@Param("customer") Customer customer, @Param("today") LocalDate today);
 }

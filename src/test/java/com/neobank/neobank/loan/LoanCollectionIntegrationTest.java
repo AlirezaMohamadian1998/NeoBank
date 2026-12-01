@@ -105,8 +105,8 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
 
         runJobAt("2026-02-15T00:30:00Z");
 
-        assertThat(installment(1).getStatus(LocalDate.of(2026, 2, 15))).isEqualTo(LoanInstallmentStatus.PAID);
-        assertThat(installment(2).getStatus(LocalDate.of(2026, 2, 15))).isEqualTo(LoanInstallmentStatus.SCHEDULED);
+        assertThat(statusOf(1, LocalDate.of(2026, 2, 15))).isEqualTo(LoanInstallmentStatus.PAID);
+        assertThat(statusOf(2, LocalDate.of(2026, 2, 15))).isEqualTo(LoanInstallmentStatus.SCHEDULED);
         assertThat(balanceOf(repaymentAccount)).isEqualByComparingTo(new BigDecimal("10000.00").subtract(amount));
         assertThat(ledgerBalanceOf(interestIncomeAccount.getLedgerAccount())).isEqualByComparingTo(interest);
 
@@ -135,16 +135,16 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
     void shortFundsLeaveTheInstallmentDueThenOverdueUntilTheAccountIsFunded() {
         runJobAt("2026-02-15T00:30:00Z");
 
-        assertThat(installment(1).getStatus(LocalDate.of(2026, 2, 15))).isEqualTo(LoanInstallmentStatus.DUE);
+        assertThat(statusOf(1, LocalDate.of(2026, 2, 15))).isEqualTo(LoanInstallmentStatus.DUE);
 
         runJobAt("2026-02-16T00:30:00Z");
 
-        assertThat(installment(1).getStatus(LocalDate.of(2026, 2, 16))).isEqualTo(LoanInstallmentStatus.OVERDUE);
+        assertThat(statusOf(1, LocalDate.of(2026, 2, 16))).isEqualTo(LoanInstallmentStatus.OVERDUE);
 
         creditAndSave(repaymentAccount, installment(1).getAmount().add(penalty(installment(1).getAmount(), 2)));
         runJobAt("2026-02-17T00:30:00Z");
 
-        assertThat(installment(1).getStatus(LocalDate.of(2026, 2, 17))).isEqualTo(LoanInstallmentStatus.PAID);
+        assertThat(statusOf(1, LocalDate.of(2026, 2, 17))).isEqualTo(LoanInstallmentStatus.PAID);
         assertThat(balanceOf(repaymentAccount)).isEqualByComparingTo("0.00");
     }
 
@@ -239,7 +239,8 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
         withLoan(loan -> {
             LoanInstallment first = loan.getInstallments().getFirst();
 
-            assertThat(first.getRepaymentTransaction()).isNotNull();
+            assertThat(first.getRepaymentTransaction().getRequestedAmount())
+                    .isEqualByComparingTo(amount.add(LATE_FEE).add(penalty(amount, 6)));
             assertThat(first.getLateFeeTransaction().getTransactionType()).isEqualTo(TransactionType.LOAN_LATE_FEE);
             assertThat(first.getLateFeeTransaction().getRequestedAmount()).isEqualByComparingTo(LATE_FEE);
         });
@@ -337,6 +338,10 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
     private void runJobAt(String instant) {
         mutableClock.setInstant(Instant.parse(instant));
         loanCollectionJob.collectDueInstallments();
+    }
+
+    private LoanInstallmentStatus statusOf(int number, LocalDate date) {
+        return transactionTemplate.execute(status -> loanRepository.findAll().getFirst().getInstallments().get(number - 1).getStatus(date));
     }
 
     private LoanInstallment installment(int number) {

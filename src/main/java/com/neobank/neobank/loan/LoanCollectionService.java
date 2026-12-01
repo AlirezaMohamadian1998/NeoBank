@@ -33,6 +33,13 @@ import java.util.List;
 @RequiredArgsConstructor
 public class LoanCollectionService {
 
+    record InstallmentCharges(
+            BankTransaction interestTransaction,
+            BankTransaction lateFeeTransaction,
+            BankTransaction penaltyInterestTransaction
+    ) {
+    }
+
     private final LoanRepository loanRepository;
 
     private final BankTransactionRepository bankTransactionRepository;
@@ -154,6 +161,36 @@ public class LoanCollectionService {
     }
 
     private void collectInstallment(Loan loan, LoanInstallment installment, LocalDate today) {
+        BigDecimal amountToCollect = getAmountToCollect(loan, installment, today);
+        InstallmentCharges charges = postCharges(loan, installment, today);
+
+        BankTransaction repaymentTransaction = BankTransaction.createNew(
+                amountToCollect,
+                loan.getCurrency(),
+                TransactionType.LOAN_REPAYMENT,
+                referenceGenerator.generate(),
+                null
+        );
+
+        ledgerPostingService.post(repaymentTransaction, loan.getRepaymentAccount().getLedgerAccount(), EntryDirection.DEBIT, amountToCollect);
+        ledgerPostingService.post(repaymentTransaction, loan.getLedgerAccount(), EntryDirection.CREDIT, amountToCollect);
+
+        repaymentTransaction.complete();
+
+        installment.recordPayment(
+                charges.interestTransaction(),
+                charges.lateFeeTransaction(),
+                charges.penaltyInterestTransaction(),
+                bankTransactionRepository.save(repaymentTransaction)
+        );
+
+        if(loan.getNextUnpaidInstallment().isEmpty()) {
+            loan.getLedgerAccount().close();
+        }
+    }
+
+    // Charged to the loan ledger, so the customer's single repayment or payoff line covers them.
+    InstallmentCharges postCharges(Loan loan, LoanInstallment installment, LocalDate today) {
         BigDecimal lateFee = getLateFee(loan, installment, today);
         BankTransaction lateFeeTransaction = null;
 
@@ -171,7 +208,7 @@ public class LoanCollectionService {
                     null
             );
 
-            ledgerPostingService.post(lateFeeTransaction, loan.getRepaymentAccount().getLedgerAccount(), EntryDirection.DEBIT, lateFee);
+            ledgerPostingService.post(lateFeeTransaction, loan.getLedgerAccount(), EntryDirection.DEBIT, lateFee);
             ledgerPostingService.post(lateFeeTransaction, feeIncomeLedger, EntryDirection.CREDIT, lateFee);
 
             lateFeeTransaction.complete();
@@ -195,7 +232,7 @@ public class LoanCollectionService {
                     null
             );
 
-            ledgerPostingService.post(penaltyInterestTransaction, loan.getRepaymentAccount().getLedgerAccount(), EntryDirection.DEBIT, penaltyInterest);
+            ledgerPostingService.post(penaltyInterestTransaction, loan.getLedgerAccount(), EntryDirection.DEBIT, penaltyInterest);
             ledgerPostingService.post(penaltyInterestTransaction, interestIncomeLedger, EntryDirection.CREDIT, penaltyInterest);
 
             penaltyInterestTransaction.complete();
@@ -225,28 +262,6 @@ public class LoanCollectionService {
             interestTransaction = bankTransactionRepository.save(interestTransaction);
         }
 
-        BankTransaction repaymentTransaction = BankTransaction.createNew(
-                installment.getAmount(),
-                loan.getCurrency(),
-                TransactionType.LOAN_REPAYMENT,
-                referenceGenerator.generate(),
-                null
-        );
-
-        ledgerPostingService.post(repaymentTransaction, loan.getRepaymentAccount().getLedgerAccount(), EntryDirection.DEBIT, installment.getAmount());
-        ledgerPostingService.post(repaymentTransaction, loan.getLedgerAccount(), EntryDirection.CREDIT, installment.getAmount());
-
-        repaymentTransaction.complete();
-
-        installment.recordPayment(
-                interestTransaction,
-                lateFeeTransaction,
-                penaltyInterestTransaction,
-                bankTransactionRepository.save(repaymentTransaction)
-        );
-
-        if(loan.getNextUnpaidInstallment().isEmpty()) {
-            loan.getLedgerAccount().close();
-        }
+        return new InstallmentCharges(interestTransaction, lateFeeTransaction, penaltyInterestTransaction);
     }
 }

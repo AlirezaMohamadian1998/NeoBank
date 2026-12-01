@@ -4,6 +4,7 @@ import com.neobank.neobank.auth.SecurityConfig;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
 import com.neobank.neobank.loan.dto.LoanPayoffQuoteResponse;
+import com.neobank.neobank.loan.dto.LoanPayoffRequest;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
 import com.neobank.neobank.loan.dto.LoanRepaymentRequest;
 import com.neobank.neobank.loan.dto.LoanRepaymentScope;
@@ -273,6 +274,48 @@ class LoanControllerTest {
                 .andExpect(jsonPath("$.quoteId").value("quote-1"))
                 .andExpect(jsonPath("$.payoffAmount").value(10083.25))
                 .andExpect(jsonPath("$.expiresAt").value("2026-01-21T00:00:00Z"));
+    }
+
+    @Test
+    void payOffReturnsThePaidOffLoan() throws Exception {
+        LoanPayoffRequest request = new LoanPayoffRequest("quote-1", null);
+        given(loanPayoffService.payOff(LOAN_REFERENCE, request, EMAIL, IDEMPOTENCY_KEY)).willReturn(loanResponse());
+
+        mockMvc.perform(post("/api/loans/{loanReference}/payoff", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(header().doesNotExist("Location"))
+                .andExpect(jsonPath("$.loanReference").value(LOAN_REFERENCE));
+    }
+
+    @Test
+    void payOffRejectsABlankQuoteAMalformedAccountOrAMissingIdempotencyKey() throws Exception {
+        mockMvc.perform(post("/api/loans/{loanReference}/payoff", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoanPayoffRequest(" ", null))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.quoteId").exists());
+
+        mockMvc.perform(post("/api/loans/{loanReference}/payoff", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoanPayoffRequest("quote-1", "123"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.payoffAccountNumber").exists());
+
+        mockMvc.perform(post("/api/loans/{loanReference}/payoff", LOAN_REFERENCE)
+                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoanPayoffRequest("quote-1", null))))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(loanPayoffService);
     }
 
     @Test

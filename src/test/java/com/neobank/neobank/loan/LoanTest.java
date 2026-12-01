@@ -281,6 +281,44 @@ class LoanTest {
     }
 
     @Test
+    void payoffIsRecordedOnce() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+        BankTransaction payoff = transaction(TransactionType.LOAN_PAYOFF, "d".repeat(32));
+
+        loan.recordPayoff(payoff);
+
+        assertThat(loan.getPayoffTransaction()).isSameAs(payoff);
+        assertThatThrownBy(() -> loan.recordPayoff(transaction(TransactionType.LOAN_PAYOFF, "e".repeat(32))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Loan is already paid off");
+    }
+
+    @Test
+    void payoffOfAnotherTransactionTypeIsRejected() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+
+        assertThatThrownBy(() -> loan.recordPayoff(transaction(TransactionType.LOAN_REPAYMENT, "d".repeat(32))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Payoff transaction must be of type LOAN_PAYOFF");
+    }
+
+    @Test
+    void installmentsLeftUnpaidByAPayoffArePaidAndOweNothing() {
+        Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
+        loan.getLedgerAccount().close();
+        LocalDate muchLater = LocalDate.of(2026, 9, 1);
+
+        assertThat(loan.getInstallments()).allSatisfy(installment -> {
+            assertThat(installment.getStatus(muchLater)).isEqualTo(LoanInstallmentStatus.PAID);
+            assertThat(installment.getLateFee(muchLater, 5, new BigDecimal("25.00"))).isEqualByComparingTo("0.00");
+            assertThat(installment.getPenaltyInterest(muchLater, new BigDecimal("0.05"))).isEqualByComparingTo("0.00");
+        });
+        assertThat(loan.getNextUnpaidInstallment()).isEmpty();
+        assertThat(loan.getUnpaidInstallmentsDueBy(muchLater)).isEmpty();
+        assertThat(loan.hasOverdueInstallment(muchLater)).isFalse();
+    }
+
+    @Test
     void repaymentAccountCanBeChangedToAnotherCurrentAccountInTheLoanCurrency() {
         Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
         Account newAccount = TestFixtures.currentAccount("12345678900988", "d".repeat(32), customer, CurrencyCode.USD);

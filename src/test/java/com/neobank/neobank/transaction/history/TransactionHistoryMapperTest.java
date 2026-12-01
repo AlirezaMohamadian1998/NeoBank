@@ -465,36 +465,12 @@ class TransactionHistoryMapperTest {
     }
 
     @Test
-    void mapsLateFeeDebitToLoanResponseWithItsInstallmentNumber() {
-        Loan loan = loan();
-        LoanInstallment firstInstallment = loan.getInstallments().getFirst();
-        BankTransaction lateFee = BankTransaction.createNew(
-                new BigDecimal("750.00"), CurrencyCode.TRY, TransactionType.LOAN_LATE_FEE, "3".repeat(32), null
-        );
-        ReflectionTestUtils.setField(lateFee, "id", 9L);
-        LedgerEntry debit = lateFee.addEntry(
-                "4".repeat(32), new BigDecimal("750.00"), new BigDecimal("100.00"), EntryDirection.DEBIT,
-                loan.getRepaymentAccount().getLedgerAccount()
-        );
-
-        TransactionHistoryItem item = TransactionHistoryMapper.toResponse(
-                debit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(9L, firstInstallment)
-        );
-
-        assertThat(item).isInstanceOf(LoanHistoryResponse.class);
-        LoanHistoryResponse result = (LoanHistoryResponse) item;
-        assertThat(result.loanReference()).isEqualTo(loan.getLoanReference());
-        assertThat(result.installmentNumber()).isEqualTo(1);
-        assertThat(result.transactionType()).isEqualTo(TransactionType.LOAN_LATE_FEE);
-    }
-
-    @Test
     void missingInstallmentForAnInstallmentPaymentDebitFailsLoudly() {
-        BankTransaction penaltyInterest = BankTransaction.createNew(
-                new BigDecimal("10.00"), CurrencyCode.TRY, TransactionType.LOAN_PENALTY_INTEREST, "3".repeat(32), null
+        BankTransaction repayment = BankTransaction.createNew(
+                new BigDecimal("10.00"), CurrencyCode.TRY, TransactionType.LOAN_REPAYMENT, "3".repeat(32), null
         );
-        ReflectionTestUtils.setField(penaltyInterest, "id", 9L);
-        LedgerEntry debit = penaltyInterest.addEntry(
+        ReflectionTestUtils.setField(repayment, "id", 9L);
+        LedgerEntry debit = repayment.addEntry(
                 "4".repeat(32), new BigDecimal("10.00"), new BigDecimal("90.00"), EntryDirection.DEBIT,
                 LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY)
         );
@@ -544,10 +520,8 @@ class TransactionHistoryMapperTest {
                 Arguments.of(TransactionType.LOAN_DISBURSEMENT, EntryDirection.DEBIT, false, false),
                 Arguments.of(TransactionType.LOAN_REPAYMENT, EntryDirection.DEBIT, false, true),
                 Arguments.of(TransactionType.LOAN_REPAYMENT, EntryDirection.CREDIT, false, false),
-                Arguments.of(TransactionType.LOAN_LATE_FEE, EntryDirection.DEBIT, false, true),
-                Arguments.of(TransactionType.LOAN_LATE_FEE, EntryDirection.CREDIT, false, false),
-                Arguments.of(TransactionType.LOAN_PENALTY_INTEREST, EntryDirection.DEBIT, false, true),
-                Arguments.of(TransactionType.LOAN_PENALTY_INTEREST, EntryDirection.CREDIT, false, false),
+                Arguments.of(TransactionType.LOAN_LATE_FEE, EntryDirection.DEBIT, false, false),
+                Arguments.of(TransactionType.LOAN_PENALTY_INTEREST, EntryDirection.DEBIT, false, false),
                 Arguments.of(TransactionType.LOAN_INTEREST, EntryDirection.DEBIT, false, false)
         );
     }
