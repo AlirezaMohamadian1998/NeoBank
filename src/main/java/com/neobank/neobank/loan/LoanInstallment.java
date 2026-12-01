@@ -73,10 +73,6 @@ public class LoanInstallment extends BaseEntity {
             BankTransaction penaltyInterestTransaction,
             BankTransaction repaymentTransaction
     ) {
-        if(isPaid()) {
-            throw new IllegalStateException("Installment is already paid");
-        }
-
         if(repaymentTransaction == null || repaymentTransaction.getTransactionType() != TransactionType.LOAN_REPAYMENT) {
             throw new IllegalArgumentException("Repayment transaction must be of type LOAN_REPAYMENT");
         }
@@ -131,7 +127,7 @@ public class LoanInstallment extends BaseEntity {
     }
 
     // Collected amount once charged; otherwise what is owed today (0 when paid in time).
-        public BigDecimal getLateFee(LocalDate today, int graceDays, BigDecimal configuredLateFee) {
+    public BigDecimal getLateFee(LocalDate today, int graceDays, BigDecimal configuredLateFee) {
         if(lateFeeTransaction != null) {
             return lateFeeTransaction.getRequestedAmount();
         }
