@@ -28,23 +28,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class LoanPayoffService {
-
-    private record PayoffBreakdown(
-            List<LoanInstallment> installments,
-            BigDecimal overdueAmount,
-            BigDecimal lateFees,
-            BigDecimal penaltyInterest,
-            BigDecimal currentInstallmentAmount,
-            BigDecimal remainingPrincipalAfterInstallments,
-            BigDecimal payoffAmount
-    ) {
-    }
 
     private final LoanRepository loanRepository;
 
@@ -78,30 +66,22 @@ public class LoanPayoffService {
         }
 
         LocalDate today = LocalDate.now(clock);
-        PayoffBreakdown breakdown = breakDownPayoff(loan, today);
-
-        LoanPayoffQuote quote = new LoanPayoffQuote(
+        LoanPayoffQuoteResponse breakdown = breakDownPayoff(
+                loan,
+                today,
                 UUID.randomUUID().toString(),
-                loanReference,
-                breakdown.payoffAmount(),
-                loan.getLedgerAccount().getVersion(),
                 today.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant()
         );
 
-        loanPayoffQuoteCache.put(customerEmail, quote);
-
-        return new LoanPayoffQuoteResponse(
-                quote.quoteId(),
+        loanPayoffQuoteCache.put(customerEmail, new LoanPayoffQuote(
+                breakdown.quoteId(),
                 loanReference,
-                loan.getCurrency(),
-                breakdown.overdueAmount(),
-                breakdown.lateFees(),
-                breakdown.penaltyInterest(),
-                breakdown.currentInstallmentAmount(),
-                breakdown.remainingPrincipalAfterInstallments(),
                 breakdown.payoffAmount(),
-                quote.expiresAt()
-        );
+                loan.getLedgerAccount().getVersion(),
+                breakdown.expiresAt()
+        ));
+
+        return breakdown;
     }
 
     @Transactional
@@ -156,7 +136,7 @@ public class LoanPayoffService {
             throw new LoanPayoffQuoteExpiredException("The loan changed after the quote was made");
         }
 
-        PayoffBreakdown breakdown = breakDownPayoff(loan, today);
+        LoanPayoffQuoteResponse breakdown = breakDownPayoff(loan, today, quote.quoteId(), quote.expiresAt());
 
         if(breakdown.payoffAmount().compareTo(quote.payoffAmount()) != 0) {
             throw new IllegalStateException(
@@ -169,7 +149,7 @@ public class LoanPayoffService {
         }
 
         // Interest, fees and penalties move inside the bank first, so the customer sees one line for the full amount.
-        for(LoanInstallment installment : breakdown.installments()) {
+        for(LoanInstallment installment : loan.getUnpaidInstallmentsDueBy(loan.getNextScheduledDueDate(today))) {
             LoanInstallmentCharges charges = loanChargePostingService.postCharges(loan, installment, today);
 
             installment.recordInterestAndPenalties(
@@ -205,16 +185,14 @@ public class LoanPayoffService {
         return LoanMapper.toResponse(loan, today);
     }
 
-    private PayoffBreakdown breakDownPayoff(Loan loan, LocalDate today) {
-        List<LoanInstallment> installments = loan.getUnpaidInstallmentsDueBy(loan.getNextScheduledDueDate(today));
-
+    private LoanPayoffQuoteResponse breakDownPayoff(Loan loan, LocalDate today, String quoteId, Instant expiresAt) {
         BigDecimal overdueAmount = BigDecimal.ZERO.setScale(2);
         BigDecimal lateFees = BigDecimal.ZERO.setScale(2);
         BigDecimal penaltyInterest = BigDecimal.ZERO.setScale(2);
         BigDecimal currentInstallmentAmount = BigDecimal.ZERO.setScale(2);
         BigDecimal remainingPrincipalAfterInstallments = loan.getOutstandingPrincipal();
 
-        for(LoanInstallment installment : installments) {
+        for(LoanInstallment installment : loan.getUnpaidInstallmentsDueBy(loan.getNextScheduledDueDate(today))) {
             if(!installment.getDueDate().isBefore(today)) {
                 currentInstallmentAmount = installment.getAmount();
             } else {
@@ -230,20 +208,17 @@ public class LoanPayoffService {
             remainingPrincipalAfterInstallments = remainingPrincipalAfterInstallments.subtract(installment.getPrincipalAmount());
         }
 
-        BigDecimal payoffAmount = overdueAmount
-                .add(lateFees)
-                .add(penaltyInterest)
-                .add(currentInstallmentAmount)
-                .add(remainingPrincipalAfterInstallments);
-
-        return new PayoffBreakdown(
-                installments,
+        return new LoanPayoffQuoteResponse(
+                quoteId,
+                loan.getLoanReference(),
+                loan.getCurrency(),
                 overdueAmount,
                 lateFees,
                 penaltyInterest,
                 currentInstallmentAmount,
                 remainingPrincipalAfterInstallments,
-                payoffAmount
+                overdueAmount.add(lateFees).add(penaltyInterest).add(currentInstallmentAmount).add(remainingPrincipalAfterInstallments),
+                expiresAt
         );
     }
 }
