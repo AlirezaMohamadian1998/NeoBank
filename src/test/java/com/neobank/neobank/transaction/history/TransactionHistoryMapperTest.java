@@ -466,7 +466,7 @@ class TransactionHistoryMapperTest {
     }
 
     @Test
-    void missingInstallmentForAnInstallmentPaymentDebitFailsLoudly() {
+    void missingInstallmentForARepaymentDebitFailsLoudly() {
         BankTransaction repayment = BankTransaction.createNew(
                 new BigDecimal("10.00"), CurrencyCode.TRY, TransactionType.LOAN_REPAYMENT, "3".repeat(32), null
         );
