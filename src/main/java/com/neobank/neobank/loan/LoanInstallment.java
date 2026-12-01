@@ -9,13 +9,17 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "loan_installments")
 public class LoanInstallment extends BaseEntity {
+
+    private static final BigDecimal DAYS_PER_YEAR = BigDecimal.valueOf(365);
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "loan_id", nullable = false, updatable = false)
@@ -40,6 +44,14 @@ public class LoanInstallment extends BaseEntity {
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "interest_transaction_id", unique = true)
     private BankTransaction interestTransaction;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "late_fee_transaction_id", unique = true)
+    private BankTransaction lateFeeTransaction;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "penalty_interest_transaction_id", unique = true)
+    private BankTransaction penaltyInterestTransaction;
 
     LoanInstallment(
             Loan loan,
@@ -76,8 +88,74 @@ public class LoanInstallment extends BaseEntity {
         this.repaymentTransaction = repaymentTransaction;
     }
 
+    public void recordLateFee(BankTransaction lateFeeTransaction) {
+        if(repaymentTransaction != null) {
+            throw new IllegalStateException("Installment is already paid");
+        }
+
+        if(this.lateFeeTransaction != null) {
+            throw new IllegalStateException("Late fee is already charged");
+        }
+
+        if(lateFeeTransaction == null || lateFeeTransaction.getTransactionType() != TransactionType.LOAN_LATE_FEE) {
+            throw new IllegalArgumentException("Late fee transaction must be of type LOAN_LATE_FEE");
+        }
+
+        if(lateFeeTransaction.getRequestedAmount().compareTo(getAmount()) > 0) {
+            throw new IllegalArgumentException("Late fee must not exceed the installment amount");
+        }
+
+        this.lateFeeTransaction = lateFeeTransaction;
+    }
+
+    public void recordPenaltyInterest(BankTransaction penaltyInterestTransaction) {
+        if(repaymentTransaction != null) {
+            throw new IllegalStateException("Installment is already paid");
+        }
+
+        if(this.penaltyInterestTransaction != null) {
+            throw new IllegalStateException("Penalty interest is already charged");
+        }
+
+        if(penaltyInterestTransaction == null
+                || penaltyInterestTransaction.getTransactionType() != TransactionType.LOAN_PENALTY_INTEREST) {
+            throw new IllegalArgumentException("Penalty interest transaction must be of type LOAN_PENALTY_INTEREST");
+        }
+
+        this.penaltyInterestTransaction = penaltyInterestTransaction;
+    }
+
     public BigDecimal getAmount() {
         return principalAmount.add(interestAmount);
+    }
+
+    // Collected amount once charged; otherwise what is owed today (0 when paid in time).
+        public BigDecimal getLateFee(LocalDate today, int graceDays, BigDecimal configuredLateFee) {
+        if(lateFeeTransaction != null) {
+            return lateFeeTransaction.getRequestedAmount();
+        }
+
+        if(repaymentTransaction != null || !today.isAfter(dueDate.plusDays(graceDays))) {
+            return BigDecimal.ZERO.setScale(2);
+        }
+
+        return configuredLateFee.min(getAmount());
+    }
+
+    // Simple interest on the installment amount only, never on fees or on itself.
+    public BigDecimal getPenaltyInterest(LocalDate today, BigDecimal penaltyInterestMargin) {
+        if(penaltyInterestTransaction != null) {
+            return penaltyInterestTransaction.getRequestedAmount();
+        }
+
+        if(repaymentTransaction != null || !today.isAfter(dueDate)) {
+            return BigDecimal.ZERO.setScale(2);
+        }
+
+        return getAmount()
+                .multiply(loan.getAnnualInterestRate().add(penaltyInterestMargin))
+                .multiply(BigDecimal.valueOf(ChronoUnit.DAYS.between(dueDate, today)))
+                .divide(DAYS_PER_YEAR, 2, RoundingMode.HALF_UP);
     }
 
     public LoanInstallmentStatus getStatus(LocalDate today) {

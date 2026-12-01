@@ -36,7 +36,26 @@ class LoanPropertiesTest {
                     assertThat(properties.maxActiveLoans()).isEqualTo(2);
                     assertThat(properties.getMinPrincipal(CurrencyCode.TRY)).isEqualByComparingTo("500.00");
                     assertThat(properties.getMaxPrincipal(CurrencyCode.TRY)).isEqualByComparingTo("50000.00");
+                    assertThat(properties.getLateFee(CurrencyCode.TRY)).isEqualByComparingTo("25.00");
+                    assertThat(properties.lateFeeGraceDays()).isEqualTo(5);
+                    assertThat(properties.penaltyInterestMargin()).isEqualByComparingTo("0.05");
                 });
+    }
+
+    @Test
+    void failsWhenALateFeeIsNotPositive() {
+        assertFailsWith("loan.currencies.USD.late-fee=0", "lateFee");
+    }
+
+    @Test
+    void failsWhenTheGraceDaysAreNegative() {
+        assertFailsWith("loan.late-fee-grace-days=-1", "lateFeeGraceDays");
+    }
+
+    @Test
+    void failsWhenThePenaltyMarginIsNotBelowOne() {
+        assertFailsWith("loan.penalty-interest-margin=1", "penaltyInterestMargin");
+        assertFailsWith("loan.penalty-interest-margin=-0.01", "penaltyInterestMargin");
     }
 
     @ParameterizedTest
@@ -139,13 +158,16 @@ class LoanPropertiesTest {
         List<String> properties = new ArrayList<>(List.of(
                 "loan.min-term-months=6",
                 "loan.max-term-months=60",
-                "loan.max-active-loans=2"
+                "loan.max-active-loans=2",
+                "loan.late-fee-grace-days=5",
+                "loan.penalty-interest-margin=0.05"
         ));
 
         for(CurrencyCode currency : CurrencyCode.values()) {
             String prefix = "loan.currencies." + currency + ".";
             properties.add(prefix + "min-principal=500.00");
             properties.add(prefix + "max-principal=50000.00");
+            properties.add(prefix + "late-fee=25.00");
             properties.add(prefix + "rate-bands[0].max-term-months=12");
             properties.add(prefix + "rate-bands[0].annual-interest-rate=0.0999");
             properties.add(prefix + "rate-bands[1].max-term-months=36");
