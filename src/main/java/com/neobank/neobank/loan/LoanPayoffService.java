@@ -199,12 +199,8 @@ public class LoanPayoffService {
                 overdueAmount = overdueAmount.add(installment.getAmount());
             }
 
-            lateFees = lateFees.add(installment.getLateFee(
-                    today,
-                    loanProperties.lateFeeGraceDays(),
-                    loanProperties.getLateFee(loan.getCurrency())
-            ));
-            penaltyInterest = penaltyInterest.add(installment.getPenaltyInterest(today, loanProperties.penaltyInterestMargin()));
+            lateFees = lateFees.add(installment.getLateFee(today, loanProperties));
+            penaltyInterest = penaltyInterest.add(installment.getPenaltyInterest(today, loanProperties));
             remainingPrincipalAfterInstallments = remainingPrincipalAfterInstallments.subtract(installment.getPrincipalAmount());
         }
 

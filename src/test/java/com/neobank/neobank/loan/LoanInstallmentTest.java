@@ -12,6 +12,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -94,13 +96,13 @@ class LoanInstallmentTest {
             "2026-06-01, 25.00"
     })
     void lateFeeIsOwedOnlyAfterTheGracePeriod(LocalDate today, String expectedFee) {
-        assertThat(firstInstallment.getLateFee(today, 5, new BigDecimal("25.00"))).isEqualByComparingTo(expectedFee);
+        assertThat(firstInstallment.getLateFee(today, loanProperties("25.00"))).isEqualByComparingTo(expectedFee);
     }
 
     @Test
     void lateFeeIsCappedAtTheInstallmentAmount() {
         assertThat(firstInstallment.getAmount()).isEqualByComparingTo("888.49");
-        assertThat(firstInstallment.getLateFee(LocalDate.of(2026, 3, 1), 5, new BigDecimal("1000.00")))
+        assertThat(firstInstallment.getLateFee(LocalDate.of(2026, 3, 1), loanProperties("1000.00")))
                 .isEqualByComparingTo("888.49");
     }
 
@@ -108,7 +110,7 @@ class LoanInstallmentTest {
     void installmentPaidWithinTheGracePeriodOwesNoLateFeeLater() {
         payFirstInstallment();
 
-        assertThat(firstInstallment.getLateFee(LocalDate.of(2026, 6, 1), 5, new BigDecimal("25.00"))).isEqualByComparingTo("0.00");
+        assertThat(firstInstallment.getLateFee(LocalDate.of(2026, 6, 1), loanProperties("25.00"))).isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -121,7 +123,7 @@ class LoanInstallmentTest {
         );
 
         assertThat(firstInstallment.getLateFeeTransaction()).isNotNull();
-        assertThat(firstInstallment.getLateFee(LocalDate.of(2026, 6, 1), 5, new BigDecimal("40.00"))).isEqualByComparingTo("25.00");
+        assertThat(firstInstallment.getLateFee(LocalDate.of(2026, 6, 1), loanProperties("40.00"))).isEqualByComparingTo("25.00");
     }
 
     @Test
@@ -133,8 +135,8 @@ class LoanInstallmentTest {
         );
 
         assertThat(firstInstallment.getRepaymentTransaction()).isNull();
-        assertThat(firstInstallment.getLateFee(LocalDate.of(2026, 6, 1), 5, new BigDecimal("40.00"))).isEqualByComparingTo("25.00");
-        assertThat(firstInstallment.getPenaltyInterest(LocalDate.of(2026, 6, 1), new BigDecimal("0.05"))).isEqualByComparingTo("12.41");
+        assertThat(firstInstallment.getLateFee(LocalDate.of(2026, 6, 1), loanProperties("40.00"))).isEqualByComparingTo("25.00");
+        assertThat(firstInstallment.getPenaltyInterest(LocalDate.of(2026, 6, 1), loanProperties("25.00"))).isEqualByComparingTo("12.41");
     }
 
     @Test
@@ -159,14 +161,14 @@ class LoanInstallmentTest {
     })
     void penaltyInterestGrowsWithEachDayOverdue(LocalDate today, String expectedPenalty) {
         // 888.49 × (0.12 + 0.05) ÷ 365 per day
-        assertThat(firstInstallment.getPenaltyInterest(today, new BigDecimal("0.05"))).isEqualByComparingTo(expectedPenalty);
+        assertThat(firstInstallment.getPenaltyInterest(today, loanProperties("25.00"))).isEqualByComparingTo(expectedPenalty);
     }
 
     @Test
     void paidInstallmentOwesNoPenaltyInterest() {
         payFirstInstallment();
 
-        assertThat(firstInstallment.getPenaltyInterest(LocalDate.of(2026, 6, 1), new BigDecimal("0.05"))).isEqualByComparingTo("0.00");
+        assertThat(firstInstallment.getPenaltyInterest(LocalDate.of(2026, 6, 1), loanProperties("25.00"))).isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -179,7 +181,7 @@ class LoanInstallmentTest {
         );
 
         assertThat(firstInstallment.getPenaltyInterestTransaction()).isNotNull();
-        assertThat(firstInstallment.getPenaltyInterest(LocalDate.of(2026, 6, 1), new BigDecimal("0.05"))).isEqualByComparingTo("12.41");
+        assertThat(firstInstallment.getPenaltyInterest(LocalDate.of(2026, 6, 1), loanProperties("25.00"))).isEqualByComparingTo("12.41");
     }
 
     @Test
@@ -217,5 +219,17 @@ class LoanInstallmentTest {
                 12,
                 disbursedOn
         );
+    }
+
+    private static LoanProperties loanProperties(String lateFee) {
+        return new LoanProperties(6, 60, 2, 5, new BigDecimal("0.05"), Map.of(
+                CurrencyCode.USD,
+                new LoanProperties.CurrencyLoanTerms(
+                        new BigDecimal("500.00"),
+                        new BigDecimal("50000.00"),
+                        new BigDecimal(lateFee),
+                        List.of(new LoanProperties.RateBand(60, new BigDecimal("0.12")))
+                )
+        ));
     }
 }

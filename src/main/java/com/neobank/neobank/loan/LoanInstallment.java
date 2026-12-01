@@ -127,20 +127,20 @@ public class LoanInstallment extends BaseEntity {
     }
 
     // Collected amount once charged; otherwise what is owed today (0 when paid in time).
-    public BigDecimal getLateFee(LocalDate today, int graceDays, BigDecimal configuredLateFee) {
+    public BigDecimal getLateFee(LocalDate today, LoanProperties loanProperties) {
         if(lateFeeTransaction != null) {
             return lateFeeTransaction.getRequestedAmount();
         }
 
-        if(isPaid() || !today.isAfter(dueDate.plusDays(graceDays))) {
+        if(isPaid() || !today.isAfter(dueDate.plusDays(loanProperties.lateFeeGraceDays()))) {
             return BigDecimal.ZERO.setScale(2);
         }
 
-        return configuredLateFee.min(getAmount());
+        return loanProperties.getLateFee(loan.getCurrency()).min(getAmount());
     }
 
     // Simple interest on the installment amount only, never on fees or on itself.
-    public BigDecimal getPenaltyInterest(LocalDate today, BigDecimal penaltyInterestMargin) {
+    public BigDecimal getPenaltyInterest(LocalDate today, LoanProperties loanProperties) {
         if(penaltyInterestTransaction != null) {
             return penaltyInterestTransaction.getRequestedAmount();
         }
@@ -150,7 +150,7 @@ public class LoanInstallment extends BaseEntity {
         }
 
         return getAmount()
-                .multiply(loan.getAnnualInterestRate().add(penaltyInterestMargin))
+                .multiply(loan.getAnnualInterestRate().add(loanProperties.penaltyInterestMargin()))
                 .multiply(BigDecimal.valueOf(ChronoUnit.DAYS.between(dueDate, today)))
                 .divide(DAYS_PER_YEAR, 2, RoundingMode.HALF_UP);
     }

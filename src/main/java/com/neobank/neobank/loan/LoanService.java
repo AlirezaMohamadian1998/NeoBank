@@ -210,12 +210,8 @@ public class LoanService {
                 .map(installment -> LoanMapper.toInstallmentResponse(
                         installment,
                         today,
-                        installment.getLateFee(
-                                today,
-                                loanProperties.lateFeeGraceDays(),
-                                loanProperties.getLateFee(installment.getLoan().getCurrency())
-                        ),
-                        installment.getPenaltyInterest(today, loanProperties.penaltyInterestMargin())
+                        installment.getLateFee(today, loanProperties),
+                        installment.getPenaltyInterest(today, loanProperties)
                 ));
     }
 

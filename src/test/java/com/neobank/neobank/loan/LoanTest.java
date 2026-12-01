@@ -17,6 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -310,8 +311,8 @@ class LoanTest {
 
         assertThat(loan.getInstallments()).allSatisfy(installment -> {
             assertThat(installment.getStatus(muchLater)).isEqualTo(LoanInstallmentStatus.PAID);
-            assertThat(installment.getLateFee(muchLater, 5, new BigDecimal("25.00"))).isEqualByComparingTo("0.00");
-            assertThat(installment.getPenaltyInterest(muchLater, new BigDecimal("0.05"))).isEqualByComparingTo("0.00");
+            assertThat(installment.getLateFee(muchLater, loanProperties("25.00"))).isEqualByComparingTo("0.00");
+            assertThat(installment.getPenaltyInterest(muchLater, loanProperties("25.00"))).isEqualByComparingTo("0.00");
         });
         assertThat(loan.getNextUnpaidInstallment()).isEmpty();
         assertThat(loan.getUnpaidInstallmentsDueBy(muchLater)).isEmpty();
@@ -451,5 +452,17 @@ class LoanTest {
                 termMonths,
                 disbursedOn
         );
+    }
+
+    private static LoanProperties loanProperties(String lateFee) {
+        return new LoanProperties(6, 60, 2, 5, new BigDecimal("0.05"), Map.of(
+                CurrencyCode.USD,
+                new LoanProperties.CurrencyLoanTerms(
+                        new BigDecimal("500.00"),
+                        new BigDecimal("50000.00"),
+                        new BigDecimal(lateFee),
+                        List.of(new LoanProperties.RateBand(60, new BigDecimal("0.12")))
+                )
+        ));
     }
 }

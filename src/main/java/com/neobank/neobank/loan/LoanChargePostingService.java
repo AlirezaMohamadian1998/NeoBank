@@ -34,17 +34,10 @@ public class LoanChargePostingService {
 
     // Charged to the loan ledger, so the customer's single repayment or payoff line covers them.
     public LoanInstallmentCharges postCharges(Loan loan, LoanInstallment installment, LocalDate today) {
-        BigDecimal lateFee = installment.getLateFee(
-                today,
-                loanProperties.lateFeeGraceDays(),
-                loanProperties.getLateFee(loan.getCurrency())
-        );
-        BigDecimal penaltyInterest = installment.getPenaltyInterest(today, loanProperties.penaltyInterestMargin());
-
         return new LoanInstallmentCharges(
                 post(loan, installment.getInterestAmount(), TransactionType.LOAN_INTEREST, InternalAccountPurpose.INTEREST_INCOME),
-                post(loan, lateFee, TransactionType.LOAN_LATE_FEE, InternalAccountPurpose.FEE_INCOME),
-                post(loan, penaltyInterest, TransactionType.LOAN_PENALTY_INTEREST, InternalAccountPurpose.INTEREST_INCOME)
+                post(loan, installment.getLateFee(today, loanProperties), TransactionType.LOAN_LATE_FEE, InternalAccountPurpose.FEE_INCOME),
+                post(loan, installment.getPenaltyInterest(today, loanProperties), TransactionType.LOAN_PENALTY_INTEREST, InternalAccountPurpose.INTEREST_INCOME)
         );
     }
 
