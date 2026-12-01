@@ -346,6 +346,7 @@ class LoanTest {
     private static void pay(LoanInstallment installment) {
         installment.recordPayment(
                 BankTransaction.createNew(installment.getInterestAmount(), CurrencyCode.USD, TransactionType.LOAN_INTEREST, "1".repeat(32), null),
+                null,
                 BankTransaction.createNew(installment.getAmount(), CurrencyCode.USD, TransactionType.LOAN_REPAYMENT, "2".repeat(32), null)
         );
     }

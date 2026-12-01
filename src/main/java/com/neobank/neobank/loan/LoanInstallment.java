@@ -67,7 +67,11 @@ public class LoanInstallment extends BaseEntity {
         this.interestAmount = interestAmount;
     }
 
-    public void recordPayment(BankTransaction interestTransaction, BankTransaction repaymentTransaction) {
+    public void recordPayment(
+            BankTransaction interestTransaction,
+            BankTransaction lateFeeTransaction,
+            BankTransaction repaymentTransaction
+    ) {
         if(this.repaymentTransaction != null) {
             throw new IllegalStateException("Installment is already paid");
         }
@@ -84,28 +88,17 @@ public class LoanInstallment extends BaseEntity {
             throw new IllegalArgumentException("Interest transaction must be of type LOAN_INTEREST");
         }
 
-        this.interestTransaction = interestTransaction;
-        this.repaymentTransaction = repaymentTransaction;
-    }
-
-    public void recordLateFee(BankTransaction lateFeeTransaction) {
-        if(repaymentTransaction != null) {
-            throw new IllegalStateException("Installment is already paid");
-        }
-
-        if(this.lateFeeTransaction != null) {
-            throw new IllegalStateException("Late fee is already charged");
-        }
-
-        if(lateFeeTransaction == null || lateFeeTransaction.getTransactionType() != TransactionType.LOAN_LATE_FEE) {
+        if(lateFeeTransaction != null && lateFeeTransaction.getTransactionType() != TransactionType.LOAN_LATE_FEE) {
             throw new IllegalArgumentException("Late fee transaction must be of type LOAN_LATE_FEE");
         }
 
-        if(lateFeeTransaction.getRequestedAmount().compareTo(getAmount()) > 0) {
+        if(lateFeeTransaction != null && lateFeeTransaction.getRequestedAmount().compareTo(getAmount()) > 0) {
             throw new IllegalArgumentException("Late fee must not exceed the installment amount");
         }
 
+        this.interestTransaction = interestTransaction;
         this.lateFeeTransaction = lateFeeTransaction;
+        this.repaymentTransaction = repaymentTransaction;
     }
 
     public void recordPenaltyInterest(BankTransaction penaltyInterestTransaction) {

@@ -207,7 +207,15 @@ public class LoanService {
         LocalDate today = LocalDate.now(clock);
 
         return loanInstallmentRepository.findByLoan_LoanReferenceOrderByInstallmentNumber(loanReference, pageable)
-                .map(installment -> LoanMapper.toInstallmentResponse(installment, today));
+                .map(installment -> LoanMapper.toInstallmentResponse(
+                        installment,
+                        today,
+                        installment.getLateFee(
+                                today,
+                                loanProperties.lateFeeGraceDays(),
+                                loanProperties.getLateFee(installment.getLoan().getCurrency())
+                        )
+                ));
     }
 
     @Transactional(readOnly = true)

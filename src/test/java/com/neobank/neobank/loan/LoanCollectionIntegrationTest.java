@@ -7,6 +7,7 @@ import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
+import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -30,6 +32,7 @@ import java.time.LocalDate;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @SpringBootTest
 @ActiveProfiles("integration")
@@ -48,7 +51,11 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
     @Autowired
     private TransactionTemplate transactionTemplate;
 
+    private static final BigDecimal LATE_FEE = new BigDecimal("750.00");
+
     private InternalAccount interestIncomeAccount;
+
+    private InternalAccount feeIncomeAccount;
 
     private Account repaymentAccount;
 
@@ -59,6 +66,11 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
         interestIncomeAccount = internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.INTEREST_INCOME,
                 LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.TRY)
+        ));
+
+        feeIncomeAccount = internalAccountRepository.save(InternalAccount.createNew(
+                InternalAccountPurpose.FEE_INCOME,
+                LedgerAccount.createNew("5b1e7c42a8f34d0c9e6a2b8d4f7c1e93", LedgerAccountType.INCOME, CurrencyCode.TRY)
         ));
 
         repaymentAccount = accountRepository.save(
@@ -137,7 +149,7 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
 
     @Test
     void oldestInstallmentIsCollectedFirstAndCollectionStopsAtTheFirstThatDoesNotFit() {
-        creditAndSave(repaymentAccount, installment(1).getAmount().add(new BigDecimal("100.00")));
+        creditAndSave(repaymentAccount, installment(1).getAmount().add(LATE_FEE).add(new BigDecimal("100.00")));
 
         runJobAt("2026-03-15T00:30:00Z");
 
@@ -198,6 +210,65 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
 
         assertThat(installment(1).getRepaymentTransaction()).isNotNull();
         assertThat(balanceOf(newRepaymentAccount)).isEqualByComparingTo(new BigDecimal("10000.00").subtract(installment(1).getAmount()));
+    }
+
+    @Test
+    void installmentPaidWithinTheGracePeriodOwesNoLateFee() {
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+
+        runJobAt("2026-02-20T00:30:00Z");
+
+        assertThat(installment(1).getRepaymentTransaction()).isNotNull();
+        assertThat(installment(1).getLateFeeTransaction()).isNull();
+        assertThat(ledgerBalanceOf(feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void lateFeeIsCollectedWithAnInstallmentPaidAfterTheGracePeriod() {
+        BigDecimal amount = installment(1).getAmount();
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+
+        runJobAt("2026-02-21T00:30:00Z");
+
+        assertThat(balanceOf(repaymentAccount))
+                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amount).subtract(LATE_FEE));
+        assertThat(ledgerBalanceOf(feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo(LATE_FEE);
+
+        withLoan(loan -> {
+            LoanInstallment first = loan.getInstallments().getFirst();
+
+            assertThat(first.getRepaymentTransaction()).isNotNull();
+            assertThat(first.getLateFeeTransaction().getTransactionType()).isEqualTo(TransactionType.LOAN_LATE_FEE);
+            assertThat(first.getLateFeeTransaction().getRequestedAmount()).isEqualByComparingTo(LATE_FEE);
+        });
+    }
+
+    @Test
+    void installmentIsNotCollectedWithoutTheMoneyForItsLateFee() {
+        creditAndSave(repaymentAccount, installment(1).getAmount());
+
+        runJobAt("2026-02-21T00:30:00Z");
+
+        assertThat(installment(1).getRepaymentTransaction()).isNull();
+        assertThat(installment(1).getLateFeeTransaction()).isNull();
+        assertThat(balanceOf(repaymentAccount)).isEqualByComparingTo(installment(1).getAmount());
+    }
+
+    @Test
+    void installmentsShowTheLateFeeOwedAndThenCollected() {
+        runJobAt("2026-02-21T00:30:00Z");
+
+        assertThat(loanService.getInstallments(loanReference, customer.getEmail(), PageRequest.of(0, 2)))
+                .extracting(LoanInstallmentResponse::lateFee)
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(LATE_FEE, BigDecimal.ZERO);
+
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+        runJobAt("2026-03-01T00:30:00Z");
+
+        assertThat(loanService.getInstallments(loanReference, customer.getEmail(), PageRequest.of(0, 1)))
+                .extracting(LoanInstallmentResponse::lateFee, LoanInstallmentResponse::status)
+                .containsExactly(tuple(LATE_FEE, LoanInstallmentStatus.PAID));
     }
 
     private void runJobAt(String instant) {

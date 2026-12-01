@@ -53,6 +53,8 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
     @Autowired
     private LoanCollectionJob loanCollectionJob;
 
+    private static final BigDecimal LATE_FEE = new BigDecimal("750.00");
+
     private Account repaymentAccount;
 
     private String loanReference;
@@ -62,6 +64,10 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
         internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.INTEREST_INCOME,
                 LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.TRY)
+        ));
+        internalAccountRepository.save(InternalAccount.createNew(
+                InternalAccountPurpose.FEE_INCOME,
+                LedgerAccount.createNew("5b1e7c42a8f34d0c9e6a2b8d4f7c1e93", LedgerAccountType.INCOME, CurrencyCode.TRY)
         ));
 
         repaymentAccount = accountRepository.save(
@@ -95,7 +101,21 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
         assertThat(isPaid(2)).isTrue();
         assertThat(isPaid(3)).isFalse();
         assertThat(balanceOf(repaymentAccount))
-                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)).subtract(amountOf(2)));
+                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)).subtract(LATE_FEE).subtract(amountOf(2)));
+    }
+
+    @Test
+    void lateFeeIsPartOfTheAllOrNothingTotal() throws Exception {
+        today("2026-03-20T10:00:00Z");
+        BigDecimal installmentsOnly = amountOf(1).add(amountOf(2));
+        creditAndSave(repaymentAccount, installmentsOnly);
+
+        pay(LoanRepaymentScope.DUE_AND_OVERDUE, IDEMPOTENCY_KEY)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Insufficient funds"));
+
+        assertThat(isPaid(1)).isFalse();
+        assertThat(balanceOf(repaymentAccount)).isEqualByComparingTo(installmentsOnly);
     }
 
     @Test
@@ -213,7 +233,7 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
 
         assertThat(repaymentCount()).isEqualTo(2);
         assertThat(balanceOf(repaymentAccount))
-                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)).subtract(amountOf(2)));
+                .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)).subtract(LATE_FEE).subtract(amountOf(2)));
     }
 
     @Test

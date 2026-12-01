@@ -47,6 +47,8 @@ public class LoanCollectionService {
 
     private final RequestHasher requestHasher;
 
+    private final LoanProperties loanProperties;
+
     private final Clock clock;
 
     @Transactional
@@ -67,11 +69,11 @@ public class LoanCollectionService {
         }
 
         for(LoanInstallment installment : loan.getUnpaidInstallmentsDueBy(today)) {
-            if(loan.getRepaymentAccount().getBalance().compareTo(installment.getAmount()) < 0) {
+            if(loan.getRepaymentAccount().getBalance().compareTo(getAmountToCollect(loan, installment, today)) < 0) {
                 break;
             }
 
-            collectInstallment(loan, installment);
+            collectInstallment(loan, installment, today);
         }
     }
 
@@ -122,14 +124,14 @@ public class LoanCollectionService {
         }
 
         BigDecimal total = installmentsToPay.stream()
-                .map(LoanInstallment::getAmount)
+                .map(installment -> getAmountToCollect(loan, installment, today))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         if(loan.getRepaymentAccount().getBalance().compareTo(total) < 0) {
             throw new InsufficientFundsException();
         }
 
-        installmentsToPay.forEach(installment -> collectInstallment(loan, installment));
+        installmentsToPay.forEach(installment -> collectInstallment(loan, installment, today));
 
         idempotencyService.save(IdempotencyRecord.createNew(
                 idempotencyKey,
@@ -141,7 +143,39 @@ public class LoanCollectionService {
         return LoanMapper.toResponse(loan, today);
     }
 
-    private void collectInstallment(Loan loan, LoanInstallment installment) {
+    private BigDecimal getAmountToCollect(Loan loan, LoanInstallment installment, LocalDate today) {
+        return installment.getAmount().add(getLateFee(loan, installment, today));
+    }
+
+    private BigDecimal getLateFee(Loan loan, LoanInstallment installment, LocalDate today) {
+        return installment.getLateFee(today, loanProperties.lateFeeGraceDays(), loanProperties.getLateFee(loan.getCurrency()));
+    }
+
+    private void collectInstallment(Loan loan, LoanInstallment installment, LocalDate today) {
+        BigDecimal lateFee = getLateFee(loan, installment, today);
+        BankTransaction lateFeeTransaction = null;
+
+        if(lateFee.signum() > 0) {
+            LedgerAccount feeIncomeLedger = internalAccountRepository
+                    .findByPurposeAndCurrency(InternalAccountPurpose.FEE_INCOME, loan.getCurrency())
+                    .orElseThrow(() -> new IllegalStateException("Fee income account not found for " + loan.getCurrency()))
+                    .getLedgerAccount();
+
+            lateFeeTransaction = BankTransaction.createNew(
+                    lateFee,
+                    loan.getCurrency(),
+                    TransactionType.LOAN_LATE_FEE,
+                    referenceGenerator.generate(),
+                    null
+            );
+
+            ledgerPostingService.post(lateFeeTransaction, loan.getRepaymentAccount().getLedgerAccount(), EntryDirection.DEBIT, lateFee);
+            ledgerPostingService.post(lateFeeTransaction, feeIncomeLedger, EntryDirection.CREDIT, lateFee);
+
+            lateFeeTransaction.complete();
+            lateFeeTransaction = bankTransactionRepository.save(lateFeeTransaction);
+        }
+
         BankTransaction interestTransaction = null;
 
         if(installment.getInterestAmount().signum() > 0) {
@@ -178,7 +212,7 @@ public class LoanCollectionService {
 
         repaymentTransaction.complete();
 
-        installment.recordPayment(interestTransaction, bankTransactionRepository.save(repaymentTransaction));
+        installment.recordPayment(interestTransaction, lateFeeTransaction, bankTransactionRepository.save(repaymentTransaction));
 
         if(loan.getNextUnpaidInstallment().isEmpty()) {
             loan.getLedgerAccount().close();

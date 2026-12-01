@@ -35,10 +35,7 @@ class LoanInstallmentTest {
 
     @Test
     void paidInstallmentIsPaidWhateverTheDate() {
-        firstInstallment.recordPayment(
-                transaction(TransactionType.LOAN_INTEREST, firstInstallment.getInterestAmount(), "d".repeat(32)),
-                transaction(TransactionType.LOAN_REPAYMENT, firstInstallment.getAmount(), "e".repeat(32))
-        );
+        payFirstInstallment();
 
         assertThat(firstInstallment.getStatus(LocalDate.of(2026, 2, 1))).isEqualTo(LoanInstallmentStatus.PAID);
         assertThat(firstInstallment.getStatus(LocalDate.of(2026, 2, 15))).isEqualTo(LoanInstallmentStatus.PAID);
@@ -47,13 +44,11 @@ class LoanInstallmentTest {
 
     @Test
     void installmentCannotBePaidTwice() {
-        firstInstallment.recordPayment(
-                transaction(TransactionType.LOAN_INTEREST, firstInstallment.getInterestAmount(), "d".repeat(32)),
-                transaction(TransactionType.LOAN_REPAYMENT, firstInstallment.getAmount(), "e".repeat(32))
-        );
+        payFirstInstallment();
 
         assertThatThrownBy(() -> firstInstallment.recordPayment(
                 transaction(TransactionType.LOAN_INTEREST, firstInstallment.getInterestAmount(), "f".repeat(32)),
+                null,
                 transaction(TransactionType.LOAN_REPAYMENT, firstInstallment.getAmount(), "0".repeat(32))
         ))
                 .isInstanceOf(IllegalStateException.class)
@@ -64,17 +59,20 @@ class LoanInstallmentTest {
     void paymentNeedsTheRightTransactionTypes() {
         BankTransaction interest = transaction(TransactionType.LOAN_INTEREST, firstInstallment.getInterestAmount(), "d".repeat(32));
         BankTransaction repayment = transaction(TransactionType.LOAN_REPAYMENT, firstInstallment.getAmount(), "e".repeat(32));
-        BankTransaction deposit = transaction(TransactionType.DEPOSIT, firstInstallment.getAmount(), "f".repeat(32));
+        BankTransaction deposit = transaction(TransactionType.DEPOSIT, new BigDecimal("25.00"), "f".repeat(32));
 
-        assertThatThrownBy(() -> firstInstallment.recordPayment(interest, deposit))
+        assertThatThrownBy(() -> firstInstallment.recordPayment(interest, null, deposit))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Repayment transaction must be of type LOAN_REPAYMENT");
-        assertThatThrownBy(() -> firstInstallment.recordPayment(deposit, repayment))
+        assertThatThrownBy(() -> firstInstallment.recordPayment(deposit, null, repayment))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Interest transaction must be of type LOAN_INTEREST");
-        assertThatThrownBy(() -> firstInstallment.recordPayment(null, repayment))
+        assertThatThrownBy(() -> firstInstallment.recordPayment(null, null, repayment))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("An interest transaction is required exactly when the installment has interest");
+        assertThatThrownBy(() -> firstInstallment.recordPayment(interest, deposit, repayment))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Late fee transaction must be of type LOAN_LATE_FEE");
         assertThat(firstInstallment.getRepaymentTransaction()).isNull();
     }
 
@@ -110,10 +108,27 @@ class LoanInstallmentTest {
     }
 
     @Test
-    void chargedLateFeeIsTheCollectedAmountEvenIfTheConfigChanges() {
-        firstInstallment.recordLateFee(transaction(TransactionType.LOAN_LATE_FEE, new BigDecimal("25.00"), "d".repeat(32)));
+    void lateFeePaidWithTheInstallmentIsTheCollectedAmountEvenIfTheConfigChanges() {
+        firstInstallment.recordPayment(
+                transaction(TransactionType.LOAN_INTEREST, firstInstallment.getInterestAmount(), "a".repeat(32)),
+                transaction(TransactionType.LOAN_LATE_FEE, new BigDecimal("25.00"), "c".repeat(32)),
+                transaction(TransactionType.LOAN_REPAYMENT, firstInstallment.getAmount(), "b".repeat(32))
+        );
 
+        assertThat(firstInstallment.getLateFeeTransaction()).isNotNull();
         assertThat(firstInstallment.getLateFee(LocalDate.of(2026, 6, 1), 5, new BigDecimal("40.00"))).isEqualByComparingTo("25.00");
+    }
+
+    @Test
+    void lateFeeCannotExceedTheInstallmentAmount() {
+        assertThatThrownBy(() -> firstInstallment.recordPayment(
+                transaction(TransactionType.LOAN_INTEREST, firstInstallment.getInterestAmount(), "a".repeat(32)),
+                transaction(TransactionType.LOAN_LATE_FEE, new BigDecimal("888.50"), "c".repeat(32)),
+                transaction(TransactionType.LOAN_REPAYMENT, firstInstallment.getAmount(), "b".repeat(32))
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Late fee must not exceed the installment amount");
+        assertThat(firstInstallment.getRepaymentTransaction()).isNull();
     }
 
     @ParameterizedTest
@@ -145,17 +160,11 @@ class LoanInstallmentTest {
     }
 
     @Test
-    void lateFeeAndPenaltyInterestCannotBeChargedTwice() {
-        firstInstallment.recordLateFee(transaction(TransactionType.LOAN_LATE_FEE, new BigDecimal("25.00"), "d".repeat(32)));
+    void penaltyInterestCannotBeChargedTwice() {
         firstInstallment.recordPenaltyInterest(
                 transaction(TransactionType.LOAN_PENALTY_INTEREST, new BigDecimal("12.41"), "e".repeat(32))
         );
 
-        assertThatThrownBy(() -> firstInstallment.recordLateFee(
-                transaction(TransactionType.LOAN_LATE_FEE, new BigDecimal("25.00"), "f".repeat(32))
-        ))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Late fee is already charged");
         assertThatThrownBy(() -> firstInstallment.recordPenaltyInterest(
                 transaction(TransactionType.LOAN_PENALTY_INTEREST, new BigDecimal("12.41"), "0".repeat(32))
         ))
@@ -164,14 +173,9 @@ class LoanInstallmentTest {
     }
 
     @Test
-    void lateFeeAndPenaltyInterestCannotBeChargedOnAPaidInstallment() {
+    void penaltyInterestCannotBeChargedOnAPaidInstallment() {
         payFirstInstallment();
 
-        assertThatThrownBy(() -> firstInstallment.recordLateFee(
-                transaction(TransactionType.LOAN_LATE_FEE, new BigDecimal("25.00"), "f".repeat(32))
-        ))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Installment is already paid");
         assertThatThrownBy(() -> firstInstallment.recordPenaltyInterest(
                 transaction(TransactionType.LOAN_PENALTY_INTEREST, new BigDecimal("12.41"), "0".repeat(32))
         ))
@@ -180,24 +184,12 @@ class LoanInstallmentTest {
     }
 
     @Test
-    void lateFeeAndPenaltyInterestNeedTheRightTransactionTypes() {
-        BankTransaction deposit = transaction(TransactionType.DEPOSIT, new BigDecimal("25.00"), "d".repeat(32));
-
-        assertThatThrownBy(() -> firstInstallment.recordLateFee(deposit))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Late fee transaction must be of type LOAN_LATE_FEE");
-        assertThatThrownBy(() -> firstInstallment.recordPenaltyInterest(deposit))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Penalty interest transaction must be of type LOAN_PENALTY_INTEREST");
-    }
-
-    @Test
-    void lateFeeCannotExceedTheInstallmentAmount() {
-        assertThatThrownBy(() -> firstInstallment.recordLateFee(
-                transaction(TransactionType.LOAN_LATE_FEE, new BigDecimal("888.50"), "d".repeat(32))
+    void penaltyInterestNeedsTheRightTransactionType() {
+        assertThatThrownBy(() -> firstInstallment.recordPenaltyInterest(
+                transaction(TransactionType.DEPOSIT, new BigDecimal("12.41"), "d".repeat(32))
         ))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Late fee must not exceed the installment amount");
+                .hasMessage("Penalty interest transaction must be of type LOAN_PENALTY_INTEREST");
     }
 
     @Test
@@ -210,6 +202,7 @@ class LoanInstallmentTest {
     private void payFirstInstallment() {
         firstInstallment.recordPayment(
                 transaction(TransactionType.LOAN_INTEREST, firstInstallment.getInterestAmount(), "a".repeat(32)),
+                null,
                 transaction(TransactionType.LOAN_REPAYMENT, firstInstallment.getAmount(), "b".repeat(32))
         );
     }
