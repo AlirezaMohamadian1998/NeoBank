@@ -1,4 +1,4 @@
-package com.neobank.neobank.loan.dto;
+package com.neobank.neobank.loan.collection.dto;
 
 public enum LoanRepaymentScope {
     DUE_AND_OVERDUE,

@@ -1,4 +1,4 @@
-package com.neobank.neobank.loan;
+package com.neobank.neobank.loan.payoff;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
@@ -8,11 +8,16 @@ import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerAccountType;
+import com.neobank.neobank.loan.LoanInstallment;
+import com.neobank.neobank.loan.LoanInstallmentStatus;
+import com.neobank.neobank.loan.LoanService;
+import com.neobank.neobank.loan.collection.LoanCollectionJob;
+import com.neobank.neobank.loan.collection.LoanCollectionService;
+import com.neobank.neobank.loan.collection.dto.LoanRepaymentRequest;
+import com.neobank.neobank.loan.collection.dto.LoanRepaymentScope;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
-import com.neobank.neobank.loan.dto.LoanPayoffRequest;
-import com.neobank.neobank.loan.dto.LoanRepaymentRequest;
-import com.neobank.neobank.loan.dto.LoanRepaymentScope;
+import com.neobank.neobank.loan.payoff.dto.LoanPayoffRequest;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;

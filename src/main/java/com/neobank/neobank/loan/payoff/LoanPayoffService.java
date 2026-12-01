@@ -1,4 +1,4 @@
-package com.neobank.neobank.loan;
+package com.neobank.neobank.loan.payoff;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountNotFoundException;
@@ -9,9 +9,17 @@ import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.RequestHasher;
 import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.LedgerPostingService;
-import com.neobank.neobank.loan.dto.LoanPayoffQuoteResponse;
-import com.neobank.neobank.loan.dto.LoanPayoffRequest;
+import com.neobank.neobank.loan.Loan;
+import com.neobank.neobank.loan.LoanInstallment;
+import com.neobank.neobank.loan.LoanMapper;
+import com.neobank.neobank.loan.LoanNotFoundException;
+import com.neobank.neobank.loan.LoanProperties;
+import com.neobank.neobank.loan.LoanRepository;
+import com.neobank.neobank.loan.collection.LoanChargePostingService;
+import com.neobank.neobank.loan.collection.LoanInstallmentCharges;
 import com.neobank.neobank.loan.dto.LoanResponse;
+import com.neobank.neobank.loan.payoff.dto.LoanPayoffQuoteResponse;
+import com.neobank.neobank.loan.payoff.dto.LoanPayoffRequest;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.BankTransactionRepository;

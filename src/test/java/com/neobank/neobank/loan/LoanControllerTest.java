@@ -1,15 +1,17 @@
 package com.neobank.neobank.loan;
 
 import com.neobank.neobank.auth.SecurityConfig;
+import com.neobank.neobank.loan.collection.LoanCollectionService;
+import com.neobank.neobank.loan.collection.dto.LoanRepaymentRequest;
+import com.neobank.neobank.loan.collection.dto.LoanRepaymentScope;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
-import com.neobank.neobank.loan.dto.LoanPayoffQuoteResponse;
-import com.neobank.neobank.loan.dto.LoanPayoffRequest;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
-import com.neobank.neobank.loan.dto.LoanRepaymentRequest;
-import com.neobank.neobank.loan.dto.LoanRepaymentScope;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
+import com.neobank.neobank.loan.payoff.LoanPayoffService;
+import com.neobank.neobank.loan.payoff.dto.LoanPayoffQuoteResponse;
+import com.neobank.neobank.loan.payoff.dto.LoanPayoffRequest;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

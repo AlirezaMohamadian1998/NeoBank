@@ -1,4 +1,4 @@
-package com.neobank.neobank.loan;
+package com.neobank.neobank.loan.payoff;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;

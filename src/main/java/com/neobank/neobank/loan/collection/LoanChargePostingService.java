@@ -1,9 +1,12 @@
-package com.neobank.neobank.loan;
+package com.neobank.neobank.loan.collection;
 
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerPostingService;
+import com.neobank.neobank.loan.Loan;
+import com.neobank.neobank.loan.LoanInstallment;
+import com.neobank.neobank.loan.LoanProperties;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.BankTransactionRepository;

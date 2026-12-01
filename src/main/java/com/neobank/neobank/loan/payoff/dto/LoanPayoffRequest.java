@@ -1,4 +1,4 @@
-package com.neobank.neobank.loan.dto;
+package com.neobank.neobank.loan.payoff.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;

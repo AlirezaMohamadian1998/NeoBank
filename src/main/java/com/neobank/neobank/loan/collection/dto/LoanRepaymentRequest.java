@@ -1,4 +1,4 @@
-package com.neobank.neobank.loan.dto;
+package com.neobank.neobank.loan.collection.dto;
 
 import jakarta.validation.constraints.NotNull;
 

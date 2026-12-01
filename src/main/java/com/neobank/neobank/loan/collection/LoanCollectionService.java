@@ -1,4 +1,4 @@
-package com.neobank.neobank.loan;
+package com.neobank.neobank.loan.collection;
 
 import com.neobank.neobank.idempotency.IdempotencyKeyRaceException;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
@@ -6,8 +6,15 @@ import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.RequestHasher;
 import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.LedgerPostingService;
-import com.neobank.neobank.loan.dto.LoanRepaymentRequest;
-import com.neobank.neobank.loan.dto.LoanRepaymentScope;
+import com.neobank.neobank.loan.Loan;
+import com.neobank.neobank.loan.LoanInstallment;
+import com.neobank.neobank.loan.LoanMapper;
+import com.neobank.neobank.loan.LoanNotFoundException;
+import com.neobank.neobank.loan.LoanProperties;
+import com.neobank.neobank.loan.LoanRepository;
+import com.neobank.neobank.loan.LoanStatus;
+import com.neobank.neobank.loan.collection.dto.LoanRepaymentRequest;
+import com.neobank.neobank.loan.collection.dto.LoanRepaymentScope;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.BankTransaction;

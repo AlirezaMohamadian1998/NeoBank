@@ -1,4 +1,4 @@
-package com.neobank.neobank.loan;
+package com.neobank.neobank.loan.payoff;
 
 import com.neobank.neobank.shared.exception.ApiException;
 import org.springframework.http.HttpStatus;
