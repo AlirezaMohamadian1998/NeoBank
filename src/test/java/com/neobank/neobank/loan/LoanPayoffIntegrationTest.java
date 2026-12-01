@@ -1,6 +1,7 @@
 package com.neobank.neobank.loan;
 
 import com.neobank.neobank.account.Account;
+import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
@@ -264,6 +265,36 @@ class LoanPayoffIntegrationTest extends TransactionApiIntegrationTestSupport {
         payOff(quoteId, "99999999999999", "2".repeat(32))
                 .andExpect(status().isNotFound());
 
+        assertThat(loanLedgerStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
+    }
+
+    @Test
+    void payoffAccountCannotBeASavingsAccount() throws Exception {
+        Account savingsAccount = accountRepository.save(
+                Account.createNew("12345678900989", "d".repeat(32), "Savings", AccountType.SAVINGS, customer, CurrencyCode.USD));
+        creditAndSave(savingsAccount, new BigDecimal("20000.00"));
+        today("2026-01-20T10:00:00Z");
+
+        payOff(quoteId(), savingsAccount.getAccountNumber(), IDEMPOTENCY_KEY)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid repayment account"));
+
+        assertThat(reloaded(savingsAccount).getBalance()).isEqualByComparingTo("20000.00");
+        assertThat(loanLedgerStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
+    }
+
+    @Test
+    void anotherCustomersAccountCannotPayOffTheLoan() throws Exception {
+        Customer otherCustomer = customerRepository.save(TestFixtures.customer("other@example.com"));
+        Account otherCustomersAccount = accountRepository.save(
+                TestFixtures.currentAccount("12345678900989", "d".repeat(32), otherCustomer, CurrencyCode.USD));
+        creditAndSave(otherCustomersAccount, new BigDecimal("20000.00"));
+        today("2026-01-20T10:00:00Z");
+
+        payOff(quoteId(), otherCustomersAccount.getAccountNumber(), IDEMPOTENCY_KEY)
+                .andExpect(status().isNotFound());
+
+        assertThat(reloaded(otherCustomersAccount).getBalance()).isEqualByComparingTo("20000.00");
         assertThat(loanLedgerStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
     }
 
