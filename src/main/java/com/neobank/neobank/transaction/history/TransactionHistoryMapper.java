@@ -22,7 +22,7 @@ public class TransactionHistoryMapper {
             Map<Long, CardPurchaseDetails> cardPurchaseDetailsByTransactionId,
             Map<Long, CardRefundDetails> cardRefundDetailsByTransactionId,
             Map<Long, Loan> loansByDisbursementTransactionId,
-            Map<Long, LoanInstallment> loanInstallmentsByRepaymentTransactionId
+            Map<Long, LoanInstallment> loanInstallmentsByTransactionId
     ) {
         if(isLoanDisbursementReceiverEntry(entry)) {
             Loan loan = loansByDisbursementTransactionId.get(entry.getBankTransaction().getId());
@@ -36,12 +36,12 @@ public class TransactionHistoryMapper {
             return toLoanResponse(entry, accountNumber, loan.getLoanReference(), null);
         }
 
-        if(isLoanRepaymentPayerEntry(entry)) {
-            LoanInstallment installment = loanInstallmentsByRepaymentTransactionId.get(entry.getBankTransaction().getId());
+        if(isLoanInstallmentPayerEntry(entry)) {
+            LoanInstallment installment = loanInstallmentsByTransactionId.get(entry.getBankTransaction().getId());
 
             if(installment == null) {
                 throw new IllegalStateException(
-                        "Loan installment not found for repayment transaction " + entry.getBankTransaction().getReference()
+                        "Loan installment not found for transaction " + entry.getBankTransaction().getReference()
                 );
             }
 
@@ -104,8 +104,12 @@ public class TransactionHistoryMapper {
                 (entry.getDirection() == EntryDirection.CREDIT);
     }
 
-    public static boolean isLoanRepaymentPayerEntry(LedgerEntry entry) {
-        return (entry.getBankTransaction().getTransactionType() == TransactionType.LOAN_REPAYMENT)
+    public static boolean isLoanInstallmentPayerEntry(LedgerEntry entry) {
+        TransactionType type = entry.getBankTransaction().getTransactionType();
+
+        return (type == TransactionType.LOAN_REPAYMENT
+                || type == TransactionType.LOAN_LATE_FEE
+                || type == TransactionType.LOAN_PENALTY_INTEREST)
                 &&
                 (entry.getDirection() == EntryDirection.DEBIT);
     }
