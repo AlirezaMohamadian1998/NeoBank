@@ -10,6 +10,7 @@ import com.neobank.neobank.transaction.LedgerEntry;
 import com.neobank.neobank.transaction.TransactionApiIntegrationTestSupport;
 import com.neobank.neobank.transaction.TransactionType;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryResponse;
+import com.neobank.neobank.transaction.transfer.dto.TransferRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -485,6 +486,51 @@ class TransactionHistoryApiIntegrationTest extends TransactionApiIntegrationTest
 
         assertThat(ledgerEntryRepository.count())
                 .isEqualTo(6);
+    }
+
+    @Test
+    void transferLinesShowEachSideTheOtherPartysName() throws Exception {
+        Customer recipient = customerRepository.save(Customer.createNew(
+                "recipient@example.com",
+                "{bcrypt}encoded-password",
+                "Grace Hopper"
+        ));
+        Account recipientAccount = accountRepository.save(Account.createNew(
+                "98765432100123",
+                "8f3c8a21d9e64b5fa2c17e9084bd6a32",
+                "Target Account",
+                AccountType.CURRENT,
+                recipient,
+                CurrencyCode.TRY
+        ));
+        creditAndSave(account, new BigDecimal("1000.00"));
+
+        transfer(account.getAccountNumber(), new TransferRequest(
+                new BigDecimal("250.00"),
+                recipientAccount.getAccountNumber(),
+                null,
+                CurrencyCode.TRY,
+                null
+        ), IDEMPOTENCY_KEY, customer.getEmail())
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/transactions")
+                        .param("type", "TRANSFER")
+                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].direction").value("DEBIT"))
+                .andExpect(jsonPath("$.content[0].counterpartyName").value("Grace Hopper"))
+                .andExpect(jsonPath("$.content[0].requestedAmount").value(250.00));
+
+        mockMvc.perform(get("/api/transactions")
+                        .param("type", "TRANSFER")
+                        .with(jwt().jwt(jwt -> jwt.subject(recipient.getEmail()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
+                .andExpect(jsonPath("$.content[0].counterpartyName").value("Ada Lovelace"))
+                .andExpect(jsonPath("$.content[0].requestedAmount").doesNotExist());
     }
 
     @Test

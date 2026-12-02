@@ -11,6 +11,7 @@ import com.neobank.neobank.transaction.history.dto.CardRefundHistoryResponse;
 import com.neobank.neobank.transaction.history.dto.LoanRepaymentHistoryResponse;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryResponse;
+import com.neobank.neobank.transaction.history.dto.TransferHistoryResponse;
 
 import java.util.Map;
 
@@ -20,7 +21,8 @@ public class TransactionHistoryMapper {
             String accountNumber,
             Map<Long, CardPurchaseDetails> cardPurchaseDetailsByTransactionId,
             Map<Long, CardRefundDetails> cardRefundDetailsByTransactionId,
-            Map<Long, LoanInstallment> loanInstallmentsByRepaymentTransactionId
+            Map<Long, LoanInstallment> loanInstallmentsByRepaymentTransactionId,
+            Map<Long, String> counterpartyNamesByEntryId
     ) {
         if(isCardPurchasePayerEntry(entry)) {
             CardPurchaseDetails cardPurchaseDetails = cardPurchaseDetailsByTransactionId.get(entry.getBankTransaction().getId());
@@ -31,7 +33,20 @@ public class TransactionHistoryMapper {
                 );
             }
 
-            return toCardPurchaseResponse(entry, accountNumber, cardPurchaseDetails);
+            return new CardPurchaseHistoryResponse(
+                    accountNumber,
+                    entry.getReference(),
+                    entry.getBankTransaction().getReference(),
+                    entry.getBankTransaction().getTransactionType(),
+                    entry.getDirection(),
+                    entry.getAmount(),
+                    entry.getCurrency(),
+                    entry.getBankTransaction().getRequestedAmount(),
+                    entry.getBankTransaction().getRequestedCurrency(),
+                    entry.getBalanceAfter(),
+                    entry.getCreatedAt(),
+                    cardPurchaseDetails.getMerchantName()
+            );
         }
 
         if(isCardRefundReceiverEntry(entry)) {
@@ -43,7 +58,23 @@ public class TransactionHistoryMapper {
                 );
             }
 
-            return toCardRefundResponse(entry, accountNumber, cardRefundDetails);
+            CardPurchaseDetails refundedPurchase = cardRefundDetails.getCardPurchaseDetails();
+
+            return new CardRefundHistoryResponse(
+                    accountNumber,
+                    entry.getReference(),
+                    entry.getBankTransaction().getReference(),
+                    entry.getBankTransaction().getTransactionType(),
+                    entry.getDirection(),
+                    entry.getAmount(),
+                    entry.getCurrency(),
+                    entry.getBankTransaction().getRequestedAmount(),
+                    entry.getBankTransaction().getRequestedCurrency(),
+                    entry.getBalanceAfter(),
+                    entry.getCreatedAt(),
+                    refundedPurchase.getMerchantName(),
+                    refundedPurchase.getBankTransaction().getReference()
+            );
         }
 
         if(isLoanRepaymentPayerEntry(entry)) {
@@ -71,10 +102,32 @@ public class TransactionHistoryMapper {
             );
         }
 
-        boolean isTransferOperationReceiver =
-                (entry.getBankTransaction().getTransactionType() == TransactionType.TRANSFER)
-                        &&
-                        (entry.getDirection() == EntryDirection.CREDIT);
+        if(entry.getBankTransaction().getTransactionType() == TransactionType.TRANSFER) {
+            String counterpartyName = counterpartyNamesByEntryId.get(entry.getId());
+
+            if(counterpartyName == null) {
+                throw new IllegalStateException(
+                        "Transfer counterparty not found for transaction " + entry.getBankTransaction().getReference()
+                );
+            }
+
+            boolean isReceiver = entry.getDirection() == EntryDirection.CREDIT;
+
+            return new TransferHistoryResponse(
+                    accountNumber,
+                    entry.getReference(),
+                    entry.getBankTransaction().getReference(),
+                    entry.getBankTransaction().getTransactionType(),
+                    entry.getDirection(),
+                    entry.getAmount(),
+                    entry.getCurrency(),
+                    isReceiver ? null : entry.getBankTransaction().getRequestedAmount(),
+                    isReceiver ? null : entry.getBankTransaction().getRequestedCurrency(),
+                    entry.getBalanceAfter(),
+                    entry.getCreatedAt(),
+                    counterpartyName
+            );
+        }
 
         return new TransactionHistoryResponse(
                 accountNumber,
@@ -84,8 +137,8 @@ public class TransactionHistoryMapper {
                 entry.getDirection(),
                 entry.getAmount(),
                 entry.getCurrency(),
-                isTransferOperationReceiver ? null : entry.getBankTransaction().getRequestedAmount(),
-                isTransferOperationReceiver ? null : entry.getBankTransaction().getRequestedCurrency(),
+                entry.getBankTransaction().getRequestedAmount(),
+                entry.getBankTransaction().getRequestedCurrency(),
                 entry.getBalanceAfter(),
                 entry.getCreatedAt()
         );
@@ -107,50 +160,5 @@ public class TransactionHistoryMapper {
         return (entry.getBankTransaction().getTransactionType() == TransactionType.LOAN_REPAYMENT)
                 &&
                 (entry.getDirection() == EntryDirection.DEBIT);
-    }
-
-    private static CardPurchaseHistoryResponse toCardPurchaseResponse(
-            LedgerEntry entry,
-            String accountNumber,
-            CardPurchaseDetails cardPurchaseDetails
-    ) {
-        return new CardPurchaseHistoryResponse(
-                accountNumber,
-                entry.getReference(),
-                entry.getBankTransaction().getReference(),
-                entry.getBankTransaction().getTransactionType(),
-                entry.getDirection(),
-                entry.getAmount(),
-                entry.getCurrency(),
-                entry.getBankTransaction().getRequestedAmount(),
-                entry.getBankTransaction().getRequestedCurrency(),
-                entry.getBalanceAfter(),
-                entry.getCreatedAt(),
-                cardPurchaseDetails.getMerchantName()
-        );
-    }
-
-    private static CardRefundHistoryResponse toCardRefundResponse(
-            LedgerEntry entry,
-            String accountNumber,
-            CardRefundDetails cardRefundDetails
-    ) {
-        CardPurchaseDetails cardPurchaseDetails = cardRefundDetails.getCardPurchaseDetails();
-
-        return new CardRefundHistoryResponse(
-                accountNumber,
-                entry.getReference(),
-                entry.getBankTransaction().getReference(),
-                entry.getBankTransaction().getTransactionType(),
-                entry.getDirection(),
-                entry.getAmount(),
-                entry.getCurrency(),
-                entry.getBankTransaction().getRequestedAmount(),
-                entry.getBankTransaction().getRequestedCurrency(),
-                entry.getBalanceAfter(),
-                entry.getCreatedAt(),
-                cardPurchaseDetails.getMerchantName(),
-                cardPurchaseDetails.getBankTransaction().getReference()
-        );
     }
 }

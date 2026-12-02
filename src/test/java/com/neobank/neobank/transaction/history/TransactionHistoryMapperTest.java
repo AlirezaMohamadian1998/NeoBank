@@ -19,9 +19,11 @@ import com.neobank.neobank.transaction.history.dto.CardRefundHistoryResponse;
 import com.neobank.neobank.transaction.history.dto.LoanRepaymentHistoryResponse;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryResponse;
+import com.neobank.neobank.transaction.history.dto.TransferHistoryResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -38,11 +40,7 @@ class TransactionHistoryMapperTest {
 
     @ParameterizedTest
     @MethodSource("typeAndDirectionVaried")
-    void hidesRequestedFieldsOnlyForIncomingTransfers(
-            TransactionType type,
-            EntryDirection direction,
-            boolean shouldHideRequestedFields
-    ) {
+    void plainLinesKeepTheRequestedFields(TransactionType type, EntryDirection direction) {
 
         LedgerAccount ledgerAccount = LedgerAccount.createNew(
                 "11111111111111111111111111111111",
@@ -69,26 +67,18 @@ class TransactionHistoryMapperTest {
         ReflectionTestUtils.setField(entry, "createdAt", Instant.parse("2026-09-16T12:00:00Z"));
 
         TransactionHistoryItem item =
-                TransactionHistoryMapper.toResponse(entry, "12345678901234", Map.of(), Map.of(), Map.of());
+                TransactionHistoryMapper.toResponse(entry, "12345678901234", Map.of(), Map.of(), Map.of(), Map.of());
 
         assertThat(item)
                 .isInstanceOf(TransactionHistoryResponse.class);
 
         TransactionHistoryResponse result = (TransactionHistoryResponse) item;
 
-        if(shouldHideRequestedFields) {
-            assertThat(result.requestedAmount())
-                    .isNull();
+        assertThat(result.requestedAmount())
+                .isEqualByComparingTo(transaction.getRequestedAmount());
 
-            assertThat(result.requestedCurrency())
-                    .isNull();
-        } else {
-            assertThat(result.requestedAmount())
-                    .isEqualByComparingTo(transaction.getRequestedAmount());
-
-            assertThat(result.requestedCurrency())
-                    .isEqualTo(transaction.getRequestedCurrency());
-        }
+        assertThat(result.requestedCurrency())
+                .isEqualTo(transaction.getRequestedCurrency());
 
         assertThat(result.accountNumber())
                 .isEqualTo("12345678901234");
@@ -174,6 +164,7 @@ class TransactionHistoryMapperTest {
                 "12".repeat(7),
                 Map.of(1L, cardPurchaseDetails),
                 Map.of(),
+                Map.of(),
                 Map.of()
         );
 
@@ -245,7 +236,7 @@ class TransactionHistoryMapperTest {
                 fundingLedgerAccount
         );
 
-        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(payerEntry, "12".repeat(7), Map.of(), Map.of(), Map.of()))
+        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(payerEntry, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Card purchase details not found for transaction " + "3".repeat(32));
     }
@@ -315,6 +306,7 @@ class TransactionHistoryMapperTest {
                 "12".repeat(7),
                 Map.of(),
                 Map.of(2L, cardRefundDetails),
+                Map.of(),
                 Map.of()
         );
 
@@ -353,7 +345,7 @@ class TransactionHistoryMapperTest {
                 "9".repeat(32), new BigDecimal("250.00"), new BigDecimal("1000.00"), EntryDirection.CREDIT, fundingLedgerAccount
         );
 
-        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(refundCredit, "12".repeat(7), Map.of(), Map.of(), Map.of()))
+        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(refundCredit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Card refund details not found for transaction " + "7".repeat(32));
     }
@@ -390,23 +382,19 @@ class TransactionHistoryMapperTest {
 
     static Stream<Arguments> typeAndDirectionVaried() {
         return Stream.of(
-                Arguments.of(TransactionType.DEPOSIT, EntryDirection.CREDIT, false),
+                Arguments.of(TransactionType.DEPOSIT, EntryDirection.CREDIT),
 
-                Arguments.of(TransactionType.TRANSFER, EntryDirection.CREDIT, true),
+                Arguments.of(TransactionType.WITHDRAWAL, EntryDirection.DEBIT),
 
-                Arguments.of(TransactionType.TRANSFER, EntryDirection.DEBIT, false),
+                Arguments.of(TransactionType.CARD_PURCHASE, EntryDirection.CREDIT),
 
-                Arguments.of(TransactionType.WITHDRAWAL, EntryDirection.DEBIT, false),
+                Arguments.of(TransactionType.CARD_REFUND, EntryDirection.DEBIT),
 
-                Arguments.of(TransactionType.CARD_PURCHASE, EntryDirection.CREDIT, false),
+                Arguments.of(TransactionType.LOAN_DISBURSEMENT, EntryDirection.CREDIT),
 
-                Arguments.of(TransactionType.CARD_REFUND, EntryDirection.DEBIT, false),
+                Arguments.of(TransactionType.LOAN_REPAYMENT, EntryDirection.CREDIT),
 
-                Arguments.of(TransactionType.LOAN_DISBURSEMENT, EntryDirection.CREDIT, false),
-
-                Arguments.of(TransactionType.LOAN_REPAYMENT, EntryDirection.CREDIT, false),
-
-                Arguments.of(TransactionType.LOAN_PAYOFF, EntryDirection.DEBIT, false)
+                Arguments.of(TransactionType.LOAN_PAYOFF, EntryDirection.DEBIT)
         );
     }
 
@@ -436,7 +424,7 @@ class TransactionHistoryMapperTest {
         );
 
         TransactionHistoryItem item = TransactionHistoryMapper.toResponse(
-                debit, "12".repeat(7), Map.of(), Map.of(), Map.of(8L, secondInstallment)
+                debit, "12".repeat(7), Map.of(), Map.of(), Map.of(8L, secondInstallment), Map.of()
         );
 
         assertThat(item).isInstanceOf(LoanRepaymentHistoryResponse.class);
@@ -457,9 +445,56 @@ class TransactionHistoryMapperTest {
                 LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY)
         );
 
-        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(debit, "12".repeat(7), Map.of(), Map.of(), Map.of()))
+        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(debit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Loan installment not found for transaction " + "3".repeat(32));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DEBIT, false", "CREDIT, true"})
+    void transferLineShowsTheCounterpartyAndHidesTheRequestedAmountFromTheRecipient(EntryDirection direction, boolean isRecipient) {
+        BankTransaction transfer = BankTransaction.createNew(
+                new BigDecimal("100.00"), CurrencyCode.USD, TransactionType.TRANSFER, "3".repeat(32), null
+        );
+        LedgerEntry entry = transfer.addEntry(
+                "4".repeat(32), new BigDecimal("4000.00"), new BigDecimal("5000.00"), direction,
+                LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY)
+        );
+        ReflectionTestUtils.setField(entry, "id", 5L);
+
+        TransactionHistoryItem item = TransactionHistoryMapper.toResponse(
+                entry, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(5L, "Grace Hopper")
+        );
+
+        assertThat(item).isInstanceOf(TransferHistoryResponse.class);
+        TransferHistoryResponse result = (TransferHistoryResponse) item;
+        assertThat(result.counterpartyName()).isEqualTo("Grace Hopper");
+        assertThat(result.direction()).isSameAs(direction);
+        assertThat(result.appliedAmount()).isEqualByComparingTo("4000.00");
+
+        if(isRecipient) {
+            assertThat(result.requestedAmount()).isNull();
+            assertThat(result.requestedCurrency()).isNull();
+        } else {
+            assertThat(result.requestedAmount()).isEqualByComparingTo("100.00");
+            assertThat(result.requestedCurrency()).isSameAs(CurrencyCode.USD);
+        }
+    }
+
+    @Test
+    void missingCounterpartyForATransferFailsLoudly() {
+        BankTransaction transfer = BankTransaction.createNew(
+                new BigDecimal("100.00"), CurrencyCode.TRY, TransactionType.TRANSFER, "3".repeat(32), null
+        );
+        LedgerEntry entry = transfer.addEntry(
+                "4".repeat(32), new BigDecimal("100.00"), new BigDecimal("900.00"), EntryDirection.DEBIT,
+                LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY)
+        );
+        ReflectionTestUtils.setField(entry, "id", 5L);
+
+        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(entry, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Transfer counterparty not found for transaction " + "3".repeat(32));
     }
 
     static Stream<Arguments> cardPurchasePayerEntrySource() {
