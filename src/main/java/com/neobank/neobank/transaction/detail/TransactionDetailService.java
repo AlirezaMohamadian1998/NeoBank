@@ -7,6 +7,8 @@ import com.neobank.neobank.card.payment.CardPurchaseDetailsRepository;
 import com.neobank.neobank.card.payment.CardRefundDetails;
 import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
+import com.neobank.neobank.creditaccount.CreditStatement;
+import com.neobank.neobank.creditaccount.CreditStatementRepository;
 import com.neobank.neobank.loan.Loan;
 import com.neobank.neobank.loan.LoanInstallment;
 import com.neobank.neobank.loan.LoanInstallmentRepository;
@@ -22,6 +24,7 @@ import com.neobank.neobank.transaction.detail.dto.CardPurchaseDetail;
 import com.neobank.neobank.transaction.detail.dto.CardRefundDetail;
 import com.neobank.neobank.transaction.detail.dto.CardSaleDetail;
 import com.neobank.neobank.transaction.detail.dto.CounterpartyResponse;
+import com.neobank.neobank.transaction.detail.dto.CreditCardChargeDetail;
 import com.neobank.neobank.transaction.detail.dto.LoanDisbursementDetail;
 import com.neobank.neobank.transaction.detail.dto.LoanPayoffDetail;
 import com.neobank.neobank.transaction.detail.dto.LoanRepaymentDetail;
@@ -53,6 +56,8 @@ public class TransactionDetailService {
     private final AccountRepository accountRepository;
 
     private final CreditAccountRepository creditAccountRepository;
+
+    private final CreditStatementRepository creditStatementRepository;
 
     private final CardPurchaseDetailsRepository cardPurchaseDetailsRepository;
 
@@ -205,6 +210,15 @@ public class TransactionDetailService {
                         sum(installmentsSettledByPayoff.stream().map(LoanInstallmentResponse::penaltyInterest)),
                         installmentsSettledByPayoff
                 );
+            }
+            case CREDIT_CARD_INTEREST, CREDIT_CARD_LATE_FEE -> {
+                // A statement links its interest and its late fee, so one lookup finds either.
+                CreditStatement statement = creditStatementRepository.findByInterestTransactionOrLateFeeTransaction(transaction, transaction)
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Credit statement not found for transaction " + transaction.getReference()
+                        ));
+
+                yield new CreditCardChargeDetail(summary, statement.getStatementReference());
             }
             default -> new TransactionDetail(summary);
         };

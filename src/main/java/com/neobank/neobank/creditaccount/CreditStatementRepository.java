@@ -1,5 +1,6 @@
 package com.neobank.neobank.creditaccount;
 
+import com.neobank.neobank.transaction.BankTransaction;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,6 +15,8 @@ public interface CreditStatementRepository extends JpaRepository<CreditStatement
     Optional<CreditStatement> findFirstByCreditAccountOrderByStatementDateDesc(CreditAccount creditAccount);
 
     Page<CreditStatement> findByCreditAccountOrderByStatementDateDesc(CreditAccount creditAccount, Pageable pageable);
+
+    Optional<CreditStatement> findByInterestTransactionOrLateFeeTransaction(BankTransaction interestTransaction, BankTransaction lateFeeTransaction);
 
     Optional<CreditStatement> findByStatementReferenceAndCreditAccount(String statementReference, CreditAccount creditAccount);
 }

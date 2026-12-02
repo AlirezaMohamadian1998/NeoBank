@@ -3,6 +3,7 @@ package com.neobank.neobank.transaction.detail;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.creditaccount.CreditAccount;
+import com.neobank.neobank.creditaccount.CreditStatement;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.FxProviderRates;
 import com.neobank.neobank.fx.dto.FxRateLockResponse;
@@ -162,7 +163,7 @@ class TransactionDetailApiIntegrationTest extends TransactionApiIntegrationTestS
     }
 
     @Test
-    void creditAccountEntryIsShownWithTheCreditAccountNumber() throws Exception {
+    void creditCardInterestAndLateFeeShowTheStatementThatChargedThem() throws Exception {
         CreditAccount creditAccount = creditAccountRepository.save(CreditAccount.createNew(
                 "55555555555555",
                 "5".repeat(32),
@@ -173,24 +174,37 @@ class TransactionDetailApiIntegrationTest extends TransactionApiIntegrationTestS
                 LocalDate.of(2026, 1, 15)
         ));
 
-        BankTransaction interest = BankTransaction.createNew(
+        BankTransaction interest = savedCreditCardCharge(creditAccount, TransactionType.CREDIT_CARD_INTEREST, "12.34", "a");
+        BankTransaction lateFee = savedCreditCardCharge(creditAccount, TransactionType.CREDIT_CARD_LATE_FEE, "25.00", "d");
+
+        CreditStatement statement = CreditStatement.createNew(
+                "e".repeat(32),
+                creditAccount,
+                LocalDate.of(2026, 1, 15),
+                LocalDate.of(2026, 2, 15),
+                LocalDate.of(2026, 3, 10),
+                new BigDecimal("0.00"),
+                new BigDecimal("500.00"),
+                new BigDecimal("250.00"),
                 new BigDecimal("12.34"),
-                CurrencyCode.TRY,
-                TransactionType.CREDIT_CARD_INTEREST,
-                "a".repeat(32),
-                null
+                new BigDecimal("50.00"),
+                interest
         );
-        interest.addEntry("b".repeat(32), new BigDecimal("12.34"), new BigDecimal("12.34"), EntryDirection.DEBIT, creditAccount.getLedgerAccount());
-        interest.addEntry("c".repeat(32), new BigDecimal("12.34"), new BigDecimal("10012.34"), EntryDirection.CREDIT, internalAccountTRY.getLedgerAccount());
-        interest.complete();
-        bankTransactionRepository.save(interest);
+        statement.chargeLateFee(lateFee);
+        creditStatementRepository.save(statement);
 
         getTransaction(interest.getReference(), customer.getEmail())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.transactionType").value("CREDIT_CARD_INTEREST"))
+                .andExpect(jsonPath("$.statementReference").value(statement.getStatementReference()))
                 .andExpect(jsonPath("$.entries.length()").value(1))
                 .andExpect(jsonPath("$.entries[0].accountNumber").value(creditAccount.getAccountNumber()))
                 .andExpect(jsonPath("$.entries[0].direction").value("DEBIT"));
+
+        getTransaction(lateFee.getReference(), customer.getEmail())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transactionType").value("CREDIT_CARD_LATE_FEE"))
+                .andExpect(jsonPath("$.statementReference").value(statement.getStatementReference()));
     }
 
     @Test
@@ -219,6 +233,21 @@ class TransactionDetailApiIntegrationTest extends TransactionApiIntegrationTestS
     void unauthenticatedRequestIsRejected() throws Exception {
         mockMvc.perform(get("/api/transactions/{transactionReference}", "d".repeat(32)))
                 .andExpect(status().isUnauthorized());
+    }
+
+    private BankTransaction savedCreditCardCharge(CreditAccount creditAccount, TransactionType type, String amount, String referenceDigit) {
+        BankTransaction charge = BankTransaction.createNew(
+                new BigDecimal(amount),
+                CurrencyCode.TRY,
+                type,
+                referenceDigit.repeat(32),
+                null
+        );
+        charge.addEntry(referenceDigit.repeat(31) + "1", new BigDecimal(amount), new BigDecimal(amount), EntryDirection.DEBIT, creditAccount.getLedgerAccount());
+        charge.addEntry(referenceDigit.repeat(31) + "2", new BigDecimal(amount), new BigDecimal("10000.00").add(new BigDecimal(amount)), EntryDirection.CREDIT, internalAccountTRY.getLedgerAccount());
+        charge.complete();
+
+        return bankTransactionRepository.save(charge);
     }
 
     private DepositResponse depositToAccount(BigDecimal amount, String note) throws Exception {
