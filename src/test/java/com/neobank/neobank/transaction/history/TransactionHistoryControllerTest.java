@@ -104,7 +104,8 @@ class TransactionHistoryControllerTest {
                                 CurrencyCode.TRY,
                                 new BigDecimal("750.00"),
                                 Instant.parse("2026-09-02T12:00:00Z"),
-                                "Test merchant"
+                                "Test merchant",
+                                false
                         ),
                         new TransactionHistoryResponse(
                                 "12".repeat(7),
@@ -132,6 +133,7 @@ class TransactionHistoryControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].transactionType").value("CARD_PURCHASE"))
                 .andExpect(jsonPath("$.content[0].merchantName").value("Test merchant"))
+                .andExpect(jsonPath("$.content[0].refunded").value(false))
                 .andExpect(jsonPath("$.content[0].cardReference").doesNotExist())
                 .andExpect(jsonPath("$.content[0].cardLastFourDigits").doesNotExist())
                 .andExpect(jsonPath("$.content[0].transactionReference").value("b".repeat(32)))

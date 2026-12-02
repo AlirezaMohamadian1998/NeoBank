@@ -223,7 +223,8 @@ class CardRefundIntegrationTest extends CardIntegrationTestSupport {
                         .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
-                .andExpect(jsonPath("$.content[0].transactionReference").value(purchaseReference));
+                .andExpect(jsonPath("$.content[0].transactionReference").value(purchaseReference))
+                .andExpect(jsonPath("$.content[0].refunded").value(true));
 
         mockMvc.perform(get("/api/transactions")
                         .param("type", "CARD_REFUND")
@@ -241,7 +242,13 @@ class CardRefundIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.content[0].cardLastFourDigits").doesNotExist())
                 .andExpect(jsonPath("$.content[0].purchaseReference").value(purchaseReference));
 
-        // Merchant: the refund is a plain debit row, mirroring how the purchase credit is shown.
+        // Merchant: the sale is marked refunded and the refund row links back to it.
+        mockMvc.perform(get("/api/transactions")
+                        .param("type", "CARD_PURCHASE")
+                        .with(jwt().jwt(jwt -> jwt.subject(MERCHANT_EMAIL))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].refunded").value(true));
+
         mockMvc.perform(get("/api/transactions")
                         .param("type", "CARD_REFUND")
                         .with(jwt().jwt(jwt -> jwt.subject(MERCHANT_EMAIL))))
@@ -252,7 +259,8 @@ class CardRefundIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.content[0].direction").value("DEBIT"))
                 .andExpect(jsonPath("$.content[0].appliedAmount").value(250.00))
                 .andExpect(jsonPath("$.content[0].cardReference").doesNotExist())
-                .andExpect(jsonPath("$.content[0].purchaseReference").doesNotExist());
+                .andExpect(jsonPath("$.content[0].merchantName").doesNotExist())
+                .andExpect(jsonPath("$.content[0].purchaseReference").value(purchaseReference));
     }
 
     @Test

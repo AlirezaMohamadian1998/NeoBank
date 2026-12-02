@@ -541,6 +541,7 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.content[0].accountNumber").value(merchantAccount.getAccountNumber()))
                 .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
                 .andExpect(jsonPath("$.content[0].requestedAmount").value(250.00))
+                .andExpect(jsonPath("$.content[0].refunded").value(false))
                 .andExpect(jsonPath("$.content[0].merchantName").doesNotExist())
                 .andExpect(jsonPath("$.content[0].cardReference").doesNotExist())
                 .andExpect(jsonPath("$.content[0].cardLastFourDigits").doesNotExist());

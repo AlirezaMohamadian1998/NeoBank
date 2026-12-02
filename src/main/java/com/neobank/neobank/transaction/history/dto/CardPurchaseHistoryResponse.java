@@ -30,6 +30,8 @@ public record CardPurchaseHistoryResponse(
 
         Instant createdAt,
 
-        String merchantName
+        String merchantName,
+
+        boolean refunded
 ) implements TransactionHistoryItem {
 }

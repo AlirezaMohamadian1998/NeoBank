@@ -37,7 +37,7 @@ public class TransactionHistoryItemAssembler {
             Function<LedgerEntry, String> accountNumberOf
     ) {
         List<Long> cardPurchaseTransactionIds = entries.stream()
-                .filter(TransactionHistoryMapper::isCardPurchasePayerEntry)
+                .filter(entry -> entry.getBankTransaction().getTransactionType() == TransactionType.CARD_PURCHASE)
                 .map(entry -> entry.getBankTransaction().getId())
                 .toList();
 
@@ -52,7 +52,7 @@ public class TransactionHistoryItemAssembler {
                         ));
 
         List<Long> cardRefundTransactionIds = entries.stream()
-                .filter(TransactionHistoryMapper::isCardRefundReceiverEntry)
+                .filter(entry -> entry.getBankTransaction().getTransactionType() == TransactionType.CARD_REFUND)
                 .map(entry -> entry.getBankTransaction().getId())
                 .toList();
 

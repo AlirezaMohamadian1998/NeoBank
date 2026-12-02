@@ -16,7 +16,9 @@ import com.neobank.neobank.transaction.LedgerEntry;
 import com.neobank.neobank.transaction.TransactionType;
 import com.neobank.neobank.transaction.history.dto.CardPurchaseHistoryResponse;
 import com.neobank.neobank.transaction.history.dto.CardRefundHistoryResponse;
+import com.neobank.neobank.transaction.history.dto.CardSaleHistoryResponse;
 import com.neobank.neobank.transaction.history.dto.LoanRepaymentHistoryResponse;
+import com.neobank.neobank.transaction.history.dto.SaleRefundHistoryResponse;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryResponse;
 import com.neobank.neobank.transaction.history.dto.TransferHistoryResponse;
@@ -208,6 +210,9 @@ class TransactionHistoryMapperTest {
 
         assertThat(result.merchantName())
                 .isEqualTo("Test merchant");
+
+        assertThat(result.refunded())
+                .isFalse();
     }
 
     @Test
@@ -239,39 +244,6 @@ class TransactionHistoryMapperTest {
         assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(payerEntry, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Card purchase details not found for transaction " + "3".repeat(32));
-    }
-
-    @ParameterizedTest
-    @MethodSource("cardPurchasePayerEntrySource")
-    void isCardPurchasePayerEntryMatchesOnlyCardPurchaseDebits(
-            TransactionType type,
-            EntryDirection direction,
-            boolean expectedResult
-    ) {
-        LedgerAccount ledgerAccount = LedgerAccount.createNew(
-                "1".repeat(32),
-                LedgerAccountType.LIABILITY,
-                CurrencyCode.TRY
-        );
-
-        BankTransaction transaction = BankTransaction.createNew(
-                new BigDecimal("100.00"),
-                CurrencyCode.TRY,
-                type,
-                "3".repeat(32),
-                null
-        );
-
-        LedgerEntry entry = transaction.addEntry(
-                "4".repeat(32),
-                new BigDecimal("100.00"),
-                new BigDecimal("900.00"),
-                direction,
-                ledgerAccount
-        );
-
-        assertThat(TransactionHistoryMapper.isCardPurchasePayerEntry(entry))
-                .isEqualTo(expectedResult);
     }
 
     @Test
@@ -351,33 +323,69 @@ class TransactionHistoryMapperTest {
     }
 
     @ParameterizedTest
-    @MethodSource("cardRefundReceiverEntrySource")
-    void isCardRefundReceiverEntryMatchesOnlyCardRefundCredits(
-            TransactionType type,
-            EntryDirection direction,
-            boolean expectedResult
-    ) {
-        LedgerAccount ledgerAccount = LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY);
+    @CsvSource({"false", "true"})
+    void cardSaleLineShowsWhetherThePurchaseWasRefunded(boolean refunded) {
+        BankTransaction purchase = BankTransaction.createNew(
+                new BigDecimal("250.00"), CurrencyCode.TRY, TransactionType.CARD_PURCHASE, "3".repeat(32), null
+        );
+        purchase.addEntry("4".repeat(32), new BigDecimal("250.00"), new BigDecimal("750.00"), EntryDirection.DEBIT,
+                LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY));
+        LedgerEntry saleCredit = purchase.addEntry("5".repeat(32), new BigDecimal("250.00"), new BigDecimal("250.00"), EntryDirection.CREDIT,
+                LedgerAccount.createNew("2".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY));
+        purchase.complete();
+        ReflectionTestUtils.setField(purchase, "id", 1L);
 
-        BankTransaction transaction = BankTransaction.createNew(
-                new BigDecimal("100.00"), CurrencyCode.TRY, type, "3".repeat(32), null
+        CardPurchaseDetails cardPurchaseDetails = CardPurchaseDetails.createNew(purchase, "Test merchant", "6".repeat(32), "1234");
+
+        if(refunded) {
+            purchase.markRefunded();
+        }
+
+        TransactionHistoryItem item = TransactionHistoryMapper.toResponse(
+                saleCredit, "98".repeat(7), Map.of(1L, cardPurchaseDetails), Map.of(), Map.of(), Map.of()
         );
 
-        LedgerEntry entry = transaction.addEntry(
-                "4".repeat(32), new BigDecimal("100.00"), new BigDecimal("900.00"), direction, ledgerAccount
-        );
-
-        assertThat(TransactionHistoryMapper.isCardRefundReceiverEntry(entry))
-                .isEqualTo(expectedResult);
+        assertThat(item).isInstanceOf(CardSaleHistoryResponse.class);
+        CardSaleHistoryResponse result = (CardSaleHistoryResponse) item;
+        assertThat(result.refunded()).isEqualTo(refunded);
+        assertThat(result.direction()).isSameAs(EntryDirection.CREDIT);
+        assertThat(result.requestedAmount()).isEqualByComparingTo("250.00");
     }
 
-    static Stream<Arguments> cardRefundReceiverEntrySource() {
-        return Stream.of(
-                Arguments.of(TransactionType.CARD_REFUND, EntryDirection.CREDIT, true),
-                Arguments.of(TransactionType.CARD_REFUND, EntryDirection.DEBIT, false),
-                Arguments.of(TransactionType.CARD_PURCHASE, EntryDirection.CREDIT, false),
-                Arguments.of(TransactionType.DEPOSIT, EntryDirection.CREDIT, false)
+    @Test
+    void mapsSaleRefundDebitToSaleRefundResponseLinkedToItsPurchase() {
+        LedgerAccount fundingLedgerAccount = LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY);
+        LedgerAccount merchantLedgerAccount = LedgerAccount.createNew("2".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY);
+
+        BankTransaction purchase = BankTransaction.createNew(
+                new BigDecimal("250.00"), CurrencyCode.TRY, TransactionType.CARD_PURCHASE, "3".repeat(32), null
         );
+        purchase.addEntry("4".repeat(32), new BigDecimal("250.00"), new BigDecimal("750.00"), EntryDirection.DEBIT, fundingLedgerAccount);
+        purchase.addEntry("5".repeat(32), new BigDecimal("250.00"), new BigDecimal("250.00"), EntryDirection.CREDIT, merchantLedgerAccount);
+        purchase.complete();
+
+        CardPurchaseDetails cardPurchaseDetails = CardPurchaseDetails.createNew(purchase, "Test merchant", "6".repeat(32), "1234");
+        purchase.markRefunded();
+
+        BankTransaction refund = BankTransaction.createNew(
+                new BigDecimal("250.00"), CurrencyCode.TRY, TransactionType.CARD_REFUND, "7".repeat(32), null
+        );
+        ReflectionTestUtils.setField(refund, "id", 2L);
+        LedgerEntry refundDebit = refund.addEntry("8".repeat(32), new BigDecimal("250.00"), new BigDecimal("0.00"), EntryDirection.DEBIT, merchantLedgerAccount);
+        refund.addEntry("9".repeat(32), new BigDecimal("250.00"), new BigDecimal("1000.00"), EntryDirection.CREDIT, fundingLedgerAccount);
+        refund.complete();
+
+        CardRefundDetails cardRefundDetails = CardRefundDetails.createNew(refund, cardPurchaseDetails);
+
+        TransactionHistoryItem item = TransactionHistoryMapper.toResponse(
+                refundDebit, "98".repeat(7), Map.of(), Map.of(2L, cardRefundDetails), Map.of(), Map.of()
+        );
+
+        assertThat(item).isInstanceOf(SaleRefundHistoryResponse.class);
+        SaleRefundHistoryResponse result = (SaleRefundHistoryResponse) item;
+        assertThat(result.purchaseReference()).isEqualTo("3".repeat(32));
+        assertThat(result.direction()).isSameAs(EntryDirection.DEBIT);
+        assertThat(result.appliedAmount()).isEqualByComparingTo("250.00");
     }
 
     static Stream<Arguments> typeAndDirectionVaried() {
@@ -385,10 +393,6 @@ class TransactionHistoryMapperTest {
                 Arguments.of(TransactionType.DEPOSIT, EntryDirection.CREDIT),
 
                 Arguments.of(TransactionType.WITHDRAWAL, EntryDirection.DEBIT),
-
-                Arguments.of(TransactionType.CARD_PURCHASE, EntryDirection.CREDIT),
-
-                Arguments.of(TransactionType.CARD_REFUND, EntryDirection.DEBIT),
 
                 Arguments.of(TransactionType.LOAN_DISBURSEMENT, EntryDirection.CREDIT),
 
@@ -495,14 +499,5 @@ class TransactionHistoryMapperTest {
         assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(entry, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Transfer counterparty not found for transaction " + "3".repeat(32));
-    }
-
-    static Stream<Arguments> cardPurchasePayerEntrySource() {
-        return Stream.of(
-                Arguments.of(TransactionType.CARD_PURCHASE, EntryDirection.DEBIT, true),
-                Arguments.of(TransactionType.CARD_PURCHASE, EntryDirection.CREDIT, false),
-                Arguments.of(TransactionType.TRANSFER, EntryDirection.DEBIT, false),
-                Arguments.of(TransactionType.WITHDRAWAL, EntryDirection.DEBIT, false)
-        );
     }
 }
