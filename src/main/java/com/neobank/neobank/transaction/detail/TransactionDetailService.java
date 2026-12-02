@@ -2,12 +2,20 @@ package com.neobank.neobank.transaction.detail;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountRepository;
+import com.neobank.neobank.card.payment.CardPurchaseDetails;
+import com.neobank.neobank.card.payment.CardPurchaseDetailsRepository;
+import com.neobank.neobank.card.payment.CardRefundDetails;
+import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.BankTransactionRepository;
 import com.neobank.neobank.transaction.EntryDirection;
 import com.neobank.neobank.transaction.LedgerEntry;
+import com.neobank.neobank.transaction.detail.dto.CardPurchaseDetail;
+import com.neobank.neobank.transaction.detail.dto.CardRefundDetail;
+import com.neobank.neobank.transaction.detail.dto.CardSaleDetail;
 import com.neobank.neobank.transaction.detail.dto.CounterpartyResponse;
+import com.neobank.neobank.transaction.detail.dto.SaleRefundDetail;
 import com.neobank.neobank.transaction.detail.dto.TransactionDetail;
 import com.neobank.neobank.transaction.detail.dto.TransactionDetailResponse;
 import com.neobank.neobank.transaction.detail.dto.TransactionEntryResponse;
@@ -31,6 +39,10 @@ public class TransactionDetailService {
     private final AccountRepository accountRepository;
 
     private final CreditAccountRepository creditAccountRepository;
+
+    private final CardPurchaseDetailsRepository cardPurchaseDetailsRepository;
+
+    private final CardRefundDetailsRepository cardRefundDetailsRepository;
 
     @Transactional(readOnly = true)
     public TransactionDetailResponse getTransaction(String transactionReference, String customerEmail) {
@@ -80,6 +92,42 @@ public class TransactionDetailService {
                         summary,
                         new CounterpartyResponse(counterpartyAccount.getAccountNumber(), counterpartyAccount.getCustomer().getFullName())
                 );
+            }
+            case CARD_PURCHASE -> {
+                CardPurchaseDetails purchase = cardPurchaseDetailsRepository.findByBankTransaction_Reference(transaction.getReference())
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Card purchase details not found for transaction " + transaction.getReference()
+                        ));
+
+                String refundReference = cardRefundDetailsRepository.findByCardPurchaseDetails(purchase)
+                        .map(refund -> refund.getBankTransaction().getReference())
+                        .orElse(null);
+
+                // Owning the paying side means the cardholder's view, even if the viewer also owns the merchant account.
+                boolean viewerIsCardholder = accountNumbersByLedgerAccountId.containsKey(
+                        transaction.getEntry(EntryDirection.DEBIT).getLedgerAccount().getId()
+                );
+
+                yield viewerIsCardholder
+                        ? new CardPurchaseDetail(summary, purchase.getMerchantName(), purchase.getCardReference(), purchase.getCardLastFourDigits(), refundReference)
+                        : new CardSaleDetail(summary, refundReference);
+            }
+            case CARD_REFUND -> {
+                CardRefundDetails refund = cardRefundDetailsRepository.findByBankTransaction_Reference(transaction.getReference())
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Card refund details not found for transaction " + transaction.getReference()
+                        ));
+
+                CardPurchaseDetails purchase = refund.getCardPurchaseDetails();
+                String purchaseReference = purchase.getBankTransaction().getReference();
+
+                boolean viewerIsCardholder = accountNumbersByLedgerAccountId.containsKey(
+                        transaction.getEntry(EntryDirection.CREDIT).getLedgerAccount().getId()
+                );
+
+                yield viewerIsCardholder
+                        ? new CardRefundDetail(summary, purchase.getMerchantName(), purchase.getCardReference(), purchase.getCardLastFourDigits(), purchaseReference)
+                        : new SaleRefundDetail(summary, purchaseReference);
             }
             default -> new TransactionDetail(summary);
         };
