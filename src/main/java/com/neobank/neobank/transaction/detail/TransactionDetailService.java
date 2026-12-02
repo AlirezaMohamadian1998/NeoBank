@@ -7,6 +7,13 @@ import com.neobank.neobank.card.payment.CardPurchaseDetailsRepository;
 import com.neobank.neobank.card.payment.CardRefundDetails;
 import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
+import com.neobank.neobank.loan.Loan;
+import com.neobank.neobank.loan.LoanInstallment;
+import com.neobank.neobank.loan.LoanInstallmentRepository;
+import com.neobank.neobank.loan.LoanMapper;
+import com.neobank.neobank.loan.LoanProperties;
+import com.neobank.neobank.loan.LoanRepository;
+import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.BankTransactionRepository;
 import com.neobank.neobank.transaction.EntryDirection;
@@ -15,6 +22,9 @@ import com.neobank.neobank.transaction.detail.dto.CardPurchaseDetail;
 import com.neobank.neobank.transaction.detail.dto.CardRefundDetail;
 import com.neobank.neobank.transaction.detail.dto.CardSaleDetail;
 import com.neobank.neobank.transaction.detail.dto.CounterpartyResponse;
+import com.neobank.neobank.transaction.detail.dto.LoanDisbursementDetail;
+import com.neobank.neobank.transaction.detail.dto.LoanPayoffDetail;
+import com.neobank.neobank.transaction.detail.dto.LoanRepaymentDetail;
 import com.neobank.neobank.transaction.detail.dto.SaleRefundDetail;
 import com.neobank.neobank.transaction.detail.dto.TransactionDetail;
 import com.neobank.neobank.transaction.detail.dto.TransactionDetailResponse;
@@ -25,10 +35,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -43,6 +57,14 @@ public class TransactionDetailService {
     private final CardPurchaseDetailsRepository cardPurchaseDetailsRepository;
 
     private final CardRefundDetailsRepository cardRefundDetailsRepository;
+
+    private final LoanRepository loanRepository;
+
+    private final LoanInstallmentRepository loanInstallmentRepository;
+
+    private final LoanProperties loanProperties;
+
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public TransactionDetailResponse getTransaction(String transactionReference, String customerEmail) {
@@ -129,7 +151,66 @@ public class TransactionDetailService {
                         ? new CardRefundDetail(summary, purchase.getMerchantName(), purchase.getCardReference(), purchase.getCardLastFourDigits(), purchaseReference)
                         : new SaleRefundDetail(summary, purchaseReference);
             }
+            case LOAN_DISBURSEMENT -> {
+                Loan loan = loanRepository.findByDisbursementTransaction(transaction)
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Loan not found for disbursement transaction " + transaction.getReference()
+                        ));
+
+                yield new LoanDisbursementDetail(summary, loan.getLoanReference());
+            }
+            case LOAN_REPAYMENT -> {
+                LoanInstallment installment = loanInstallmentRepository.findByRepaymentTransaction(transaction)
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Loan installment not found for repayment transaction " + transaction.getReference()
+                        ));
+
+                LocalDate today = LocalDate.now(clock);
+
+                yield new LoanRepaymentDetail(
+                        summary,
+                        installment.getLoan().getLoanReference(),
+                        LoanMapper.toInstallmentResponse(
+                                installment,
+                                today,
+                                installment.getLateFee(today, loanProperties),
+                                installment.getPenaltyInterest(today, loanProperties)
+                        )
+                );
+            }
+            case LOAN_PAYOFF -> {
+                Loan loan = loanRepository.findByPayoffTransaction(transaction)
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Loan not found for payoff transaction " + transaction.getReference()
+                        ));
+
+                LocalDate today = LocalDate.now(clock);
+                // Only overdue and due installments plus the one scheduled current installment; later ones were never charged interest.
+                List<LoanInstallmentResponse> installmentsSettledByPayoff = loan.getInstallmentsSettledByPayoff().stream()
+                        .map(installment -> LoanMapper.toInstallmentResponse(
+                                installment,
+                                today,
+                                installment.getLateFee(today, loanProperties),
+                                installment.getPenaltyInterest(today, loanProperties)
+                        ))
+                        .toList();
+
+                yield new LoanPayoffDetail(
+                        summary,
+                        loan.getLoanReference(),
+                        // Every installment without a repayment of its own had its principal repaid by the payoff.
+                        sum(loan.getInstallments().stream().filter(installment -> installment.getRepaymentTransaction() == null).map(LoanInstallment::getPrincipalAmount)),
+                        sum(installmentsSettledByPayoff.stream().map(LoanInstallmentResponse::interestAmount)),
+                        sum(installmentsSettledByPayoff.stream().map(LoanInstallmentResponse::lateFee)),
+                        sum(installmentsSettledByPayoff.stream().map(LoanInstallmentResponse::penaltyInterest)),
+                        installmentsSettledByPayoff
+                );
+            }
             default -> new TransactionDetail(summary);
         };
+    }
+
+    private static BigDecimal sum(Stream<BigDecimal> amounts) {
+        return amounts.reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 }

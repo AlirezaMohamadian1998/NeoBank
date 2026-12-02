@@ -2,6 +2,7 @@ package com.neobank.neobank.loan;
 
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
+import com.neobank.neobank.transaction.BankTransaction;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -42,6 +43,11 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
 
     @EntityGraph(attributePaths = "ledgerAccount")
     Page<Loan> findAllByCustomer_EmailIgnoreCaseOrderByCreatedAtDescIdDesc(String email, Pageable pageable);
+
+    Optional<Loan> findByDisbursementTransaction(BankTransaction disbursementTransaction);
+
+    @EntityGraph(attributePaths = "installments")
+    Optional<Loan> findByPayoffTransaction(BankTransaction payoffTransaction);
 
     List<Loan> findAllByDisbursementTransaction_IdIn(Collection<Long> disbursementTransactionIds);
 
