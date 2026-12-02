@@ -32,8 +32,6 @@ public record CardPurchaseHistoryResponse(
 
         String merchantName,
 
-        String cardReference,
-
-        String cardLastFourDigits
+        boolean refunded
 ) implements TransactionHistoryItem {
 }

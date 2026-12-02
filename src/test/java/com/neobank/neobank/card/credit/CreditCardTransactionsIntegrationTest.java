@@ -80,7 +80,6 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         assertThat(lines.get(0).get("appliedAmount").decimalValue()).isEqualByComparingTo("1000.00");
         assertThat(lines.get(0).get("transactionReference").asString()).isEqualTo(firstPurchaseReference);
         assertThat(lines.get(0).get("merchantName").asString()).isEqualTo("Test merchant");
-        assertThat(lines.get(0).get("cardReference").asString()).isEqualTo(issued.cardReference());
         assertThat(lines.get(0).get("accountNumber").asString()).isEqualTo(issued.creditAccountNumber());
 
         assertThat(lines.get(1).get("transactionType").asString()).isEqualTo("CARD_PURCHASE");

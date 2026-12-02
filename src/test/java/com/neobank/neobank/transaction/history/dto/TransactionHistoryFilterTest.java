@@ -44,34 +44,34 @@ class TransactionHistoryFilterTest {
 
         return Stream.of(
                 Arguments.of(new TransactionHistoryFilter(
-                        "123", null, null, null, null, null, null
+                        "123", null, null, null, null, null, null, null
                 ), "accountNumber"),
 
                 Arguments.of(new TransactionHistoryFilter(
-                        null, null, null, null, null, BigDecimal.ZERO, null
+                        null, null, null, null, null, null, BigDecimal.ZERO, null
                 ), "appliedMin"),
 
                 Arguments.of(new TransactionHistoryFilter(
-                        null, null, null, null, null, null, new BigDecimal("-100")
+                        null, null, null, null, null, null, null, new BigDecimal("-100")
                 ), "appliedMax"),
 
                 Arguments.of(new TransactionHistoryFilter(
-                        null, null, null, null, null, new BigDecimal("500"), new BigDecimal("100")
+                        null, null, null, null, null, null, new BigDecimal("500"), new BigDecimal("100")
                 ), "amountRangeValid"),
 
                 Arguments.of(new TransactionHistoryFilter(
-                        null, null, null,
+                        null, null, null, null,
                         Instant.parse("2026-09-01T00:00:00Z"),
                         Instant.parse("2026-08-01T00:00:00Z"),
                         null, null
                 ), "dateRangeValid"),
 
                 Arguments.of(new TransactionHistoryFilter(
-                        null, null, null, futureDate, null, null, null
+                        null, null, null, null, futureDate, null, null, null
                 ), "dateFrom"),
 
                 Arguments.of(new TransactionHistoryFilter(
-                        null, null, null, null, futureDate, null, null
+                        null, null, null, null, null, futureDate, null, null
                 ), "dateTo")
         );
     }

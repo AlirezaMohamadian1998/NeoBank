@@ -69,6 +69,13 @@ public class FxInfo extends BaseEntity {
         return new FxInfo(lockId, new HashSet<>(rates));
     }
 
+    public FxRate getFxRate(CurrencyContext context) {
+        return rates.stream()
+                .filter(fxRate -> fxRate.getCurrencyContext() == context)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("Missing FX rate for context: " + context));
+    }
+
     public BigDecimal getRate(CurrencyContext context) {
         return rates.stream()
                 .filter(fxRate -> fxRate.getCurrencyContext() == context)

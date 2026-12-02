@@ -247,6 +247,13 @@ public class Loan extends BaseEntity {
                 .orElse(today);
     }
 
+    // The payoff charges these installments' interest without a repayment of their own.
+    public List<LoanInstallment> getInstallmentsSettledByPayoff() {
+        return installments.stream()
+                .filter(installment -> installment.getRepaymentTransaction() == null && installment.getInterestTransaction() != null)
+                .toList();
+    }
+
     public boolean hasOverdueInstallment(LocalDate today) {
         return installments.stream()
                 .anyMatch(installment -> installment.getStatus(today) == LoanInstallmentStatus.OVERDUE);

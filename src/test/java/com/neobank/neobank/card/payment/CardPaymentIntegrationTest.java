@@ -506,7 +506,7 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
-    void purchaseAppearsWithCardDetailsOnlyInPayerHistory() throws Exception {
+    void purchaseLineShowsTheMerchantOnlyInPayerHistoryAndNoCardDetails() throws Exception {
         Account merchantAccount = savedMerchantAccount("merchant@example.com", "98".repeat(7), "3".repeat(32), CurrencyCode.TRY);
 
         CardPurchaseRequest request = new CardPurchaseRequest(
@@ -530,8 +530,8 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.content[0].direction").value("DEBIT"))
                 .andExpect(jsonPath("$.content[0].appliedAmount").value(250.00))
                 .andExpect(jsonPath("$.content[0].merchantName").value("Test merchant"))
-                .andExpect(jsonPath("$.content[0].cardReference").value("2".repeat(32)))
-                .andExpect(jsonPath("$.content[0].cardLastFourDigits").value(debitCard.getLastFourDigits()));
+                .andExpect(jsonPath("$.content[0].cardReference").doesNotExist())
+                .andExpect(jsonPath("$.content[0].cardLastFourDigits").doesNotExist());
 
         mockMvc.perform(get("/api/transactions")
                         .param("type", "CARD_PURCHASE")
@@ -541,6 +541,7 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.content[0].accountNumber").value(merchantAccount.getAccountNumber()))
                 .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
                 .andExpect(jsonPath("$.content[0].requestedAmount").value(250.00))
+                .andExpect(jsonPath("$.content[0].refunded").value(false))
                 .andExpect(jsonPath("$.content[0].merchantName").doesNotExist())
                 .andExpect(jsonPath("$.content[0].cardReference").doesNotExist())
                 .andExpect(jsonPath("$.content[0].cardLastFourDigits").doesNotExist());

@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -31,6 +32,8 @@ public interface CreditAccountRepository extends JpaRepository<CreditAccount, Lo
     );
 
     Optional<CreditAccount> findByLedgerAccount(LedgerAccount ledgerAccount);
+
+    List<CreditAccount> findAllByLedgerAccount_IdInAndCustomer_EmailIgnoreCase(Collection<Long> ledgerAccountIds, String email);
 
     @Query("""
             select c.id from CreditAccount c

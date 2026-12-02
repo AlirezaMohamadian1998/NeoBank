@@ -1,6 +1,7 @@
 package com.neobank.neobank.transaction;
 
 import com.neobank.neobank.ledger.LedgerAccount;
+import com.neobank.neobank.transaction.history.TransferParty;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 @Repository
@@ -20,6 +22,14 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long>,
 
     @EntityGraph(attributePaths = "bankTransaction")
     Page<LedgerEntry> findAll(Specification<LedgerEntry> spec, Pageable pageable);
+
+    @Query("""
+            select new com.neobank.neobank.transaction.history.TransferParty(e.bankTransaction.id, e.direction, a.customer.fullName)
+            from LedgerEntry e, Account a
+            where a.ledgerAccount = e.ledgerAccount
+              and e.bankTransaction.id in :transactionIds
+            """)
+    List<TransferParty> findTransferParties(@Param("transactionIds") Collection<Long> transactionIds);
 
     @Query("""
             select e from LedgerEntry e

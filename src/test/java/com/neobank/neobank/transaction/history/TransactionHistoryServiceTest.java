@@ -6,11 +6,10 @@ import com.neobank.neobank.card.payment.CardPurchaseDetails;
 import com.neobank.neobank.card.payment.CardPurchaseDetailsRepository;
 import com.neobank.neobank.card.payment.CardRefundDetails;
 import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
-import com.neobank.neobank.loan.LoanInstallmentRepository;
-import com.neobank.neobank.loan.LoanRepository;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountType;
+import com.neobank.neobank.loan.LoanInstallmentRepository;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.*;
 import com.neobank.neobank.transaction.history.dto.CardPurchaseHistoryResponse;
@@ -38,7 +37,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class TransactionHistoryServiceTest {
@@ -56,9 +54,6 @@ class TransactionHistoryServiceTest {
     private CardRefundDetailsRepository cardRefundDetailsRepository;
 
     @Mock
-    private LoanRepository loanRepository;
-
-    @Mock
     private LoanInstallmentRepository loanInstallmentRepository;
 
     private TransactionHistoryService transactionHistoryService;
@@ -71,8 +66,8 @@ class TransactionHistoryServiceTest {
                 new TransactionHistoryItemAssembler(
                         cardPurchaseDetailsRepository,
                         cardRefundDetailsRepository,
-                        loanRepository,
-                        loanInstallmentRepository
+                        loanInstallmentRepository,
+                        ledgerEntryRepository
                 )
         );
     }
@@ -94,6 +89,7 @@ class TransactionHistoryServiceTest {
         ReflectionTestUtils.setField(account.getLedgerAccount(), "id", 1L);
 
         TransactionHistoryFilter filter = new TransactionHistoryFilter(
+                null,
                 null,
                 null,
                 null,
@@ -178,8 +174,8 @@ class TransactionHistoryServiceTest {
 
         assertThat(response.getContent())
                 .containsExactly(
-                        TransactionHistoryMapper.toResponse(payerEntry, account.getAccountNumber(), Map.of(10L, cardPurchaseDetails), Map.of(), Map.of(), Map.of(), Map.of()),
-                        TransactionHistoryMapper.toResponse(depositEntry, account.getAccountNumber(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of())
+                        TransactionHistoryMapper.toResponse(payerEntry, account.getAccountNumber(), Map.of(10L, cardPurchaseDetails), Map.of(), Map.of(), Map.of()),
+                        TransactionHistoryMapper.toResponse(depositEntry, account.getAccountNumber(), Map.of(), Map.of(), Map.of(), Map.of())
                 );
 
         assertThat(response.getContent().get(0))
@@ -189,86 +185,6 @@ class TransactionHistoryServiceTest {
                 .isInstanceOf(TransactionHistoryResponse.class);
 
         verify(cardPurchaseDetailsRepository).findAllByBankTransaction_IdIn(List.of(10L));
-    }
-
-    @Test
-    void historySkipsCardPurchaseDetailsLookupWhenPageHasNoPayerPurchaseEntries() {
-        Customer customer = customer("merchant@example.com");
-
-        LedgerAccount payerLedgerAccount = LedgerAccount.createNew(
-                "1".repeat(32),
-                LedgerAccountType.LIABILITY,
-                CurrencyCode.TRY
-        );
-
-        ReflectionTestUtils.setField(payerLedgerAccount, "id", 1L);
-
-        Account merchantAccount = currentAccount("98".repeat(7), "2".repeat(32), customer, CurrencyCode.TRY);
-
-        ReflectionTestUtils.setField(merchantAccount.getLedgerAccount(), "id", 2L);
-
-        TransactionHistoryFilter filter = new TransactionHistoryFilter(
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null
-        );
-
-        PageRequest pageRequest = PageRequest.of(0, 10, Sort.by(Sort.Order.desc("createdAt")));
-
-        BankTransaction purchaseTransaction = BankTransaction.createNew(
-                new BigDecimal("250.00"),
-                CurrencyCode.TRY,
-                TransactionType.CARD_PURCHASE,
-                "3".repeat(32),
-                null
-        );
-
-        ReflectionTestUtils.setField(purchaseTransaction, "id", 10L);
-
-        purchaseTransaction.addEntry(
-                "4".repeat(32),
-                new BigDecimal("250.00"),
-                new BigDecimal("750.00"),
-                EntryDirection.DEBIT,
-                payerLedgerAccount
-        );
-
-        LedgerEntry merchantEntry = purchaseTransaction.addEntry(
-                "5".repeat(32),
-                new BigDecimal("250.00"),
-                new BigDecimal("250.00"),
-                EntryDirection.CREDIT,
-                merchantAccount.getLedgerAccount()
-        );
-
-        Page<LedgerEntry> page = new PageImpl<>(
-                List.of(merchantEntry),
-                PageRequest.of(0, 10, Sort.by(Sort.Order.desc("createdAt"))),
-                1
-        );
-
-        given(accountRepository.findAllByCustomer_Email(customer.getEmail()))
-                .willReturn(List.of(merchantAccount));
-
-        given(ledgerEntryRepository.findAll(ArgumentMatchers.<Specification<LedgerEntry>>any(), any(Pageable.class)))
-                .willReturn(page);
-
-        Page<TransactionHistoryItem> response =
-                transactionHistoryService.getHistoryByAccount(filter, customer.getEmail(), pageRequest);
-
-        assertThat(response.getContent())
-                .containsExactly(
-                        TransactionHistoryMapper.toResponse(merchantEntry, merchantAccount.getAccountNumber(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of())
-                );
-
-        assertThat(response.getContent().get(0))
-                .isInstanceOf(TransactionHistoryResponse.class);
-
-        verifyNoInteractions(cardPurchaseDetailsRepository, cardRefundDetailsRepository);
     }
 
     @Test
@@ -283,7 +199,7 @@ class TransactionHistoryServiceTest {
 
         ReflectionTestUtils.setField(account.getLedgerAccount(), "id", 1L);
 
-        TransactionHistoryFilter filter = new TransactionHistoryFilter(null, null, null, null, null, null, null);
+        TransactionHistoryFilter filter = new TransactionHistoryFilter(null, null, null, null, null, null, null, null);
         PageRequest pageRequest = PageRequest.of(0, 10, Sort.by(Sort.Order.desc("createdAt")));
 
         BankTransaction purchaseTransaction = BankTransaction.createNew(
@@ -350,6 +266,9 @@ class TransactionHistoryServiceTest {
 
         assertThat(refundRow.purchaseReference())
                 .isEqualTo(purchaseRow.transactionReference());
+
+        assertThat(purchaseRow.refunded())
+                .isTrue();
 
         verify(cardRefundDetailsRepository).findAllByBankTransaction_IdIn(List.of(20L));
     }

@@ -3,6 +3,7 @@ package com.neobank.neobank.transaction.history;
 import com.neobank.neobank.card.payment.CardPurchaseDetails;
 import com.neobank.neobank.card.payment.CardRefundDetails;
 import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.transaction.EntryDirection;
 import com.neobank.neobank.transaction.LedgerEntry;
 import com.neobank.neobank.transaction.TransactionType;
 import jakarta.persistence.criteria.Path;
@@ -48,6 +49,16 @@ public class LedgerEntrySpecifications {
             }
 
             return cb.equal(root.get("bankTransaction").get("transactionType"), type);
+        };
+    }
+
+    public static Specification<LedgerEntry> hasDirection(EntryDirection direction) {
+        return (root, query, cb) -> {
+            if(direction == null) {
+                return cb.conjunction();
+            }
+
+            return cb.equal(root.get("direction"), direction);
         };
     }
 

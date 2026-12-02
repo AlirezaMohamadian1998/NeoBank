@@ -42,6 +42,7 @@ import com.neobank.neobank.loan.LoanPaidOffException;
 import com.neobank.neobank.loan.collection.NothingToRepayException;
 import com.neobank.neobank.loan.payoff.LoanPayoffQuoteExpiredException;
 import com.neobank.neobank.transaction.deposit.InvalidDepositException;
+import com.neobank.neobank.transaction.detail.TransactionNotFoundException;
 import com.neobank.neobank.transaction.history.InvalidHistorySortException;
 import com.neobank.neobank.transaction.transfer.InvalidTransferException;
 import com.neobank.neobank.transaction.withdrawal.InvalidWithdrawalException;
@@ -129,6 +130,7 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new InsufficientFundsException(), HttpStatus.CONFLICT, "Insufficient funds"),
                 Arguments.of(new InvalidDepositException("detail"), HttpStatus.BAD_REQUEST, "Invalid deposit"),
                 Arguments.of(new InvalidHistorySortException("detail"), HttpStatus.BAD_REQUEST, "Invalid history sort"),
+                Arguments.of(new TransactionNotFoundException("detail"), HttpStatus.NOT_FOUND, "Transaction not found"),
                 Arguments.of(new InvalidTransferException("detail"), HttpStatus.BAD_REQUEST, "Invalid transfer"),
                 Arguments.of(new InvalidWithdrawalException("detail"), HttpStatus.BAD_REQUEST, "Invalid withdrawal")
         );

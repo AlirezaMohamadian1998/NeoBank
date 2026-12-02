@@ -4,16 +4,17 @@ import com.neobank.neobank.card.payment.CardPurchaseDetails;
 import com.neobank.neobank.card.payment.CardPurchaseDetailsRepository;
 import com.neobank.neobank.card.payment.CardRefundDetails;
 import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
-import com.neobank.neobank.loan.Loan;
 import com.neobank.neobank.loan.LoanInstallment;
 import com.neobank.neobank.loan.LoanInstallmentRepository;
-import com.neobank.neobank.loan.LoanRepository;
 import com.neobank.neobank.transaction.LedgerEntry;
+import com.neobank.neobank.transaction.LedgerEntryRepository;
+import com.neobank.neobank.transaction.TransactionType;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -27,16 +28,16 @@ public class TransactionHistoryItemAssembler {
 
     private final CardRefundDetailsRepository cardRefundDetailsRepository;
 
-    private final LoanRepository loanRepository;
-
     private final LoanInstallmentRepository loanInstallmentRepository;
+
+    private final LedgerEntryRepository ledgerEntryRepository;
 
     public Page<TransactionHistoryItem> toItems(
             Page<LedgerEntry> entries,
             Function<LedgerEntry, String> accountNumberOf
     ) {
         List<Long> cardPurchaseTransactionIds = entries.stream()
-                .filter(TransactionHistoryMapper::isCardPurchasePayerEntry)
+                .filter(entry -> entry.getBankTransaction().getTransactionType() == TransactionType.CARD_PURCHASE)
                 .map(entry -> entry.getBankTransaction().getId())
                 .toList();
 
@@ -51,7 +52,7 @@ public class TransactionHistoryItemAssembler {
                         ));
 
         List<Long> cardRefundTransactionIds = entries.stream()
-                .filter(TransactionHistoryMapper::isCardRefundReceiverEntry)
+                .filter(entry -> entry.getBankTransaction().getTransactionType() == TransactionType.CARD_REFUND)
                 .map(entry -> entry.getBankTransaction().getId())
                 .toList();
 
@@ -65,23 +66,8 @@ public class TransactionHistoryItemAssembler {
                                 details -> details
                         ));
 
-        List<Long> loanDisbursementTransactionIds = entries.stream()
-                .filter(TransactionHistoryMapper::isLoanDisbursementReceiverEntry)
-                .map(entry -> entry.getBankTransaction().getId())
-                .toList();
-
-        Map<Long, Loan> loansByDisbursementTransactionId =
-                loanDisbursementTransactionIds.isEmpty()
-                        ? Map.of()
-                        : loanRepository.findAllByDisbursementTransaction_IdIn(loanDisbursementTransactionIds)
-                        .stream()
-                        .collect(Collectors.toMap(
-                                loan -> loan.getDisbursementTransaction().getId(),
-                                loan -> loan
-                        ));
-
         List<Long> loanRepaymentTransactionIds = entries.stream()
-                .filter(TransactionHistoryMapper::isLoanRepaymentPayerEntry)
+                .filter(entry -> entry.getBankTransaction().getTransactionType() == TransactionType.LOAN_REPAYMENT)
                 .map(entry -> entry.getBankTransaction().getId())
                 .toList();
 
@@ -95,20 +81,24 @@ public class TransactionHistoryItemAssembler {
                                 installment -> installment
                         ));
 
-        List<Long> loanPayoffTransactionIds = entries.stream()
-                .filter(TransactionHistoryMapper::isLoanPayoffPayerEntry)
-                .map(entry -> entry.getBankTransaction().getId())
+        List<LedgerEntry> transferEntries = entries.stream()
+                .filter(entry -> entry.getBankTransaction().getTransactionType() == TransactionType.TRANSFER)
                 .toList();
 
-        Map<Long, Loan> loansByPayoffTransactionId =
-                loanPayoffTransactionIds.isEmpty()
-                        ? Map.of()
-                        : loanRepository.findAllByPayoffTransaction_IdIn(loanPayoffTransactionIds)
-                        .stream()
-                        .collect(Collectors.toMap(
-                                loan -> loan.getPayoffTransaction().getId(),
-                                loan -> loan
-                        ));
+        List<TransferParty> transferParties = transferEntries.isEmpty()
+                ? List.of()
+                : ledgerEntryRepository.findTransferParties(
+                        transferEntries.stream().map(entry -> entry.getBankTransaction().getId()).toList()
+                );
+
+        // The counterparty is the party on the other side of the same transfer.
+        Map<Long, String> counterpartyNamesByEntryId = new HashMap<>();
+
+        transferEntries.forEach(entry -> transferParties.stream()
+                .filter(party -> party.transactionId().equals(entry.getBankTransaction().getId())
+                        && party.direction() != entry.getDirection())
+                .findFirst()
+                .ifPresent(party -> counterpartyNamesByEntryId.put(entry.getId(), party.fullName())));
 
         return entries.map(entry ->
                 TransactionHistoryMapper.toResponse(
@@ -116,9 +106,8 @@ public class TransactionHistoryItemAssembler {
                         accountNumberOf.apply(entry),
                         cardPurchaseDetailsByTransactionId,
                         cardRefundDetailsByTransactionId,
-                        loansByDisbursementTransactionId,
                         loanInstallmentsByRepaymentTransactionId,
-                        loansByPayoffTransactionId
+                        counterpartyNamesByEntryId
                 )
         );
     }

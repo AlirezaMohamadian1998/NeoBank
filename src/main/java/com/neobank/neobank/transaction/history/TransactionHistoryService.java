@@ -54,6 +54,7 @@ public class TransactionHistoryService {
         Specification<LedgerEntry> spec =
                 LedgerEntrySpecifications.belongsToAccount(ledgerAccountIds)
                         .and(LedgerEntrySpecifications.hasTransactionType(filter.type()))
+                        .and(LedgerEntrySpecifications.hasDirection(filter.direction()))
                         .and(LedgerEntrySpecifications.hasRequestedCurrency(filter.requestedCurrency()))
                         .and(LedgerEntrySpecifications.createdAfterOrEqual(filter.dateFrom()))
                         .and(LedgerEntrySpecifications.createdBefore(filter.dateTo()))

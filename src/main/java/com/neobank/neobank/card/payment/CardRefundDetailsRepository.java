@@ -17,6 +17,9 @@ public interface CardRefundDetailsRepository extends JpaRepository<CardRefundDet
     })
     Optional<CardRefundDetails> findByBankTransaction_Reference(String bankTransactionReference);
 
+    @EntityGraph(attributePaths = "bankTransaction")
+    Optional<CardRefundDetails> findByCardPurchaseDetails(CardPurchaseDetails cardPurchaseDetails);
+
     @EntityGraph(attributePaths = {"cardPurchaseDetails", "cardPurchaseDetails.bankTransaction"})
     List<CardRefundDetails> findAllByBankTransaction_IdIn(Collection<Long> bankTransactionIds);
 }
