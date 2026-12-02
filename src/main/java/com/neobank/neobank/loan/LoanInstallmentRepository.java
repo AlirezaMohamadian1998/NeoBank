@@ -19,6 +19,5 @@ public interface LoanInstallmentRepository extends JpaRepository<LoanInstallment
     @EntityGraph(attributePaths = "loan")
     Optional<LoanInstallment> findByRepaymentTransaction(BankTransaction repaymentTransaction);
 
-    @EntityGraph(attributePaths = "loan")
     List<LoanInstallment> findAllByRepaymentTransaction_IdIn(Collection<Long> repaymentTransactionIds);
 }

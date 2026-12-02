@@ -30,10 +30,6 @@ public record CardPurchaseHistoryResponse(
 
         Instant createdAt,
 
-        String merchantName,
-
-        String cardReference,
-
-        String cardLastFourDigits
+        String merchantName
 ) implements TransactionHistoryItem {
 }

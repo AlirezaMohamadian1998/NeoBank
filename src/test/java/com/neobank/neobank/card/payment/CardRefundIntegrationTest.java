@@ -237,8 +237,8 @@ class CardRefundIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.content[0].appliedAmount").value(250.00))
                 .andExpect(jsonPath("$.content[0].balanceAfter").value(1000.00))
                 .andExpect(jsonPath("$.content[0].merchantName").value("Test merchant"))
-                .andExpect(jsonPath("$.content[0].cardReference").value(CARD_REFERENCE))
-                .andExpect(jsonPath("$.content[0].cardLastFourDigits").value("1234"))
+                .andExpect(jsonPath("$.content[0].cardReference").doesNotExist())
+                .andExpect(jsonPath("$.content[0].cardLastFourDigits").doesNotExist())
                 .andExpect(jsonPath("$.content[0].purchaseReference").value(purchaseReference));
 
         // Merchant: the refund is a plain debit row, mirroring how the purchase credit is shown.

@@ -7,7 +7,7 @@ import com.neobank.neobank.transaction.TransactionType;
 import java.math.BigDecimal;
 import java.time.Instant;
 
-public record LoanHistoryResponse(
+public record LoanRepaymentHistoryResponse(
         String accountNumber,
 
         String entryReference,
@@ -30,8 +30,6 @@ public record LoanHistoryResponse(
 
         Instant createdAt,
 
-        String loanReference,
-
-        Integer installmentNumber
+        int installmentNumber
 ) implements TransactionHistoryItem {
 }

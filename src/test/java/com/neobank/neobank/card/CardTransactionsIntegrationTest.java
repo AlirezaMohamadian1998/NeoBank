@@ -75,7 +75,6 @@ class CardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         assertThat(transactions.get(0).get("transactionType").asString()).isEqualTo("CARD_REFUND");
         assertThat(transactions.get(0).get("direction").asString()).isEqualTo("CREDIT");
         assertThat(transactions.get(0).get("purchaseReference").asString()).isEqualTo(refundedPurchaseReference);
-        assertThat(transactions.get(0).get("cardReference").asString()).isEqualTo(CARD_REFERENCE);
 
         assertThat(transactions.get(1).get("transactionType").asString()).isEqualTo("CARD_PURCHASE");
         assertThat(transactions.get(1).get("appliedAmount").decimalValue()).isEqualByComparingTo("30.00");

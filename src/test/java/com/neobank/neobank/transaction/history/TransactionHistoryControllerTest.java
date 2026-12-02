@@ -104,9 +104,7 @@ class TransactionHistoryControllerTest {
                                 CurrencyCode.TRY,
                                 new BigDecimal("750.00"),
                                 Instant.parse("2026-09-02T12:00:00Z"),
-                                "Test merchant",
-                                "2".repeat(32),
-                                "1234"
+                                "Test merchant"
                         ),
                         new TransactionHistoryResponse(
                                 "12".repeat(7),
@@ -134,14 +132,12 @@ class TransactionHistoryControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].transactionType").value("CARD_PURCHASE"))
                 .andExpect(jsonPath("$.content[0].merchantName").value("Test merchant"))
-                .andExpect(jsonPath("$.content[0].cardReference").value("2".repeat(32)))
-                .andExpect(jsonPath("$.content[0].cardLastFourDigits").value("1234"))
+                .andExpect(jsonPath("$.content[0].cardReference").doesNotExist())
+                .andExpect(jsonPath("$.content[0].cardLastFourDigits").doesNotExist())
                 .andExpect(jsonPath("$.content[0].transactionReference").value("b".repeat(32)))
                 .andExpect(jsonPath("$.content[1].transactionType").value("DEPOSIT"))
                 .andExpect(jsonPath("$.content[1].transactionReference").value("c".repeat(32)))
-                .andExpect(jsonPath("$.content[1].merchantName").doesNotExist())
-                .andExpect(jsonPath("$.content[1].cardReference").doesNotExist())
-                .andExpect(jsonPath("$.content[1].cardLastFourDigits").doesNotExist());
+                .andExpect(jsonPath("$.content[1].merchantName").doesNotExist());
     }
 
     @Test
