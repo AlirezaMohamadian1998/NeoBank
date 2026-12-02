@@ -190,6 +190,7 @@ class LedgerEntrySpecificationsIntegrationTest {
         Specification<LedgerEntry> spec =
                 LedgerEntrySpecifications.belongsToAccount(List.of(ledgerAccount.getId()))
                         .and(LedgerEntrySpecifications.hasTransactionType(null))
+                        .and(LedgerEntrySpecifications.hasDirection(null))
                         .and(LedgerEntrySpecifications.hasRequestedCurrency(null))
                         .and(LedgerEntrySpecifications.createdAfterOrEqual(null))
                         .and(LedgerEntrySpecifications.createdBefore(null))
@@ -283,6 +284,55 @@ class LedgerEntrySpecificationsIntegrationTest {
                 ).containsExactly(
                         tuple("4".repeat(32), customerDepositEntry.getId(), customerDepositEntry.getBankTransaction().getId())
                 );
+    }
+
+    @Test
+    void filtersByDirection() {
+        LedgerAccount ledgerAccount = ledgerAccountRepository.save(
+                LedgerAccount.createNew(
+                        "11111111111111111111111111111111",
+                        LedgerAccountType.LIABILITY,
+                        CurrencyCode.USD
+                )
+        );
+
+        LedgerAccount internalLedgerAccount = ledgerAccountRepository.save(
+                LedgerAccount.createNew(
+                        "22222222222222222222222222222222",
+                        LedgerAccountType.ASSET,
+                        CurrencyCode.USD
+                )
+        );
+
+        BankTransaction depositTransaction = completedTransaction(
+                TransactionType.DEPOSIT,
+                CurrencyCode.USD,
+                "1000.00",
+                "33333333333333333333333333333333",
+                "5".repeat(32), internalLedgerAccount,
+                "4".repeat(32), ledgerAccount
+        );
+
+        BankTransaction withdrawalTransaction = completedTransaction(
+                TransactionType.WITHDRAWAL,
+                CurrencyCode.USD,
+                "400.00",
+                "6".repeat(32),
+                "7".repeat(32), ledgerAccount,
+                "8".repeat(32), internalLedgerAccount
+        );
+
+        transactionRepository.saveAll(List.of(depositTransaction, withdrawalTransaction));
+
+        Specification<LedgerEntry> spec =
+                LedgerEntrySpecifications.belongsToAccount(List.of(ledgerAccount.getId()))
+                .and(LedgerEntrySpecifications.hasDirection(EntryDirection.DEBIT));
+
+        List<LedgerEntry> result = ledgerEntryRepository.findAll(spec, PageRequest.of(0, 10)).getContent();
+
+        assertThat(result)
+                .extracting(LedgerEntry::getReference, LedgerEntry::getDirection)
+                .containsExactly(tuple("7".repeat(32), EntryDirection.DEBIT));
     }
 
     @Test

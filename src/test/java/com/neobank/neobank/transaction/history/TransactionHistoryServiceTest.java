@@ -96,6 +96,7 @@ class TransactionHistoryServiceTest {
                 null,
                 null,
                 null,
+                null,
                 null
         );
 
@@ -210,6 +211,7 @@ class TransactionHistoryServiceTest {
                 null,
                 null,
                 null,
+                null,
                 null
         );
 
@@ -279,7 +281,7 @@ class TransactionHistoryServiceTest {
 
         ReflectionTestUtils.setField(account.getLedgerAccount(), "id", 1L);
 
-        TransactionHistoryFilter filter = new TransactionHistoryFilter(null, null, null, null, null, null, null);
+        TransactionHistoryFilter filter = new TransactionHistoryFilter(null, null, null, null, null, null, null, null);
         PageRequest pageRequest = PageRequest.of(0, 10, Sort.by(Sort.Order.desc("createdAt")));
 
         BankTransaction purchaseTransaction = BankTransaction.createNew(

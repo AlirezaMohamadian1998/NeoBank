@@ -172,6 +172,7 @@ class TransactionHistoryControllerTest {
                         .param("accountNumber", "12345678900987")
                         .param("requestedCurrency", "USD")
                         .param("type", "TRANSFER")
+                        .param("direction", "CREDIT")
                         .param("appliedMin", "100.00")
                         .param("appliedMax", "5000.00")
                         .param("dateFrom", "2026-08-01T00:00:00Z")
@@ -208,6 +209,9 @@ class TransactionHistoryControllerTest {
 
         assertThat(filter.type())
                 .isSameAs(TransactionType.TRANSFER);
+
+        assertThat(filter.direction())
+                .isSameAs(EntryDirection.CREDIT);
 
         assertThat(filter.appliedMin())
                 .isEqualByComparingTo("100.00");

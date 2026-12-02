@@ -1,6 +1,7 @@
 package com.neobank.neobank.transaction.history.dto;
 
 import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.transaction.EntryDirection;
 import com.neobank.neobank.transaction.TransactionType;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.PastOrPresent;
@@ -16,6 +17,8 @@ public record TransactionHistoryFilter(
         String accountNumber,
 
         TransactionType type,
+
+        EntryDirection direction,
 
         CurrencyCode requestedCurrency,
 
