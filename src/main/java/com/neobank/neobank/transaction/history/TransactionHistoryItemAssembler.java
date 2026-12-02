@@ -67,7 +67,7 @@ public class TransactionHistoryItemAssembler {
                         ));
 
         List<Long> loanRepaymentTransactionIds = entries.stream()
-                .filter(TransactionHistoryMapper::isLoanRepaymentPayerEntry)
+                .filter(entry -> entry.getBankTransaction().getTransactionType() == TransactionType.LOAN_REPAYMENT)
                 .map(entry -> entry.getBankTransaction().getId())
                 .toList();
 

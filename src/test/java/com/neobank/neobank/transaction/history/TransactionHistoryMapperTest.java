@@ -396,8 +396,6 @@ class TransactionHistoryMapperTest {
 
                 Arguments.of(TransactionType.LOAN_DISBURSEMENT, EntryDirection.CREDIT),
 
-                Arguments.of(TransactionType.LOAN_REPAYMENT, EntryDirection.CREDIT),
-
                 Arguments.of(TransactionType.LOAN_PAYOFF, EntryDirection.DEBIT)
         );
     }

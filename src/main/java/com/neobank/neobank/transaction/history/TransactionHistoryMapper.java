@@ -119,7 +119,7 @@ public class TransactionHistoryMapper {
             );
         }
 
-        if(isLoanRepaymentPayerEntry(entry)) {
+        if(entry.getBankTransaction().getTransactionType() == TransactionType.LOAN_REPAYMENT) {
             LoanInstallment installment = loanInstallmentsByRepaymentTransactionId.get(entry.getBankTransaction().getId());
 
             if(installment == null) {
@@ -184,11 +184,5 @@ public class TransactionHistoryMapper {
                 entry.getBalanceAfter(),
                 entry.getCreatedAt()
         );
-    }
-
-    public static boolean isLoanRepaymentPayerEntry(LedgerEntry entry) {
-        return (entry.getBankTransaction().getTransactionType() == TransactionType.LOAN_REPAYMENT)
-                &&
-                (entry.getDirection() == EntryDirection.DEBIT);
     }
 }
