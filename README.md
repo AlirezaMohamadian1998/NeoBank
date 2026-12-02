@@ -17,6 +17,7 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 - Full refunds of card purchases by the merchant account's owner, at current FX rates for cross-currency purchases
 - Per-transaction and daily card spending limits, with bank defaults and maximums per currency that customers can adjust
 - Paginated and filterable transaction history for current accounts, credit cards, and single cards, plus the lines of each credit card statement and the repayment schedule of each loan
+- A detail view of every transaction from the viewer's side: the counterparty of a transfer, the card behind a purchase, the installment behind a loan repayment, the breakdown of a loan payoff, and the statement behind a credit card charge
 - Double-entry ledger postings with internal settlement accounts
 - Idempotent money-movement and card requests
 - Optimistic concurrency control with automatic retries and transactional rollback guarantees, plus a pessimistic lock so a purchase can be refunded only once
@@ -103,7 +104,7 @@ On Windows, use `mvnw.cmd` instead of `bash mvnw`.
 | Deposits | `POST /api/accounts/{accountNumber}/deposits` |
 | Withdrawals | `POST /api/accounts/{accountNumber}/withdrawals` |
 | Transfers | `POST /api/accounts/{accountNumber}/transfers` |
-| Transaction history | `GET /api/transactions`, `GET /api/credit-cards/{cardReference}/transactions`, `GET /api/cards/{cardReference}/transactions` |
+| Transaction history | `GET /api/transactions`, `GET /api/transactions/{transactionReference}`, `GET /api/credit-cards/{cardReference}/transactions`, `GET /api/cards/{cardReference}/transactions` |
 | FX rate locks | `POST /api/fx/rate-locks?base=USD` |
 | Debit cards | `POST /api/debit-cards/{accountNumber}`, `GET /api/debit-cards`, `GET /api/debit-cards/{cardReference}` |
 | Credit cards | `POST /api/credit-cards`, `GET /api/credit-cards`, `GET /api/credit-cards/{cardReference}` |
@@ -123,7 +124,7 @@ Protected endpoints require a bearer token. Money-movement, card issuance, card 
 
 List endpoints are paginated with `page` and `size`. A `size` above 100 is capped at 100.
 
-Every row in a transaction list includes the `transactionReference` of the movement it belongs to. Merchants use it as the `purchaseReference` when refunding, and a cardholder's refund row carries the `purchaseReference` of the purchase it reverses.
+Every row in a transaction list includes the `transactionReference` of the movement it belongs to. `GET /api/transactions/{transactionReference}` opens its detail, and merchants use it as the `purchaseReference` when refunding. Refund rows, on both the cardholder's and the merchant's side, carry the `purchaseReference` of the purchase they reverse.
 
 ### Accounts
 
@@ -389,13 +390,13 @@ The interest of installments 5 to 12, 256.35 in all, is never charged.
 - `GET /api/loans/{loanReference}` adds the payout and repayment account numbers. `GET /api/loans/{loanReference}/installments` returns the schedule with each installment's status, `lateFee`, and `penaltyInterest` (owed so far while unpaid, charged once paid), 12 per page by default, in order.
 - `PUT /api/loans/{loanReference}/repayment-account` with an `accountNumber` moves collection to another of the customer's current accounts in the loan's currency, from the next collection on. It's rejected with `400 Bad Request` for another kind of account or currency and with `409 Conflict` for a paid-off loan. The payout account never changes.
 - Another customer's loan gives `404 Not Found`.
-- In account history, the payout shows as `LOAN_DISBURSEMENT`, each collected installment as one `LOAN_REPAYMENT` (its late fee and penalty interest included), and a payoff as one `LOAN_PAYOFF`, all with the `loanReference`, and repayments with the `installmentNumber`.
+- In account history, the payout shows as `LOAN_DISBURSEMENT`, each collected installment as one `LOAN_REPAYMENT` with its `installmentNumber` (its late fee and penalty interest included), and a payoff as one `LOAN_PAYOFF`. Their details add the `loanReference`, the installment of a repayment, and the breakdown of a payoff (see [Transaction detail](#transaction-detail)).
 
 ### Transaction history
 
 | Endpoint | Lists | Filters |
 |---|---|---|
-| `GET /api/transactions` | The customer's current and savings accounts, or one of them: deposits, withdrawals, transfers, debit card purchases and refunds, credit card repayments and payouts, and loan payouts, repayments, and payoffs | `accountNumber`, `type`, `requestedCurrency`, `dateFrom`/`dateTo`, `appliedMin`/`appliedMax` |
+| `GET /api/transactions` | The customer's current and savings accounts, or one of them: deposits, withdrawals, transfers, debit card purchases and refunds, credit card repayments and payouts, and loan payouts, repayments, and payoffs | `accountNumber`, `type`, `direction`, `requestedCurrency`, `dateFrom`/`dateTo`, `appliedMin`/`appliedMax` |
 | `GET /api/credit-cards/{cardReference}/transactions` | The whole credit account, for any period including the open cycle: purchases, refunds, repayments, payouts, and interest | `type`, `dateFrom`/`dateTo` |
 | `GET /api/cards/{cardReference}/transactions` | Purchases and refunds made with one card, debit or credit. Other cards on the same account and other movements are left out | `dateFrom`/`dateTo` |
 | `GET /api/credit-cards/{cardReference}/statements/{statementReference}/lines` | One closed statement, see [Credit card statements](#credit-card-statements) | none |
@@ -404,6 +405,47 @@ The interest of installments 5 to 12, 256.35 in all, is never charged.
 - They can be sorted by `createdAt` or `appliedAmount`, one field at a time. Rows with the same value are ordered by their ID in the same direction.
 - `dateFrom` is inclusive and `dateTo` exclusive.
 - A card that doesn't exist or belongs to another customer gives `404 Not Found`.
+- `direction` is `DEBIT` (money out, or more owed on a credit card) or `CREDIT` (money in, or less owed). For example, `?type=CARD_PURCHASE&direction=CREDIT` lists a merchant's sales.
+
+#### Rows
+
+A row is one movement on one of the customer's accounts: its amount, currency, and balance after, the requested amount and currency, and the time. A row adds at most one label that says what it was, and only where the type alone doesn't. References and everything else are in the detail.
+
+| Row | Type and side | Adds |
+|---|---|---|
+| Card Purchase | `CARD_PURCHASE`, the cardholder paying | `merchantName`, `refunded` |
+| Card Sale | `CARD_PURCHASE`, the merchant account receiving | `refunded` |
+| Card Refund | `CARD_REFUND`, the cardholder paid back | `merchantName`, `purchaseReference` |
+| Sale Refund | `CARD_REFUND`, the merchant account paying back | `purchaseReference` |
+| Transfer | `TRANSFER`, either side | `counterpartyName`, the owner of the other account. The recipient's row leaves out the requested amount and currency |
+| Loan repayment | `LOAN_REPAYMENT` | `installmentNumber` |
+| Anything else | | nothing |
+
+`refunded` is true once the purchase was refunded. `purchaseReference` is the `transactionReference` of the purchase's row.
+
+### Transaction detail
+
+`GET /api/transactions/{transactionReference}` returns one transaction from the viewer's side:
+
+- **Common part.** The reference, type, status, time, note, requested amount and currency, the FX rates for cross-currency transactions (the source and destination currency, each with its rate per unit of the requested currency), and the viewer's own entries: account number, direction, amount, currency, and balance after. When the viewer owns both sides, as in a transfer between their own accounts, both entries are shown.
+- A transaction with no entry on the viewer's accounts or credit accounts gives `404 Not Found`, the same as an unknown reference. So do the bank's internal loan charges (`LOAN_INTEREST`, `LOAN_LATE_FEE`, `LOAN_PENALTY_INTEREST`), which are already part of the repayment or payoff that included them.
+
+Each type adds its own fields:
+
+| Type | Adds |
+|---|---|
+| Transfer | `counterparty`: the other account's number and its owner's full name. For a transfer between own accounts, the sender sees the recipient account |
+| Card Purchase | `merchantName`, `cardReference`, `cardLastFourDigits`, and `refundReference` once refunded |
+| Card Sale | `refundReference` once refunded. No card data |
+| Card Refund | `merchantName`, `cardReference`, `cardLastFourDigits`, `purchaseReference` |
+| Sale Refund | `purchaseReference` |
+| Loan disbursement | `loanReference` |
+| Loan repayment | `loanReference` and the `installment`: number, due date, principal, interest, amount, and the late fee and penalty interest it was charged |
+| Loan payoff | `loanReference`, the `principal`, `interest`, `lateFee`, and `penaltyInterest` it paid, which add up to the payoff amount, and the `installments` it settled |
+| Credit card interest and late fee | `statementReference` of the statement that charged it |
+| Deposit, withdrawal, credit card repayment and payout | nothing |
+
+If a cardholder buys at a merchant account they own too, they see the Card Purchase.
 
 ### Card spending limits
 
@@ -429,7 +471,6 @@ The interest of installments 5 to 12, 256.35 in all, is never charged.
 - Repaying more than the outstanding balance is rejected rather than turned into a credit balance.
 - Each credit card has its own credit account. Supplementary cards on a shared credit account are not supported.
 - A loan can be paid one period ahead or paid off in full, but not partly paid off.
-- A loan's history line doesn't show its breakdown yet. The installment list shows each installment's interest, late fee, and penalty interest, and the payoff quote shows the payoff's parts before paying.
 - Penalty interest uses a 365-day year, also in leap years.
 - A loan's rate depends only on its currency and term, not on the customer.
 - A failed loan collection isn't reported to the customer; there are no email or app notifications.
