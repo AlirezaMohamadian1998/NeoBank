@@ -245,7 +245,7 @@ public class BankTransaction extends BaseEntity {
                 .orElseThrow();
     }
 
-    private LedgerEntry getEntry(EntryDirection direction) {
+    public LedgerEntry getEntry(EntryDirection direction) {
         return entries.stream()
                 .filter(entry -> entry.getDirection() == direction)
                 .findFirst()

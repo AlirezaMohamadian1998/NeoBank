@@ -46,6 +46,7 @@ class TransactionDetailApiIntegrationTest extends TransactionApiIntegrationTestS
                 .andExpect(jsonPath("$.requestedAmount").value(120.00))
                 .andExpect(jsonPath("$.requestedCurrency").value("TRY"))
                 .andExpect(jsonPath("$.fx").doesNotExist())
+                .andExpect(jsonPath("$.counterparty").doesNotExist())
                 .andExpect(jsonPath("$.entries.length()").value(1))
                 .andExpect(jsonPath("$.entries[0].entryReference").value(deposit.entryReference()))
                 .andExpect(jsonPath("$.entries[0].accountNumber").value(account.getAccountNumber()))
@@ -65,7 +66,7 @@ class TransactionDetailApiIntegrationTest extends TransactionApiIntegrationTestS
     }
 
     @Test
-    void ownAccountTransferShowsBothEntries() throws Exception {
+    void ownAccountTransferShowsBothEntriesAndTheDestinationAsCounterparty() throws Exception {
         Account savings = accountRepository.save(Account.createNew(
                 "12345678900988",
                 "7f3c8a21d9e64b5fa2c17e9084bd6a39",
@@ -92,11 +93,13 @@ class TransactionDetailApiIntegrationTest extends TransactionApiIntegrationTestS
                 .andExpect(jsonPath("$.entries[0].balanceAfter").value(400.00))
                 .andExpect(jsonPath("$.entries[1].accountNumber").value(savings.getAccountNumber()))
                 .andExpect(jsonPath("$.entries[1].direction").value("CREDIT"))
-                .andExpect(jsonPath("$.entries[1].balanceAfter").value(100.00));
+                .andExpect(jsonPath("$.entries[1].balanceAfter").value(100.00))
+                .andExpect(jsonPath("$.counterparty.accountNumber").value(savings.getAccountNumber()))
+                .andExpect(jsonPath("$.counterparty.fullName").value("Ada Lovelace"));
     }
 
     @Test
-    void crossCurrencyTransferShowsTheStoredRatesAndOnlyTheViewersEntry() throws Exception {
+    void crossCurrencyTransferShowsTheStoredRatesAndEachSideSeesItsOwnEntryAndTheOtherParty() throws Exception {
         Customer recipient = customerRepository.save(Customer.createNew(
                 "recipient@example.com",
                 "{bcrypt}encoded-password",
@@ -144,14 +147,18 @@ class TransactionDetailApiIntegrationTest extends TransactionApiIntegrationTestS
                 .andExpect(jsonPath("$.entries.length()").value(1))
                 .andExpect(jsonPath("$.entries[0].accountNumber").value(account.getAccountNumber()))
                 .andExpect(jsonPath("$.entries[0].direction").value("DEBIT"))
-                .andExpect(jsonPath("$.entries[0].amount").value(20000.00));
+                .andExpect(jsonPath("$.entries[0].amount").value(20000.00))
+                .andExpect(jsonPath("$.counterparty.accountNumber").value(recipientAccount.getAccountNumber()))
+                .andExpect(jsonPath("$.counterparty.fullName").value("Grace Hopper"));
 
         getTransaction(transfer.transactionReference(), recipient.getEmail())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.entries.length()").value(1))
                 .andExpect(jsonPath("$.entries[0].accountNumber").value(recipientAccount.getAccountNumber()))
                 .andExpect(jsonPath("$.entries[0].direction").value("CREDIT"))
-                .andExpect(jsonPath("$.entries[0].amount").value(425.00));
+                .andExpect(jsonPath("$.entries[0].amount").value(425.00))
+                .andExpect(jsonPath("$.counterparty.accountNumber").value(account.getAccountNumber()))
+                .andExpect(jsonPath("$.counterparty.fullName").value("Ada Lovelace"));
     }
 
     @Test

@@ -1,13 +1,18 @@
 package com.neobank.neobank.transaction.detail;
 
+import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.BankTransactionRepository;
+import com.neobank.neobank.transaction.EntryDirection;
 import com.neobank.neobank.transaction.LedgerEntry;
+import com.neobank.neobank.transaction.detail.dto.CounterpartyResponse;
 import com.neobank.neobank.transaction.detail.dto.TransactionDetail;
 import com.neobank.neobank.transaction.detail.dto.TransactionDetailResponse;
 import com.neobank.neobank.transaction.detail.dto.TransactionEntryResponse;
+import com.neobank.neobank.transaction.detail.dto.TransactionSummary;
+import com.neobank.neobank.transaction.detail.dto.TransferDetail;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,6 +60,28 @@ public class TransactionDetailService {
             throw new TransactionNotFoundException("Transaction not found");
         }
 
-        return new TransactionDetail(TransactionDetailMapper.toSummary(transaction, entries));
+        TransactionSummary summary = TransactionDetailMapper.toSummary(transaction, entries);
+
+        return switch(transaction.getTransactionType()) {
+            case TRANSFER -> {
+                LedgerEntry debitEntry = transaction.getEntry(EntryDirection.DEBIT);
+
+                // The sender (also on a transfer between own accounts) sees the recipient; the recipient sees the sender.
+                LedgerEntry counterpartyEntry = accountNumbersByLedgerAccountId.containsKey(debitEntry.getLedgerAccount().getId())
+                        ? transaction.getEntry(EntryDirection.CREDIT)
+                        : debitEntry;
+
+                Account counterpartyAccount = accountRepository.findByLedgerAccount_Id(counterpartyEntry.getLedgerAccount().getId())
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Account not found for transfer " + transaction.getReference()
+                        ));
+
+                yield new TransferDetail(
+                        summary,
+                        new CounterpartyResponse(counterpartyAccount.getAccountNumber(), counterpartyAccount.getCustomer().getFullName())
+                );
+            }
+            default -> new TransactionDetail(summary);
+        };
     }
 }

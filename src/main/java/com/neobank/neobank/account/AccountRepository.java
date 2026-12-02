@@ -22,5 +22,8 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     @EntityGraph(attributePaths = "ledgerAccount")
     List<Account> findAllByCustomer_Email(String email);
 
+    @EntityGraph(attributePaths = "customer")
+    Optional<Account> findByLedgerAccount_Id(Long ledgerAccountId);
+
     List<Account> findAllByLedgerAccount_IdInAndCustomer_EmailIgnoreCase(Collection<Long> ledgerAccountIds, String email);
 }
