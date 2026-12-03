@@ -12,8 +12,6 @@ import com.neobank.neobank.transaction.LedgerEntry;
 import com.neobank.neobank.transaction.LedgerEntryRepository;
 import com.neobank.neobank.transaction.TransactionType;
 import lombok.RequiredArgsConstructor;
-import org.springframework.dao.ConcurrencyFailureException;
-import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,14 +45,6 @@ public class CreditStatementService {
     private final CreditAccountProperties creditAccountProperties;
 
     @Transactional
-    @Retryable(
-            delay = 200,
-            maxDelay = 4000,
-            maxRetries = 4,
-            multiplier = 2,
-            jitter = 50,
-            includes = ConcurrencyFailureException.class
-    )
     public void closeCyclesAndChargeLateFeesUpTo(Long creditAccountId, LocalDate today) {
         CreditAccount creditAccount = creditAccountRepository.findAndLockById(creditAccountId)
                 .orElseThrow(() -> new IllegalArgumentException("Credit account not found"));
