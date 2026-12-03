@@ -25,7 +25,7 @@ public class AccountService {
 
     @Transactional
     public AccountResponse createAccount(CreateAccountRequest request, String customerEmail) {
-        Customer customer = customerRepository.findByEmailIgnoreCase(customerEmail)
+        Customer customer = customerRepository.findByEmail(customerEmail)
                 .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
 
         String accountNumber = accountNumberGenerator.generateUnique();
@@ -43,7 +43,7 @@ public class AccountService {
     @Transactional(readOnly = true)
     public List<AccountResponse> getCurrentCustomerAccounts(String email) {
         return accountRepository
-                .findAllByCustomer_EmailIgnoreCaseOrderByCreatedAtDesc(email)
+                .findAllByCustomer_EmailOrderByCreatedAtDesc(email)
                 .stream()
                 .map(AccountMapper::toResponse)
                 .toList();
@@ -52,7 +52,7 @@ public class AccountService {
     @Transactional(readOnly = true)
     public AccountResponse getCurrentCustomerAccount(String accountNumber, String email) {
         return AccountMapper
-                .toResponse(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email)
+                .toResponse(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email)
                         .orElseThrow(() -> new AccountNotFoundException()));
     }
 }

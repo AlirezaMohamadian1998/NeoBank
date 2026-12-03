@@ -39,7 +39,7 @@ public class TransactionHistoryService {
         List<Account> accounts = new ArrayList<>();
 
         if(filter.accountNumber() != null) {
-            accounts.add(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(filter.accountNumber(), customerEmail)
+            accounts.add(accountRepository.findByAccountNumberAndCustomer_Email(filter.accountNumber(), customerEmail)
                     .orElseThrow(AccountNotFoundException::new));
         } else {
             accounts.addAll(accountRepository.findAllByCustomer_Email(customerEmail));

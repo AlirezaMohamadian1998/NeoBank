@@ -12,11 +12,13 @@ import com.neobank.neobank.creditaccount.CreditStatementJob;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.ledger.LedgerAccount;
+import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.transaction.EntryDirection;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +26,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
 
@@ -33,6 +38,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -47,6 +54,9 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Autowired
     private CreditStatementJob creditStatementJob;
+
+    @MockitoSpyBean
+    private LedgerPostingService ledgerPostingService;
 
     @BeforeEach
     void setUpIncomeAccounts() {
@@ -118,6 +128,27 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
 
         assertThat(statements.getFirst().getLateFeeTransaction()).isNotNull();
         assertThat(quote.balance()).isEqualByComparingTo(statements.getLast().getClosingBalance().add(new BigDecimal("600.00")));
+    }
+
+    @Test
+    void versionConflictWhileClosingCyclesForAQuoteIsRetried() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
+
+        mutableClock.setInstant(Instant.parse("2026-02-15T00:15:00Z"));
+        creditStatementJob.generateDueStatementsAndChargeLateFees();
+
+        LedgerPostingService ledgerPostingServiceSpy = AopTestUtils.getUltimateTargetObject(ledgerPostingService);
+
+        doThrow(new ObjectOptimisticLockingFailureException(LedgerAccount.class, 1L))
+                .doCallRealMethod()
+                .when(ledgerPostingServiceSpy)
+                .post(any(), any(), any(EntryDirection.class), any());
+
+        quotePayoff(issued.cardReference(), "2026-03-20T10:00:00Z");
+
+        assertThat(statements()).extracting(CreditStatement::getStatementDate)
+                .containsExactly(LocalDate.of(2026, 2, 15), LocalDate.of(2026, 3, 15));
     }
 
     @Test

@@ -66,7 +66,7 @@ public class LoanPayoffService {
 
     @Transactional(readOnly = true)
     public LoanPayoffQuoteResponse quotePayoff(String loanReference, String customerEmail) {
-        Loan loan = loanRepository.findByLoanReferenceAndCustomer_EmailIgnoreCase(loanReference, customerEmail)
+        Loan loan = loanRepository.findByLoanReferenceAndCustomer_Email(loanReference, customerEmail)
                 .orElseThrow(() -> new LoanNotFoundException("Loan not found"));
 
         loan.ensureActive();
@@ -106,7 +106,7 @@ public class LoanPayoffService {
         IdempotencyService.requireValidKey(idempotencyKey);
 
         // The lock must be the first query, so a parallel Collection's committed payments are visible below.
-        Loan loan = loanRepository.findAndLockByLoanReferenceAndCustomer_EmailIgnoreCase(loanReference, customerEmail)
+        Loan loan = loanRepository.findAndLockByLoanReferenceAndCustomer_Email(loanReference, customerEmail)
                 .orElseThrow(() -> new LoanNotFoundException("Loan not found"));
 
         LocalDate today = LocalDate.now(clock);
@@ -127,7 +127,7 @@ public class LoanPayoffService {
 
         Account payerAccount = request.payoffAccountNumber() == null
                 ? loan.getRepaymentAccount()
-                : accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(request.payoffAccountNumber(), customerEmail)
+                : accountRepository.findByAccountNumberAndCustomer_Email(request.payoffAccountNumber(), customerEmail)
                         .orElseThrow(AccountNotFoundException::new);
 
         loan.ensureCanBeRepaidFrom(payerAccount);

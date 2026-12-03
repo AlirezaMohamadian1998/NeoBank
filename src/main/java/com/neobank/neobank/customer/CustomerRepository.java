@@ -10,10 +10,10 @@ import java.util.Optional;
 @Repository
 public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
-    boolean existsByEmailIgnoreCase(String email);
+    boolean existsByEmail(String email);
 
-    Optional<Customer> findByEmailIgnoreCase(String email);
+    Optional<Customer> findByEmail(String email);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Customer> findAndLockByEmailIgnoreCase(String email);
+    Optional<Customer> findAndLockByEmail(String email);
 }

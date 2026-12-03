@@ -2,6 +2,7 @@ package com.neobank.neobank.fx;
 
 import com.neobank.neobank.fx.dto.FxRateLockResponse;
 import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.transaction.FxInfoRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -25,6 +26,8 @@ public class FxRateService {
 
     private final FxRateLockProperties properties;
 
+    private final FxInfoRepository fxInfoRepository;
+
     public FxRateLockResponse createRateLock(CurrencyCode baseCurrency, String customerEmail) {
         Map<CurrencyCode, BigDecimal> rates = getRates(baseCurrency);
 
@@ -45,8 +48,14 @@ public class FxRateService {
     }
 
     public FxRateLockResponse getCachedRate(String customerEmail, String lockId) {
-        return fxRateLockCache.get(customerEmail, lockId)
+        FxRateLockResponse rateLock = fxRateLockCache.get(customerEmail, lockId)
                 .orElseThrow(() -> new FxRateLockUnavailableException("Invalid or expired FX rate lock"));
+
+        if(fxInfoRepository.existsByLockId(lockId)) {
+            throw new FxRateLockUnavailableException("FX rate lock already used");
+        }
+
+        return rateLock;
     }
 
     public Map<CurrencyCode, BigDecimal> getRates(CurrencyCode baseCurrency) {

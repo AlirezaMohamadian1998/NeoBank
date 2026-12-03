@@ -23,7 +23,7 @@ public interface CreditAccountRepository extends JpaRepository<CreditAccount, Lo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select c from CreditAccount c
-            where upper(c.customer.email) = upper(:customerEmail)
+            where c.customer.email = :customerEmail
               and c.id = (select card.creditAccount.id from CreditCard card where card.cardReference = :cardReference)
             """)
     Optional<CreditAccount> findAndLockByCardReferenceAndCustomerEmail(
@@ -33,7 +33,7 @@ public interface CreditAccountRepository extends JpaRepository<CreditAccount, Lo
 
     Optional<CreditAccount> findByLedgerAccount(LedgerAccount ledgerAccount);
 
-    List<CreditAccount> findAllByLedgerAccount_IdInAndCustomer_EmailIgnoreCase(Collection<Long> ledgerAccountIds, String email);
+    List<CreditAccount> findAllByLedgerAccount_IdInAndCustomer_Email(Collection<Long> ledgerAccountIds, String email);
 
     @Query("""
             select c.id from CreditAccount c
@@ -42,10 +42,11 @@ public interface CreditAccountRepository extends JpaRepository<CreditAccount, Lo
                    or exists (
                        select s.id from CreditStatement s
                        where s.creditAccount = c
-                         and s.dueDate = :yesterday
+                         and s.statementDate = (select max(latest.statementDate) from CreditStatement latest where latest.creditAccount = c)
+                         and s.dueDate < :today
                          and s.minimumPayment > 0
                          and s.lateFeeTransaction is null
                    ))
             """)
-    List<Long> findIdsWithStatementOrLateFeeDue(@Param("today") LocalDate today, @Param("yesterday") LocalDate yesterday);
+    List<Long> findIdsWithStatementOrLateFeeDue(@Param("today") LocalDate today);
 }

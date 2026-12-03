@@ -204,7 +204,7 @@ class DepositServiceTest {
                 bankTransaction.getReference()
         );
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email))
                 .willReturn(Optional.of(account));
 
         given(idempotencyService.findAndValidateRecord(idempotencyKey, email, requestHash))
@@ -256,7 +256,7 @@ class DepositServiceTest {
 
         Account account = currentAccount(accountNumber, "8f3c8a21d9e64b5fa2c17e9084bd6a32", customer, CurrencyCode.TRY);
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email))
                 .willReturn(Optional.of(account));
 
         assertThatThrownBy(() -> depositService.deposit(request, accountNumber, email, idempotencyKey))
@@ -284,7 +284,7 @@ class DepositServiceTest {
 
         Account account = currentAccount(accountNumber, "8f3c8a21d9e64b5fa2c17e9084bd6a32", customer, CurrencyCode.TRY);
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email))
                 .willReturn(Optional.of(account));
 
         assertThatThrownBy(() -> depositService.deposit(request, accountNumber, email, idempotencyKey))
@@ -348,7 +348,7 @@ class DepositServiceTest {
                 )
         );
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email))
                 .willReturn(Optional.of(account));
 
         given(idempotencyService.findAndValidateRecord(idempotencyKey, email, requestHash))
@@ -409,7 +409,7 @@ class DepositServiceTest {
                 transactionReference
         );
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email))
                 .willReturn(Optional.of(account));
 
         given(idempotencyService.findAndValidateRecord(idempotencyKey, email, requestHash))

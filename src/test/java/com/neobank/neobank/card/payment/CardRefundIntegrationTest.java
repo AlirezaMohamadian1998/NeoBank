@@ -97,7 +97,7 @@ class CardRefundIntegrationTest extends CardIntegrationTestSupport {
         assertThat(refundTransaction.getFxInfo())
                 .isNull();
 
-        assertThat(idempotencyRecordRepository.findByIdempotencyKeyAndCustomer_EmailIgnoreCase("a".repeat(32), MERCHANT_EMAIL))
+        assertThat(idempotencyRecordRepository.findByIdempotencyKeyAndCustomer_Email("a".repeat(32), MERCHANT_EMAIL))
                 .hasValueSatisfying(idempotencyRecord -> assertThat(idempotencyRecord.getResultReference())
                         .isEqualTo(response.refundReference()));
 

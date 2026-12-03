@@ -82,10 +82,10 @@ public class TransactionDetailService {
 
         Map<Long, String> accountNumbersByLedgerAccountId = new HashMap<>();
 
-        accountRepository.findAllByLedgerAccount_IdInAndCustomer_EmailIgnoreCase(ledgerAccountIds, customerEmail)
+        accountRepository.findAllByLedgerAccount_IdInAndCustomer_Email(ledgerAccountIds, customerEmail)
                 .forEach(account -> accountNumbersByLedgerAccountId.put(account.getLedgerAccount().getId(), account.getAccountNumber()));
 
-        creditAccountRepository.findAllByLedgerAccount_IdInAndCustomer_EmailIgnoreCase(ledgerAccountIds, customerEmail)
+        creditAccountRepository.findAllByLedgerAccount_IdInAndCustomer_Email(ledgerAccountIds, customerEmail)
                 .forEach(creditAccount -> accountNumbersByLedgerAccountId.put(creditAccount.getLedgerAccount().getId(), creditAccount.getAccountNumber()));
 
         List<TransactionEntryResponse> entries = transaction.getEntries().stream()

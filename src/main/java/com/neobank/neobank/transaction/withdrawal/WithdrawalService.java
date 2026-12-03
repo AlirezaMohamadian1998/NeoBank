@@ -58,7 +58,7 @@ public class WithdrawalService {
     public WithdrawalResponse withdraw(WithdrawalRequest request, String accountNumber, String customerEmail, String idempotencyKey) {
         IdempotencyService.requireValidKey(idempotencyKey);
 
-        var account = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, customerEmail)
+        var account = accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, customerEmail)
                 .orElseThrow(AccountNotFoundException::new);
 
         boolean isCrossCurrency = account.getCurrency() != request.requestedCurrency();

@@ -14,8 +14,8 @@ public interface CreditCardRepository extends JpaRepository<CreditCard, Long> {
     Optional<CreditCard> findByCardReference(String cardReference);
 
     @EntityGraph(attributePaths = {"creditAccount", "creditAccount.ledgerAccount", "creditAccount.customer"})
-    Optional<CreditCard> findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(String cardReference, String email);
+    Optional<CreditCard> findByCardReferenceAndCreditAccount_Customer_Email(String cardReference, String email);
 
     @EntityGraph(attributePaths = {"creditAccount", "creditAccount.ledgerAccount"})
-    Page<CreditCard> findAllByCreditAccount_Customer_EmailIgnoreCaseOrderByCreatedAtDescIdDesc(String email, Pageable pageable);
+    Page<CreditCard> findAllByCreditAccount_Customer_EmailOrderByCreatedAtDescIdDesc(String email, Pageable pageable);
 }

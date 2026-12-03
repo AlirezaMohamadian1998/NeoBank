@@ -69,11 +69,11 @@ public class CreditCardBalanceService {
         IdempotencyService.requireValidKey(idempotencyKey);
 
         CreditCard creditCard =
-                creditCardRepository.findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(cardReference, customerEmail)
+                creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(cardReference, customerEmail)
                         .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
 
         Account sourceAccount =
-                accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(request.sourceAccountNumber(), customerEmail)
+                accountRepository.findByAccountNumberAndCustomer_Email(request.sourceAccountNumber(), customerEmail)
                         .orElseThrow(AccountNotFoundException::new);
 
         CreditAccount creditAccount = creditCard.getCreditAccount();
@@ -111,8 +111,8 @@ public class CreditCardBalanceService {
                     creditCard,
                     sourceAccount,
                     existingTransaction,
-                    getEntry(existingTransaction, EntryDirection.DEBIT),
-                    getEntry(existingTransaction, EntryDirection.CREDIT)
+                    existingTransaction.getEntry(EntryDirection.DEBIT),
+                    existingTransaction.getEntry(EntryDirection.CREDIT)
             );
         }
 
@@ -144,8 +144,8 @@ public class CreditCardBalanceService {
                 creditCard,
                 sourceAccount,
                 savedTransaction,
-                getEntry(savedTransaction, EntryDirection.DEBIT),
-                getEntry(savedTransaction, EntryDirection.CREDIT)
+                savedTransaction.getEntry(EntryDirection.DEBIT),
+                savedTransaction.getEntry(EntryDirection.CREDIT)
         );
     }
 
@@ -170,11 +170,11 @@ public class CreditCardBalanceService {
         IdempotencyService.requireValidKey(idempotencyKey);
 
         CreditCard creditCard =
-                creditCardRepository.findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(cardReference, customerEmail)
+                creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(cardReference, customerEmail)
                         .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
 
         Account destinationAccount =
-                accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(request.destinationAccountNumber(), customerEmail)
+                accountRepository.findByAccountNumberAndCustomer_Email(request.destinationAccountNumber(), customerEmail)
                         .orElseThrow(AccountNotFoundException::new);
 
         CreditAccount creditAccount = creditCard.getCreditAccount();
@@ -211,8 +211,8 @@ public class CreditCardBalanceService {
                     creditCard,
                     destinationAccount,
                     existingTransaction,
-                    getEntry(existingTransaction, EntryDirection.DEBIT),
-                    getEntry(existingTransaction, EntryDirection.CREDIT)
+                    existingTransaction.getEntry(EntryDirection.DEBIT),
+                    existingTransaction.getEntry(EntryDirection.CREDIT)
             );
         }
 
@@ -249,8 +249,8 @@ public class CreditCardBalanceService {
                 creditCard,
                 destinationAccount,
                 savedTransaction,
-                getEntry(savedTransaction, EntryDirection.DEBIT),
-                getEntry(savedTransaction, EntryDirection.CREDIT)
+                savedTransaction.getEntry(EntryDirection.DEBIT),
+                savedTransaction.getEntry(EntryDirection.CREDIT)
         );
     }
 
@@ -394,12 +394,5 @@ public class CreditCardBalanceService {
         bankTransaction.complete();
 
         return bankTransactionRepository.save(bankTransaction);
-    }
-
-    private static LedgerEntry getEntry(BankTransaction transaction, EntryDirection direction) {
-        return transaction.getEntries().stream()
-                .filter(entry -> entry.getDirection() == direction)
-                .findFirst()
-                .orElseThrow();
     }
 }

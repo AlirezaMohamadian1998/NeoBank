@@ -1,5 +1,8 @@
 package com.neobank.neobank.shared.exception;
 
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+import java.sql.SQLException;
 import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.card.CardExpiredException;
 import com.neobank.neobank.card.CardNotFoundException;
@@ -227,6 +230,32 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.detail").value("An unexpected error occurred."))
                 .andExpect(jsonPath("$.instance").value("/test/errors"))
                 .andExpect(content().string(not(containsString("secret detail"))));
+    }
+
+    @Test
+    void reusedFxRateLockViolationReturnsConflict() throws Exception {
+        controller.toThrow = violationOf("uk_fx_info_lock_id");
+
+        mockMvc.perform(get("/test/errors"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Fx rate lock unavailable"))
+                .andExpect(jsonPath("$.detail").value("FX rate lock already used"));
+    }
+
+    @Test
+    void otherConstraintViolationReturnsGenericInternalServerError() throws Exception {
+        controller.toThrow = violationOf("uk_some_other_constraint");
+
+        mockMvc.perform(get("/test/errors"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.detail").value("An unexpected error occurred."));
+    }
+
+    private static DataIntegrityViolationException violationOf(String constraintName) {
+        return new DataIntegrityViolationException(
+                "constraint violated",
+                new ConstraintViolationException("constraint violated", new SQLException("duplicate"), constraintName)
+        );
     }
 
     @RestController

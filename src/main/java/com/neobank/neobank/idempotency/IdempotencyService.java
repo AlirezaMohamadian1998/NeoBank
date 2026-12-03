@@ -25,7 +25,7 @@ public class IdempotencyService {
     }
 
     public Optional<IdempotencyRecord> findAndValidateRecord(String key, String email,  String requestHash) {
-        var record = idempotencyRepository.findByIdempotencyKeyAndCustomer_EmailIgnoreCase(key, email);
+        var record = idempotencyRepository.findByIdempotencyKeyAndCustomer_Email(key, email);
 
         if(record.isPresent() && !record.get().getRequestHash().equals(requestHash)) {
                 throw new IdempotencyConflictException("request hash mismatch");

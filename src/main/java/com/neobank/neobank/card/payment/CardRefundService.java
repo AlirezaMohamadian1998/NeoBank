@@ -89,7 +89,7 @@ public class CardRefundService {
                         .orElseThrow(() -> new CardPurchaseNotFoundException("Card purchase not found"));
 
         Account merchantAccount =
-                accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(merchantAccountNumber, customerEmail)
+                accountRepository.findByAccountNumberAndCustomer_Email(merchantAccountNumber, customerEmail)
                         .orElseThrow(() -> new AccountNotFoundException("Merchant's account not found"));
 
         CardRefundCanonicalRequest canonicalRequest = new CardRefundCanonicalRequest(
@@ -110,7 +110,7 @@ public class CardRefundService {
 
             return CardPaymentMapper.toCardRefundResponse(
                     existingRefund,
-                    getEntry(existingRefund.getBankTransaction(), EntryDirection.DEBIT),
+                    existingRefund.getBankTransaction().getEntry(EntryDirection.DEBIT),
                     merchantAccount.getAccountNumber()
             );
         }
@@ -121,7 +121,7 @@ public class CardRefundService {
                                 "Card purchase details not found for transaction " + purchaseReference
                         ));
 
-        LedgerAccount creditedLedgerAccount = getEntry(purchaseTransaction, EntryDirection.CREDIT).getLedgerAccount();
+        LedgerAccount creditedLedgerAccount = purchaseTransaction.getEntry(EntryDirection.CREDIT).getLedgerAccount();
 
         // Same response as an unknown reference, so merchants cannot probe other merchants' purchases.
         if(!creditedLedgerAccount.getId().equals(merchantAccount.getLedgerAccount().getId())) {
@@ -149,7 +149,7 @@ public class CardRefundService {
 
         return CardPaymentMapper.toCardRefundResponse(
                 cardRefundDetails,
-                getEntry(cardRefundDetails.getBankTransaction(), EntryDirection.DEBIT),
+                cardRefundDetails.getBankTransaction().getEntry(EntryDirection.DEBIT),
                 merchantAccount.getAccountNumber()
         );
     }
@@ -163,8 +163,8 @@ public class CardRefundService {
     private CardRefundDetails reversePurchase(CardPurchaseDetails cardPurchaseDetails) {
         BankTransaction purchaseTransaction = cardPurchaseDetails.getBankTransaction();
 
-        LedgerAccount sourceLedgerAccount = getEntry(purchaseTransaction, EntryDirection.CREDIT).getLedgerAccount();
-        LedgerAccount fundingLedgerAccount = getEntry(purchaseTransaction, EntryDirection.DEBIT).getLedgerAccount();
+        LedgerAccount sourceLedgerAccount = purchaseTransaction.getEntry(EntryDirection.CREDIT).getLedgerAccount();
+        LedgerAccount fundingLedgerAccount = purchaseTransaction.getEntry(EntryDirection.DEBIT).getLedgerAccount();
 
         LedgerAccount destinationLedgerAccount = creditAccountRepository.findByLedgerAccount(fundingLedgerAccount)
                 .filter(CreditAccount::isClosed)
@@ -247,14 +247,5 @@ public class CardRefundService {
         return cardRefundDetailsRepository.save(
                 CardRefundDetails.createNew(refundTransaction, cardPurchaseDetails)
         );
-    }
-
-    private static LedgerEntry getEntry(BankTransaction transaction, EntryDirection direction) {
-        return transaction.getEntries().stream()
-                .filter(entry -> entry.getDirection() == direction)
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException(
-                        "Transaction " + transaction.getReference() + " has no " + direction + " entry"
-                ));
     }
 }

@@ -55,7 +55,7 @@ public class TransferService {
     public TransferResponse transfer(TransferRequest request, String sourceAccountNumber, String senderEmail, String idempotencyKey) {
         IdempotencyService.requireValidKey(idempotencyKey);
 
-        Account sourceAccount = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(sourceAccountNumber, senderEmail)
+        Account sourceAccount = accountRepository.findByAccountNumberAndCustomer_Email(sourceAccountNumber, senderEmail)
                 .orElseThrow(AccountNotFoundException::new);
 
         if(sourceAccountNumber.equals(request.destinationAccountNumber())) {

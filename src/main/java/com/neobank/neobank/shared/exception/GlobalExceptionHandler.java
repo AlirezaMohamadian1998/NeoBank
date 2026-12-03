@@ -1,11 +1,14 @@
 package com.neobank.neobank.shared.exception;
 
 import com.neobank.neobank.card.limit.CardDailySpendRaceException;
+import com.neobank.neobank.fx.FxRateLockUnavailableException;
 import com.neobank.neobank.idempotency.IdempotencyKeyRaceException;
+import com.neobank.neobank.shared.persistence.ConstraintViolations;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
@@ -143,6 +146,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "Another purchase on this card is being processed. Retry the same request using the same key.",
                 request
         );
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ProblemDetail> handleDataIntegrityViolation(
+            DataIntegrityViolationException ex,
+            HttpServletRequest request
+    ) {
+        // two parallel requests used the same FX rate lock, and the database let only one through
+        if(ConstraintViolations.isViolationOf(ex, "uk_fx_info_lock_id")) {
+            return handleApiException(new FxRateLockUnavailableException("FX rate lock already used"), request);
+        }
+
+        return handleUnexpectedException(ex, request);
     }
 
     @ExceptionHandler(Exception.class)

@@ -220,8 +220,8 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
 
     @Test
     void accountIsDueOnItsStatementDate() {
-        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 2, 14), LocalDate.of(2026, 2, 13))).doesNotContain(creditAccount.getId());
-        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 2, 15), LocalDate.of(2026, 2, 14))).contains(creditAccount.getId());
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 2, 14))).doesNotContain(creditAccount.getId());
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 2, 15))).contains(creditAccount.getId());
     }
 
     @Test
@@ -230,7 +230,7 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
                 creditAccountRepository.findById(creditAccount.getId()).orElseThrow().close(account)
         );
 
-        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 15), LocalDate.of(2026, 3, 14))).doesNotContain(creditAccount.getId());
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 15))).doesNotContain(creditAccount.getId());
 
         transactionTemplate.executeWithoutResult(status -> {
             CreditAccount closedAccount = reloadedCreditAccount();
@@ -319,7 +319,7 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
         catchUp("2026-02-15T00:15:00Z");
 
         assertThat(latestStatement().getMinimumPayment()).isEqualByComparingTo("0.00");
-        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 13), LocalDate.of(2026, 3, 12))).doesNotContain(creditAccount.getId());
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 13))).doesNotContain(creditAccount.getId());
 
         catchUp("2026-03-13T00:15:00Z");
 
@@ -390,17 +390,28 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
     }
 
     @Test
-    void accountIsDueForALateFeeOnlyTheDayAfterAnUnpaidDueDate() {
+    void accountStaysDueForALateFeeUntilTheFeeIsCharged() {
         purchase("600.00", "2026-01-20T10:00:00Z");
         catchUp("2026-02-15T00:15:00Z");
 
-        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 12), LocalDate.of(2026, 3, 11))).doesNotContain(creditAccount.getId());
-        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 13), LocalDate.of(2026, 3, 12))).contains(creditAccount.getId());
-        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 14), LocalDate.of(2026, 3, 13))).doesNotContain(creditAccount.getId());
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 12))).doesNotContain(creditAccount.getId());
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 13))).contains(creditAccount.getId());
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 14))).contains(creditAccount.getId());
 
-        catchUp("2026-03-13T00:15:00Z");
+        catchUp("2026-03-14T00:15:00Z");
 
-        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 13), LocalDate.of(2026, 3, 12))).doesNotContain(creditAccount.getId());
+        assertThat(latestStatement().getLateFeeTransaction()).isNotNull();
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 14))).doesNotContain(creditAccount.getId());
+    }
+
+    @Test
+    void onlyTheLatestStatementCanMakeAnAccountDueForALateFee() {
+        purchase("600.00", "2026-01-20T10:00:00Z");
+        catchUp("2026-02-15T00:15:00Z");
+        repay("600.00", "2026-03-01T10:00:00Z");
+        catchUp("2026-03-15T00:15:00Z");
+
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 4, 5))).doesNotContain(creditAccount.getId());
     }
 
     @Test
@@ -413,7 +424,7 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
                 creditAccountRepository.findById(creditAccount.getId()).orElseThrow().close(account)
         );
 
-        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 13), LocalDate.of(2026, 3, 12))).doesNotContain(creditAccount.getId());
+        assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 13))).doesNotContain(creditAccount.getId());
     }
 
     private void purchase(String amount, String at) {

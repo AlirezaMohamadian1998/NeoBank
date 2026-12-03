@@ -121,7 +121,7 @@ class CreditCardBalanceServiceRepaymentTest {
 
     @Test
     void repayRejectsCardOfAnotherCustomer() {
-        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(CARD_REFERENCE, EMAIL))
+        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(CARD_REFERENCE, EMAIL))
                 .willReturn(Optional.empty());
 
         assertThatThrownBy(() -> creditCardBalanceService.repay(CARD_REFERENCE, request("250.00"), IDEMPOTENCY_KEY, EMAIL))
@@ -133,9 +133,9 @@ class CreditCardBalanceServiceRepaymentTest {
     void repayRejectsSourceAccountOfAnotherCustomer() {
         CreditCard creditCard = createCreditCard(CurrencyCode.TRY, "600.00");
 
-        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(CARD_REFERENCE, EMAIL))
+        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(CARD_REFERENCE, EMAIL))
                 .willReturn(Optional.of(creditCard));
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(SOURCE_ACCOUNT_NUMBER, EMAIL))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(SOURCE_ACCOUNT_NUMBER, EMAIL))
                 .willReturn(Optional.empty());
 
         assertThatThrownBy(() -> creditCardBalanceService.repay(CARD_REFERENCE, request("250.00"), IDEMPOTENCY_KEY, EMAIL))
@@ -226,9 +226,9 @@ class CreditCardBalanceServiceRepaymentTest {
     }
 
     private void givenCardAndSourceAccount(CreditCard creditCard, Account sourceAccount) {
-        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(CARD_REFERENCE, EMAIL))
+        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(CARD_REFERENCE, EMAIL))
                 .willReturn(Optional.of(creditCard));
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(SOURCE_ACCOUNT_NUMBER, EMAIL))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(SOURCE_ACCOUNT_NUMBER, EMAIL))
                 .willReturn(Optional.of(sourceAccount));
     }
 

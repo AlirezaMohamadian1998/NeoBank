@@ -126,11 +126,11 @@ public class CreditCardClosingService {
                         .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
 
         CreditCard creditCard =
-                creditCardRepository.findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(cardReference, customerEmail)
+                creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(cardReference, customerEmail)
                         .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
 
         Account payoffAccount =
-                accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(request.payoffAccountNumber(), customerEmail)
+                accountRepository.findByAccountNumberAndCustomer_Email(request.payoffAccountNumber(), customerEmail)
                         .orElseThrow(AccountNotFoundException::new);
 
         boolean isCrossCurrency = payoffAccount.getCurrency() != creditAccount.getCurrency();

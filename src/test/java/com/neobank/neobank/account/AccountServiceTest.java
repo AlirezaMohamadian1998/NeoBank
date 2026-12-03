@@ -43,7 +43,7 @@ class AccountServiceTest {
                 CurrencyCode.TRY
         );
 
-        given(customerRepository.findByEmailIgnoreCase("missing@example.com"))
+        given(customerRepository.findByEmail("missing@example.com"))
                 .willReturn(Optional.empty());
 
         assertThatThrownBy(() -> accountService.createAccount(request, "missing@example.com"))
@@ -51,7 +51,7 @@ class AccountServiceTest {
                 .hasMessage("Customer not found");
 
         verify(customerRepository)
-                .findByEmailIgnoreCase("missing@example.com");
+                .findByEmail("missing@example.com");
 
         verifyNoInteractions(accountNumberGenerator, accountRepository, referenceGenerator);
     }

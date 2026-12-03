@@ -105,7 +105,7 @@ class DebitCardServiceTest {
         given(requestHasher.hashRequest("ISSUE_DEBIT_CARD|%s|%s".formatted(email, accountNumber)))
                 .willReturn(requestHash);
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email))
                 .willReturn(Optional.of(account));
 
         given(idempotencyService.findAndValidateRecord(idempotencyKey, email, requestHash))
@@ -168,7 +168,7 @@ class DebitCardServiceTest {
                 .isEqualTo(cardReference);
 
         verify(debitCardRepository, times(1)).save(any());
-        verify(accountRepository).findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email);
+        verify(accountRepository).findByAccountNumberAndCustomer_Email(accountNumber, email);
         verify(referenceGenerator, times(1)).generate();
         verify(requestHasher).hashRequest("ISSUE_DEBIT_CARD|%s|%s".formatted(email, accountNumber));
         verify(cardIssuer).issue(now);
@@ -209,7 +209,7 @@ class DebitCardServiceTest {
         given(requestHasher.hashRequest("ISSUE_DEBIT_CARD|%s|%s".formatted(email, accountNumber)))
                 .willReturn(requestHash);
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email))
                 .willReturn(Optional.of(account));
 
         given(idempotencyService.findAndValidateRecord(idempotencyKey, email, requestHash))

@@ -123,12 +123,12 @@ class TransferApiIntegrationTest extends TransactionApiIntegrationTestSupport {
         assertThat(transaction.getUpdatedAt())
                 .isNotNull();
 
-        Account savedSourceAccount = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(
+        Account savedSourceAccount = accountRepository.findByAccountNumberAndCustomer_Email(
                         sourceAccount.getAccountNumber(),
                         sourceCustomer.getEmail())
                 .orElseThrow(() -> new AccountNotFoundException());
 
-        Account savedTargetAccount = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(
+        Account savedTargetAccount = accountRepository.findByAccountNumberAndCustomer_Email(
                         targetAccount.getAccountNumber(),
                         targetCustomer.getEmail())
                 .orElseThrow(() -> new AccountNotFoundException());
@@ -303,12 +303,12 @@ class TransferApiIntegrationTest extends TransactionApiIntegrationTestSupport {
                 .findFirst()
                 .orElseThrow();
 
-        Account savedSourceAccount = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(
+        Account savedSourceAccount = accountRepository.findByAccountNumberAndCustomer_Email(
                         sourceAccount.getAccountNumber(),
                         sourceCustomer.getEmail())
                 .orElseThrow(AccountNotFoundException::new);
 
-        Account savedTargetAccount = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(
+        Account savedTargetAccount = accountRepository.findByAccountNumberAndCustomer_Email(
                         targetAccount.getAccountNumber(),
                         targetCustomer.getEmail())
                 .orElseThrow(AccountNotFoundException::new);

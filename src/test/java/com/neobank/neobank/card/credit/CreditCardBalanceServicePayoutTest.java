@@ -102,7 +102,7 @@ class CreditCardBalanceServicePayoutTest {
 
     @Test
     void payOutRejectsCardOfAnotherCustomer() {
-        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(CARD_REFERENCE, EMAIL))
+        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(CARD_REFERENCE, EMAIL))
                 .willReturn(Optional.empty());
 
         assertThatThrownBy(() -> creditCardBalanceService.payOut(CARD_REFERENCE, request(null), IDEMPOTENCY_KEY, EMAIL))
@@ -116,9 +116,9 @@ class CreditCardBalanceServicePayoutTest {
     void payOutRejectsDestinationAccountOfAnotherCustomer() {
         CreditCard creditCard = createCreditCardWithBalance(CurrencyCode.TRY, "-150.00");
 
-        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(CARD_REFERENCE, EMAIL))
+        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(CARD_REFERENCE, EMAIL))
                 .willReturn(Optional.of(creditCard));
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(DESTINATION_ACCOUNT_NUMBER, EMAIL))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(DESTINATION_ACCOUNT_NUMBER, EMAIL))
                 .willReturn(Optional.empty());
 
         assertThatThrownBy(() -> creditCardBalanceService.payOut(CARD_REFERENCE, request(null), IDEMPOTENCY_KEY, EMAIL))
@@ -210,9 +210,9 @@ class CreditCardBalanceServicePayoutTest {
     }
 
     private void givenCardAndDestinationAccount(CreditCard creditCard, Account destinationAccount) {
-        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(CARD_REFERENCE, EMAIL))
+        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(CARD_REFERENCE, EMAIL))
                 .willReturn(Optional.of(creditCard));
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(DESTINATION_ACCOUNT_NUMBER, EMAIL))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(DESTINATION_ACCOUNT_NUMBER, EMAIL))
                 .willReturn(Optional.of(destinationAccount));
     }
 

@@ -150,7 +150,7 @@ class AccountIntegrationTest {
         assertThat(persistedLedgerAccount.getUpdatedAt())
                 .isNotNull();
 
-        Optional<Account> accountOptional = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email);
+        Optional<Account> accountOptional = accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email);
 
         assertThat(accountOptional)
                 .isPresent();
@@ -259,9 +259,9 @@ class AccountIntegrationTest {
         assertThat(accountRepository.count())
                 .isEqualTo(1);
 
-        assertThat(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, customer1Email))
+        assertThat(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, customer1Email))
                 .isPresent();
-        assertThat(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, customer2Email))
+        assertThat(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, customer2Email))
                 .isEmpty();
 
         mockMvc.perform(get("/api/accounts/{accountNumber}", accountNumber)
@@ -277,6 +277,29 @@ class AccountIntegrationTest {
                 .andExpect(jsonPath("$.id").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.version").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.customer").doesNotHaveJsonPath());
+    }
+
+    @Test
+    void customerCanLogInAndUseTheirAccountsWithDifferentlyCasedEmail() throws Exception {
+        String email = "customer@example.com";
+        createAccount(registerAndLogin(email, "raw-password-123", "Ada Lovelace"), new CreateAccountRequest(
+                "Private Account",
+                AccountType.CURRENT,
+                CurrencyCode.TRY
+        ));
+
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest("Customer@Example.COM", "raw-password-123"))))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String accessToken = objectMapper.readValue(loginResult.getResponse().getContentAsString(), LoginResponse.class).accessToken();
+
+        mockMvc.perform(get("/api/accounts")
+                        .header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size()").value(1));
     }
 
     private String registerAndLogin(String email, String password, String fullName) throws Exception {

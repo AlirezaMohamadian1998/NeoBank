@@ -21,16 +21,16 @@ import java.util.Optional;
 public interface LoanRepository extends JpaRepository<Loan, Long> {
 
     @EntityGraph(attributePaths = {"ledgerAccount", "disbursementAccount", "repaymentAccount", "installments"})
-    Optional<Loan> findByLoanReferenceAndCustomer_EmailIgnoreCase(String loanReference, String email);
+    Optional<Loan> findByLoanReferenceAndCustomer_Email(String loanReference, String email);
 
-    boolean existsByLoanReferenceAndCustomer_EmailIgnoreCase(String loanReference, String email);
+    boolean existsByLoanReferenceAndCustomer_Email(String loanReference, String email);
 
     // No entity graph: MySQL would lock the joined rows as well.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Loan> findAndLockById(Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Loan> findAndLockByLoanReferenceAndCustomer_EmailIgnoreCase(String loanReference, String email);
+    Optional<Loan> findAndLockByLoanReferenceAndCustomer_Email(String loanReference, String email);
 
     @Query("""
             select distinct installment.loan.id from LoanInstallment installment
@@ -41,7 +41,7 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
     List<Long> findIdsWithInstallmentDueBy(@Param("today") LocalDate today);
 
     @EntityGraph(attributePaths = "ledgerAccount")
-    Page<Loan> findAllByCustomer_EmailIgnoreCaseOrderByCreatedAtDescIdDesc(String email, Pageable pageable);
+    Page<Loan> findAllByCustomer_EmailOrderByCreatedAtDescIdDesc(String email, Pageable pageable);
 
     Optional<Loan> findByDisbursementTransaction(BankTransaction disbursementTransaction);
 

@@ -2,6 +2,7 @@ package com.neobank.neobank.fx;
 
 import com.neobank.neobank.fx.dto.FxRateLockResponse;
 import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.transaction.FxInfoRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,6 +40,9 @@ class FxRateServiceTest {
     @Mock
     private FxRateLockProperties properties;
 
+    @Mock
+    private FxInfoRepository fxInfoRepository;
+
     private FxRateService fxRateService;
 
     private FxProviderRates providerRates;
@@ -51,8 +55,8 @@ class FxRateServiceTest {
                 rateCache,
                 rateLockCache,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                properties
-
+                properties,
+                fxInfoRepository
         );
         Map<CurrencyCode, BigDecimal> rates = Map.of(
                 CurrencyCode.USD, BigDecimal.ONE,
@@ -125,6 +129,21 @@ class FxRateServiceTest {
 
         assertThat(fxRateService.getCachedRate(email, lockId))
                 .isEqualTo(response);
+    }
+
+    @Test
+    void getCachedRateThrowsWhenLockIsAlreadyUsed() {
+        String email = "customer@example.com";
+        String lockId = "123e4567-e89b-12d3-a456-426614174000";
+
+        given(rateLockCache.get(email, lockId))
+                .willReturn(Optional.of(new FxRateLockResponse(lockId, NOW, CurrencyCode.USD, Map.of())));
+        given(fxInfoRepository.existsByLockId(lockId))
+                .willReturn(true);
+
+        assertThatThrownBy(() -> fxRateService.getCachedRate(email, lockId))
+                .isInstanceOf(FxRateLockUnavailableException.class)
+                .hasMessage("FX rate lock already used");
     }
 
     @Test
