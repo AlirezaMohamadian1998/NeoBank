@@ -3,7 +3,7 @@ package com.neobank.neobank.card.payment;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.card.limit.CardDailySpendService;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
-import com.neobank.neobank.card.payment.dto.CardPurchaseResponse;
+import com.neobank.neobank.card.payment.dto.CardAuthorizationResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.card.support.TestCardLimits;
 import com.neobank.neobank.creditaccount.CreditAccount;
@@ -89,7 +89,7 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
         }).when(idempotencyServiceSpy)
                 .save(any(IdempotencyRecord.class));
 
-        assertThatThrownBy(() -> cardPaymentService.makePurchase(
+        assertThatThrownBy(() -> cardPaymentService.authorizePayment(
                 "2".repeat(32),
                 request,
                 idempotencyKey,
@@ -121,10 +121,8 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
     void failureWhilePostingMerchantCreditRollsBackCardDebit() {
         String idempotencyKey = "1".repeat(32);
 
-        Account merchantAccount = savedMerchantAccount("merchant@example.com", "98".repeat(7), "3".repeat(32), CurrencyCode.TRY);
-
         CardPurchaseRequest request = new CardPurchaseRequest(
-                merchantAccount.getAccountNumber(),
+                null,
                 CurrencyCode.TRY,
                 new BigDecimal("500.00"),
                 "Test",
@@ -137,7 +135,7 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
                 .when(ledgerPostingServiceSpy)
                 .post(any(BankTransaction.class), any(LedgerAccount.class), eq(EntryDirection.CREDIT), any(BigDecimal.class));
 
-        assertThatThrownBy(() -> cardPaymentService.makePurchase(
+        assertThatThrownBy(() -> cardPaymentService.authorizePayment(
                 "2".repeat(32),
                 request,
                 idempotencyKey,
@@ -149,10 +147,13 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
         assertThat(balanceOf(account.getAccountNumber()))
                 .isEqualByComparingTo("1000.00");
 
-        assertThat(balanceOf(merchantAccount.getAccountNumber()))
-                .isEqualByComparingTo("0.00");
+        assertThat(internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY).orElseThrow().getBalance())
+                .isEqualByComparingTo("10000.00");
 
         assertThat(cardPurchaseDetailsRepository.count())
+                .isZero();
+
+        assertThat(cardAuthorizationRepository.count())
                 .isZero();
 
         assertThat(bankTransactionRepository.count())
@@ -188,7 +189,7 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
         }).when(idempotencyServiceSpy)
                 .save(any(IdempotencyRecord.class));
 
-        assertThatThrownBy(() -> cardPaymentService.makePurchase(
+        assertThatThrownBy(() -> cardPaymentService.authorizePayment(
                 "2".repeat(32),
                 request,
                 idempotencyKey,
@@ -272,18 +273,18 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
 
-        CardPurchaseResponse response1;
-        CardPurchaseResponse response2;
+        CardAuthorizationResponse response1;
+        CardAuthorizationResponse response2;
 
         try {
-            Future<CardPurchaseResponse> purchase1 = executor.submit(() -> cardPaymentService.makePurchase(
+            Future<CardAuthorizationResponse> purchase1 = executor.submit(() -> cardPaymentService.authorizePayment(
                     "2".repeat(32),
                     request,
                     idempotencyKey,
                     customer.getEmail()
             ));
 
-            Future<CardPurchaseResponse> purchase2 = executor.submit(() -> cardPaymentService.makePurchase(
+            Future<CardAuthorizationResponse> purchase2 = executor.submit(() -> cardPaymentService.authorizePayment(
                     "2".repeat(32),
                     request,
                     idempotencyKey,
@@ -303,11 +304,9 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
         assertThat(response1)
                 .isEqualTo(response2);
 
-        assertThat(response1.debitedAmount())
+        assertThat(response1.heldAmount())
                 .isEqualByComparingTo("500.00");
 
-        assertThat(response1.balanceAfter())
-                .isEqualByComparingTo("500.00");
 
         assertThat(balanceOf(account.getAccountNumber()))
                 .isEqualByComparingTo("500.00");
@@ -395,18 +394,18 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
 
-        CardPurchaseResponse response1;
-        CardPurchaseResponse response2;
+        CardAuthorizationResponse response1;
+        CardAuthorizationResponse response2;
 
         try {
-            Future<CardPurchaseResponse> purchase1 = executor.submit(() -> cardPaymentService.makePurchase(
+            Future<CardAuthorizationResponse> purchase1 = executor.submit(() -> cardPaymentService.authorizePayment(
                     "2".repeat(32),
                     request1,
                     idempotencyKey1,
                     customer.getEmail()
             ));
 
-            Future<CardPurchaseResponse> purchase2 = executor.submit(() -> cardPaymentService.makePurchase(
+            Future<CardAuthorizationResponse> purchase2 = executor.submit(() -> cardPaymentService.authorizePayment(
                     "2".repeat(32),
                     request2,
                     idempotencyKey2,
@@ -427,17 +426,13 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
         assertThat(attemptCount.get())
                 .isEqualTo(3);
 
-        assertThat(response1.debitedAmount())
+        assertThat(response1.heldAmount())
                 .isEqualByComparingTo(request1.amount());
 
-        assertThat(response1.balanceAfter())
-                .isEqualByComparingTo("700.00");
 
-        assertThat(response2.debitedAmount())
+        assertThat(response2.heldAmount())
                 .isEqualByComparingTo(request2.amount());
 
-        assertThat(response2.balanceAfter())
-                .isEqualByComparingTo("500.00");
 
         assertThat(balanceOf(account.getAccountNumber()))
                 .isEqualByComparingTo("500.00");
@@ -500,24 +495,24 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
 
-        Future<CardPurchaseResponse> secondPurchase;
+        Future<CardAuthorizationResponse> secondPurchase;
 
         try {
-            Future<CardPurchaseResponse> firstPurchase = executor.submit(() -> cardPaymentService.makePurchase(
+            Future<CardAuthorizationResponse> firstPurchase = executor.submit(() -> cardPaymentService.authorizePayment(
                     cardReference,
                     new CardPurchaseRequest(null, CurrencyCode.TRY, firstAmount, "Test", "Test merchant"),
                     "1".repeat(32),
                     customer.getEmail()
             ));
 
-            secondPurchase = executor.submit(() -> cardPaymentService.makePurchase(
+            secondPurchase = executor.submit(() -> cardPaymentService.authorizePayment(
                     cardReference,
                     new CardPurchaseRequest(null, CurrencyCode.TRY, secondAmount, "Test", "Test merchant"),
                     "5".repeat(32),
                     customer.getEmail()
             ));
 
-            assertThat(firstPurchase.get(concurrencyTimeout, TimeUnit.SECONDS).debitedAmount())
+            assertThat(firstPurchase.get(concurrencyTimeout, TimeUnit.SECONDS).heldAmount())
                     .isEqualByComparingTo(firstAmount);
 
             firstPurchaseCommitted.countDown();

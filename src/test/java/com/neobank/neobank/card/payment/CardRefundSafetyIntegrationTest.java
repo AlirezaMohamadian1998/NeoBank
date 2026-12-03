@@ -45,6 +45,9 @@ class CardRefundSafetyIntegrationTest extends CardIntegrationTestSupport {
     private CardPaymentService cardPaymentService;
 
     @Autowired
+    private CardAuthorizationService cardAuthorizationService;
+
+    @Autowired
     private CardRefundService cardRefundService;
 
     @Autowired
@@ -64,12 +67,16 @@ class CardRefundSafetyIntegrationTest extends CardIntegrationTestSupport {
 
         savedMerchantAccount(MERCHANT_EMAIL, MERCHANT_ACCOUNT_NUMBER, "5".repeat(32), CurrencyCode.TRY);
 
-        purchaseReference = cardPaymentService.makePurchase(
+        String authorizationReference = cardPaymentService.authorizePayment(
                 CARD_REFERENCE,
                 new CardPurchaseRequest(MERCHANT_ACCOUNT_NUMBER, CurrencyCode.TRY, new BigDecimal("250.00"), null, "Test merchant"),
                 "c".repeat(32),
                 customer.getEmail()
-        ).transactionReference();
+        ).authorizationReference();
+
+        purchaseReference = cardAuthorizationService.captureForMerchant(
+                MERCHANT_ACCOUNT_NUMBER, authorizationReference, new BigDecimal("250.00"), "d".repeat(32), MERCHANT_EMAIL
+        ).purchaseReference();
     }
 
     @Test
@@ -160,8 +167,8 @@ class CardRefundSafetyIntegrationTest extends CardIntegrationTestSupport {
                 .isEqualTo(2);
 
         assertThat(idempotencyRecordRepository.count())
-                .as("only the purchase's record")
-                .isOne();
+                .as("only the authorization's and the capture's records")
+                .isEqualTo(2);
     }
 
     /**

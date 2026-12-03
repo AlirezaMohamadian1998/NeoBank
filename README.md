@@ -9,7 +9,8 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 - Deposits, withdrawals, and account-to-account transfers, including cross-currency operations
 - Short-lived, customer-scoped, single-use FX rate locks for cross-currency money movement
 - Debit and credit card issuance, retrieval, and lifecycle management (activate, freeze, block, close)
-- Card purchases at internal merchants and external merchants through settlement accounts, through one endpoint for both card types
+- Card payments in two steps, through one endpoint for both card types: an authorization holds the money, then a merchant account inside NeoBank captures all or part of it or releases it. Payments to external merchants, through settlement accounts, are captured at once. Holds that are never captured expire after 7 days
+- Available balance and available credit that leave out money on hold
 - Credit cards backed by a credit account with a credit limit, repayments from current accounts (cross-currency with an FX rate lock), credit balances after refunds, and payouts of a credit balance to a current account
 - Closing a credit account with a payoff quote: the balance plus interest up to the day, valid until midnight, paid off and closed in one step
 - Monthly credit card statements with a minimum payment, interest on the average daily balance with a grace period, and a late fee when the minimum payment is missed, run by a daily scheduled job
@@ -20,7 +21,7 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 - A detail view of every transaction from the viewer's side: the counterparty of a transfer, the card behind a purchase, the installment behind a loan repayment, the breakdown of a loan payoff, and the statement behind a credit card charge
 - Double-entry ledger postings with internal settlement accounts
 - Idempotent money-movement and card requests
-- Optimistic concurrency control with automatic retries and transactional rollback guarantees, plus a pessimistic lock so a purchase can be refunded only once
+- Optimistic concurrency control with automatic retries and transactional rollback guarantees, plus pessimistic locks so a purchase can be refunded only once and an authorization captured, released, or expired only once
 - Database versioning with Flyway
 - Open Exchange Rates integration behind a provider abstraction, with cached and normalized rates
 
@@ -28,7 +29,7 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 
 NeoBank is a Spring Boot monolith organized by feature.
 
-- Operation-specific services coordinate deposits, withdrawals, transfers, card purchases, card refunds, credit card repayments and payouts, and credit account closings.
+- Operation-specific services coordinate deposits, withdrawals, transfers, card payments, captures and releases, card refunds, credit card repayments and payouts, and credit account closings.
 - `LedgerPostingService` is the central boundary for balance changes and ledger-entry creation.
 - A `BankTransaction` groups its ledger entries and can complete only when its postings are balanced.
 - Internal settlement accounts provide the bank side of deposits, withdrawals, and external card purchases.
@@ -40,6 +41,9 @@ NeoBank is a Spring Boot monolith organized by feature.
 - Every ledger account has an optional minimum and maximum balance. The minimum is enforced on every posting and by a database check; a current account, a loan, and the internal accounts have a minimum of 0. The maximum is a spending limit: only customer spending is checked against it, so bank charges such as interest and late fees can go over it.
 - A credit account owns an `ASSET` ledger account: the bank is owed what the customer spends. Its ledger account has no minimum, which is how a credit balance (a negative balance) is stored, and the credit limit is its maximum.
 - One spending check on the ledger account covers every card: how much it can still spend is the balance above the minimum for a current account, and the room below the maximum for a credit account. Going past it is `Insufficient funds` or `Credit limit exceeded`.
+- A hold is a reserved amount on the ledger account (`held_amount`), not a posting. What a ledger account can still spend leaves holds out, a debit can't use held money, and a ledger account with holds can't be closed. Money coming in, such as a credit card repayment, ignores holds.
+- A card authorization is its own row with a status: `AUTHORIZED`, `CAPTURED`, `RELEASED`, or `EXPIRED`. Authorizing places the hold. Capturing releases the whole hold and posts a `CARD_PURCHASE` transaction for the captured amount, so the rest becomes free in the same transaction. The captured amount is read from that purchase, and the held amount is worked out from the authorized amount and the FX rates stored at authorization, which the purchase reuses.
+- A scheduled job expires authorizations whose hold period has passed, each in its own transaction under a pessimistic lock, the same lock that capture and release take.
 - Card spending limits live on the card, while daily usage is a separate running total per card and day. That total uses `@Version` and the same retries as ledger accounts, so concurrent purchases can't exceed the daily limit.
 - FX provider responses are validated, cached with Caffeine, and normalized to the requested base currency. If the provider publishes its hourly rates late, rates up to two hours old are still served, and the provider is asked again at most once a minute.
 - A daily scheduled job closes credit card statements and charges late fees. Each credit account is handled in its own transaction under a pessimistic row lock, and a unique constraint on the account and statement date backs it up, so several application instances can run the job at once without creating a statement twice. An account that hits a version conflict is retried on its own, and one that still fails is logged and picked up by the next run.
@@ -50,7 +54,7 @@ NeoBank is a Spring Boot monolith organized by feature.
 - A close takes a pessimistic lock on the credit account as the first query of its transaction, so two closes of the same card run one after the other and the second sees the first one's result.
 - Payoff quotes are kept in a Caffeine cache, keyed by customer, card (or loan), and quote ID, and each entry expires at its own `expiresAt`. Credit cards and loans each have their own cache.
 - Audit timestamps come from the application's `Clock` bean, so tests can move time.
-- Every transaction list is a page of ledger entries mapped to the same row types, so a purchase, refund, or repayment looks the same whichever list it appears in. Card details for purchase and refund rows, and the loan and installment for loan rows, are loaded with one query per page for each.
+- Every transaction list is a page of ledger entries mapped to the same row types, so a purchase, refund, or repayment looks the same whichever list it appears in. Card details and authorization times for purchase and refund rows, and the loan and installment for loan rows, are loaded with one query per page for each.
 - A loan owns an `ASSET` ledger account that holds the outstanding principal. The payout is a `LOAN_DISBURSEMENT` transaction that debits it and credits the customer's account.
 - A loan's repayment schedule is fixed when it is paid out and stored as one row per installment (see [ADR 0001](docs/adr/0001-fixed-loan-repayment-schedule.md)). An installment's status is derived from its due date and whether it was paid, and a loan is paid off when its ledger account is closed; neither has a status column. Late fees and penalty interest aren't stored either: what's owed is worked out from the date, and what was paid is the linked transaction.
 - Collecting an installment moves its charges onto the loan first, each a transaction that debits the loan and credits an income account: `LOAN_INTEREST` and `LOAN_PENALTY_INTEREST` to interest income, `LOAN_LATE_FEE` to fee income. Then one `LOAN_REPAYMENT` takes the installment plus its late fee and penalty interest from the repayment account. The customer sees one line per installment, and interest and fees become income only when they are collected.
@@ -113,7 +117,8 @@ On Windows, use `mvnw.cmd` instead of `bash mvnw`.
 | Credit cards | `POST /api/credit-cards`, `GET /api/credit-cards`, `GET /api/credit-cards/{cardReference}` |
 | Card lifecycle | `PATCH /api/debit-cards/{cardReference}/status/{status}`, `PATCH /api/credit-cards/{cardReference}/status/{status}` |
 | Card spending limits | `PUT /api/debit-cards/{cardReference}/spending-limits`, `PUT /api/credit-cards/{cardReference}/spending-limits` |
-| Card purchases | `POST /api/cards/{cardReference}/payments` |
+| Card payments | `POST /api/cards/{cardReference}/payments`, `GET /api/card-authorizations` |
+| Card capture and release | `POST /api/accounts/{merchantAccountNumber}/card-authorizations/{authorizationReference}/capture`, `POST .../release` |
 | Card refunds | `POST /api/accounts/{merchantAccountNumber}/card-refunds/{purchaseReference}` |
 | Credit card repayments | `POST /api/credit-cards/{cardReference}/repayments` |
 | Credit card payouts | `POST /api/credit-cards/{cardReference}/payouts` |
@@ -123,7 +128,7 @@ On Windows, use `mvnw.cmd` instead of `bash mvnw`.
 | Loan repayments | `POST /api/loans/{loanReference}/repayments`, `PUT /api/loans/{loanReference}/repayment-account` |
 | Loan payoff | `POST /api/loans/{loanReference}/payoff-quotes`, `POST /api/loans/{loanReference}/payoff` |
 
-Protected endpoints require a bearer token. Money-movement, card issuance, card purchase, card refund, credit card repayment, payout, and closing requests, loan applications, loan repayments, and loan payoffs require an `Idempotency-Key` header. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which can be used once and expires after five minutes.
+Protected endpoints require a bearer token. Money-movement, card issuance, card payment, card capture, card refund, credit card repayment, payout, and closing requests, loan applications, loan repayments, and loan payoffs require an `Idempotency-Key` header. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which can be used once and expires after five minutes.
 
 List endpoints are paginated with `page` and `size`. A `size` above 100 is capped at 100.
 
@@ -134,6 +139,7 @@ Every row in a transaction list includes the `transactionReference` of the movem
 - An account is `CURRENT` or `SAVINGS`, with an optional name.
 - Its currency is chosen when it is opened and never changes.
 - Account numbers are random 14-digit numbers, unique across current, savings, and credit accounts.
+- Account responses show the `balance` and the `availableBalance`, which is the balance minus money held for card payments. Held money can't be spent: withdrawals, transfers, card payments, loan collections, and loan payoffs only use the available balance.
 
 ### Deposits and withdrawals
 
@@ -170,27 +176,45 @@ New cards start as `INACTIVE`. `PATCH /api/debit-cards/{cardReference}/status/{s
 - A card can't go back to `INACTIVE`.
 - Other changes are rejected with `409 Conflict`.
 
-### Card purchases
+### Card payments
 
-- `POST /api/cards/{cardReference}/payments` charges debit and credit cards alike. The response's `linkedAccountNumber` is the account that was charged.
-- Only active, unexpired cards can make purchases. Other cards are rejected with `409 Conflict`.
-- With a `merchantAccountNumber`, the money goes to that NeoBank account. Without one, the merchant is outside NeoBank and the money goes to the settlement account in the purchase currency.
+A card payment has two steps. An **authorization** holds the money on the card's linked account; nothing is posted yet. A **capture** then posts the purchase, or a **release** or **expiry** gives the hold back. See [GLOSSARY.md](GLOSSARY.md) for the terms.
+
+- `POST /api/cards/{cardReference}/payments` authorizes a payment with debit and credit cards alike and returns `201 Created` with the authorization: its `authorizationReference`, `status`, the `amount` and `currency`, the `heldAmount` in the linked account's currency, `authorizedAt`, `expiresAt`, and once captured the `capturedAmount` and `purchaseReference`. The response's `linkedAccountNumber` is the account that holds the money.
+- Only active, unexpired cards can pay. Other cards are rejected with `409 Conflict`.
+- With a `merchantAccountNumber`, the payment goes to that NeoBank account and stays `AUTHORIZED` until the merchant captures or releases it. Without one, the merchant is outside NeoBank: the payment is captured at once and the money goes to the settlement account in the payment currency.
 - A card can't pay into its own linked account.
-- Cross-currency purchases use the current rates at the time of the purchase, without a rate lock. The rates used are stored with the transaction.
-- Purchases are checked against what the card's linked account can still spend (the balance of a debit card's account, the available credit of a credit card) and then against the card's spending limits.
+- Cross-currency payments use the current rates at the time of the authorization, without a rate lock. The capture uses the same rates, whenever it happens.
+- An authorization is checked against what the card's linked account can still spend (the available balance of a debit card's account, the available credit of a credit card) and then against the card's spending limits. The daily spend counts at authorization and isn't given back by a release or expiry.
+- `GET /api/card-authorizations` lists the customer's authorizations on both sides, newest first, with optional `accountNumber`, `direction`, and `status` filters:
+  - `DEBIT` rows are outgoing, paid with one of their cards. They show the `heldAmount`, the card, and the linked account.
+  - `CREDIT` rows are incoming, paid into one of their accounts with someone else's card. They show the amount, the card's last four digits, the times, and once captured the `capturedAmount` and `purchaseReference`, but not the payer's account or held amount.
+  - A payment with their own card into their own account is listed once, as outgoing.
+  - `accountNumber` keeps one of their current, savings, or credit accounts: payments with the cards on it, and payments into it. Each row is then shown from that account's side, so a payment with their own card into their own shop account is `CREDIT` under the shop account. Another customer's account, or an unknown one, gives `404 Not Found`.
+
+#### Capture and release
+
+- `POST /api/accounts/{merchantAccountNumber}/card-authorizations/{authorizationReference}/capture` with an `amount` lets the owner of the merchant account take the money. It needs an `Idempotency-Key`. The amount is at most the authorized amount; the rest of the hold is released at once. It returns `201 Created` with the `purchaseReference`, the authorized and captured amounts, and the amount credited to the merchant account.
+- An authorization is captured once. A capture over the authorized amount is rejected with `400 Bad Request`. A capture of an authorization that is already captured, released, or expired, or at or after its `expiresAt`, is rejected with `409 Conflict`.
+- A capture still goes through if the card was frozen, blocked, or closed in the meantime.
+- `POST .../{authorizationReference}/release` gives the whole hold back and returns `200 OK`. It needs no `Idempotency-Key`: releasing again returns the same response. Releasing a captured or expired authorization is rejected with `409 Conflict`.
+- Another merchant's authorization, or an unknown one, gives `404 Not Found`.
+- A merchant finds the authorizations to capture or release as `CREDIT` rows in `GET /api/card-authorizations`.
+- A job runs every 10 minutes (`card-authorizations.cron`) and at startup, and expires every authorization still `AUTHORIZED` after its hold period, 7 days (`card-authorizations.hold-duration`).
+- The purchase appears in the transaction lists when it is captured. Card Purchase and Card Sale rows and details show `authorizedAt` next to the capture time.
 
 ### Credit cards
 
 - `POST /api/credit-cards` with a `currency` issues a credit card together with a new credit account in that currency. The credit limit is the bank default for the currency, configured under `credit-account.default-credit-limits`. Customers can't change it.
 - The credit account holds the debt, so it carries on when a card is frozen, blocked, or closed. Closing a card doesn't require a zero balance. To close the credit account itself, see [Closing a credit account](#closing-a-credit-account).
-- Card responses include `creditLimit`, `balance` (what the customer owes), `availableCredit` (limit minus balance), `annualInterestRate`, and `nextStatementDate`.
-- A purchase that would take the balance over the credit limit is rejected with `409 Conflict`. The check uses the amount actually debited, after any FX conversion.
+- Card responses include `creditLimit`, `balance` (what the customer owes), `availableCredit` (limit minus balance minus holds), `annualInterestRate`, and `nextStatementDate`.
+- An authorization that would take the balance plus holds over the credit limit is rejected with `409 Conflict`. The check uses the amount held, after any FX conversion.
 - A refund lowers the balance. A refund after the purchase was already repaid leaves a negative balance, a credit balance: the bank owes the customer, and the available credit is higher than the limit until it is spent.
 - `POST /api/credit-cards/{cardReference}/repayments` moves money from one of the customer's current accounts to the credit account. The `amount` is in the card's currency. It works whatever the card's status, as long as the credit account is open.
 - If the current account is in another currency, the request must include an FX rate lock whose base is the card's currency, and the account is debited the converted amount. A lock sent for a same-currency repayment is rejected.
 - A repayment larger than the outstanding balance is rejected with `409 Conflict`, as is one larger than the current account's balance.
 - Repayments appear as `CREDIT_CARD_REPAYMENT` in both the current account's history and the credit card's transactions.
-- `POST /api/credit-cards/{cardReference}/payouts` with a `destinationAccountNumber` pays the whole credit balance into one of the customer's current accounts. The request has no amount: it always pays out everything the bank owes. Without a credit balance it is rejected with `409 Conflict`.
+- `POST /api/credit-cards/{cardReference}/payouts` with a `destinationAccountNumber` pays the whole credit balance into one of the customer's current accounts, less any credit held for card payments, so a later capture can't turn paid-out credit into debt. The request has no amount: it always pays out everything the bank can. Without a credit balance it is rejected with `409 Conflict`.
 - A payout to an account in another currency needs an FX rate lock whose base is the card's currency, and the account is credited the converted amount.
 - Payouts appear as `CREDIT_CARD_PAYOUT` in both the current account's history and the credit card's transactions.
 
@@ -296,6 +320,7 @@ In the worked example, if the customer had paid nothing by Mar 12, then on Mar 1
 - **Validity.** A quote is valid until the next midnight UTC (`expiresAt`), and only while nothing is posted to the card: a purchase, refund, repayment, or payout after the quote makes it stale. Asking for a quote changes nothing, and the account keeps working normally.
 - **Close.** `POST /api/credit-cards/{cardReference}/close` with the `quoteId` and a `payoffAccountNumber`, one of the customer's current accounts, does everything in one transaction: it posts the accrued interest, writes a closing statement, takes the payoff amount from the account (or pays a credit balance into it), and closes the credit account and its card. An expired or stale quote, or a quote for another card, is rejected with `409 Conflict` and nothing changes.
 - If the payoff account is in another currency, an FX rate lock whose base is the card's currency is required, as for repayments.
+- While card payments are on hold, quotes and closing are rejected with `409 Conflict` (`Credit account has holds`). They work again once the holds are captured, released, or expired.
 - **Closing statement.** It covers the last statement date up to and including the closing day, with a closing balance and minimum payment of 0. Its lines add up like any statement's, ending with the interest and the payoff.
 - **After closing.** The card is `CLOSED`, and the credit account takes no more money movement: purchases, repayments, payouts, new quotes, and another close are rejected with `409 Conflict`. The card, its transactions, and its statements stay readable. The statement job skips closed accounts.
 - **Refunds after closing.** A merchant refund of a purchase made on a closed credit card goes to the payoff account, the way a bank returns a credit that arrives after closing. If that account is closed too, the refund is rejected with `409 Conflict`.
@@ -416,8 +441,8 @@ A row is one movement on one of the customer's accounts: its amount, currency, a
 
 | Row | Type and side | Adds |
 |---|---|---|
-| Card Purchase | `CARD_PURCHASE`, the cardholder paying | `merchantName`, `refunded` |
-| Card Sale | `CARD_PURCHASE`, the merchant account receiving | `refunded` |
+| Card Purchase | `CARD_PURCHASE`, the cardholder paying | `authorizedAt`, `merchantName`, `refunded` |
+| Card Sale | `CARD_PURCHASE`, the merchant account receiving | `authorizedAt`, `refunded` |
 | Card Refund | `CARD_REFUND`, the cardholder paid back | `merchantName`, `purchaseReference` |
 | Sale Refund | `CARD_REFUND`, the merchant account paying back | `purchaseReference` |
 | Transfer | `TRANSFER`, either side | `counterpartyName`, the owner of the other account. The recipient's row leaves out the requested amount and currency |
@@ -438,8 +463,8 @@ Each type adds its own fields:
 | Type | Adds |
 |---|---|
 | Transfer | `counterparty`: the other account's number and its owner's full name. For a transfer between own accounts, the sender sees the recipient account |
-| Card Purchase | `merchantName`, `cardReference`, `cardLastFourDigits`, and `refundReference` once refunded |
-| Card Sale | `refundReference` once refunded. No card data |
+| Card Purchase | `authorizedAt`, `merchantName`, `cardReference`, `cardLastFourDigits`, and `refundReference` once refunded |
+| Card Sale | `authorizedAt`, and `refundReference` once refunded. No card data |
 | Card Refund | `merchantName`, `cardReference`, `cardLastFourDigits`, `purchaseReference` |
 | Sale Refund | `purchaseReference` |
 | Loan disbursement | `loanReference` |
@@ -455,19 +480,23 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 - Every card has a per-transaction limit and a daily limit, in the currency of its linked account.
 - New cards get the bank's default limits for that currency. Defaults and maximums are configured per currency under `card.limits` and validated at startup.
 - Customers can change both limits with `PUT /api/debit-cards/{cardReference}/spending-limits` (or `/api/credit-cards/...`), up to the bank maximum. Limits of closed or blocked cards can't be changed.
-- On a credit card, spending limits are separate from the credit limit and aren't checked against it. A purchase must fit all of them.
-- A purchase is checked against the amount actually debited, after any FX conversion. A purchase over either limit is rejected with `409 Conflict` and nothing is recorded.
+- On a credit card, spending limits are separate from the credit limit and aren't checked against it. A payment must fit all of them.
+- A payment is checked at authorization against the amount held, after any FX conversion. A payment over either limit is rejected with `409 Conflict` and nothing is recorded.
 - The day runs from midnight to midnight UTC.
-- Refunds don't give back daily limit.
+- Refunds, releases, and expiries don't give back daily limit.
 - Card responses include `spendingLimits` with both limits, `spentToday`, and the currency.
 
 ## Known limitations
 
 - Only purchases paid to a merchant account inside NeoBank can be refunded through the API. In real card networks, refunds of purchases at outside merchants reach the issuing bank through the network (for example Visa or Mastercard), not from the merchant; that path is not simulated.
 - Refunds are full refunds only.
+- An authorization is captured once, at most for the authorized amount. Incremental authorizations and several partial captures aren't supported.
+- Payments to merchants outside NeoBank are captured at once, because there is no card network to capture them later.
+- A cross-currency payment keeps the rates of its authorization, even if it is captured days later.
+- Authorizations made before the hold period was changed keep their original `expiresAt`.
 - FX rate locks and payoff quotes are kept in memory, so they are lost on restart and are not shared between application instances.
 - The daily card limit resets at midnight UTC for every customer; there is no per-customer time zone.
-- A purchase already in progress uses the limits it read. A limit change made at the same moment applies from the next purchase.
+- A payment already in progress uses the limits it read. A limit change made at the same moment applies from the next payment.
 - Interest is posted when the job closes the cycle. If the job was down, the catch-up posts it late, though the amounts are the same.
 - A late fee charged by a catch-up is posted after the next statement date, so it appears one statement later than usual.
 - The interest rate is the bank default per currency and can't be changed per account.
@@ -480,7 +509,7 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 
 ## Tests
 
-The test suite includes domain and service tests, controller tests, REST-client tests, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card purchases, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, and the transaction lists.
+The test suite includes domain and service tests, controller tests, REST-client tests, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, and the transaction lists.
 
 ```bash
 bash mvnw test

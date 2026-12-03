@@ -6,6 +6,7 @@ import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.card.CardRepository;
 import com.neobank.neobank.card.debit.DebitCardRepository;
 import com.neobank.neobank.card.limit.CardDailySpendRepository;
+import com.neobank.neobank.card.payment.CardAuthorizationRepository;
 import com.neobank.neobank.card.payment.CardPurchaseDetailsRepository;
 import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
@@ -67,6 +68,9 @@ public abstract class TransactionIntegrationTestSupport {
     protected CardDailySpendRepository cardDailySpendRepository;
 
     @Autowired
+    protected CardAuthorizationRepository cardAuthorizationRepository;
+
+    @Autowired
     protected CardPurchaseDetailsRepository cardPurchaseDetailsRepository;
 
     @Autowired
@@ -85,6 +89,7 @@ public abstract class TransactionIntegrationTestSupport {
         idempotencyRecordRepository.deleteAll();
         creditStatementRepository.deleteAll();
         cardRefundDetailsRepository.deleteAll();
+        cardAuthorizationRepository.deleteAll();
         cardPurchaseDetailsRepository.deleteAll();
         cardDailySpendRepository.deleteAll();
         cardRepository.deleteAll();
@@ -148,5 +153,11 @@ public abstract class TransactionIntegrationTestSupport {
     protected void creditAndSave(Account account, BigDecimal amount) {
         account.getLedgerAccount().credit(amount);
         ledgerAccountRepository.save(account.getLedgerAccount());
+    }
+
+    protected void holdAndSave(LedgerAccount ledgerAccount, BigDecimal amount) {
+        LedgerAccount current = ledgerAccountRepository.findById(ledgerAccount.getId()).orElseThrow();
+        current.hold(amount);
+        ledgerAccountRepository.save(current);
     }
 }

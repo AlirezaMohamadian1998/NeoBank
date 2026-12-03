@@ -69,6 +69,7 @@ public class CreditCardClosingService {
                         .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
 
         creditAccount.ensureOpen();
+        creditAccount.ensureNothingOnHold();
 
         LocalDate today = LocalDate.now(clock);
 
@@ -170,6 +171,7 @@ public class CreditCardClosingService {
         }
 
         creditAccount.ensureOpen();
+        creditAccount.ensureNothingOnHold();
 
         LocalDate today = LocalDate.now(clock);
 

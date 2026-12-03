@@ -572,4 +572,158 @@ class LedgerAccountTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(message);
     }
+
+    @Test
+    void newAccountStartsWithNothingHeld() {
+        assertThat(ledgerAccount.getHeldAmount()).isEqualByComparingTo(new BigDecimal("0.00"));
+    }
+
+    @Test
+    void holdReducesWhatCanBeSpentButNotTheBalance() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+
+        ledgerAccount.hold(new BigDecimal("80.00"));
+
+        assertThat(ledgerAccount.getBalance()).isEqualByComparingTo(new BigDecimal("100.00"));
+        assertThat(ledgerAccount.getHeldAmount()).isEqualByComparingTo(new BigDecimal("80.00"));
+        assertThat(ledgerAccount.getAvailableToSpend()).contains(new BigDecimal("20.00"));
+    }
+
+    @Test
+    void holdCanUseExactlyWhatIsLeftToSpend() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+        ledgerAccount.hold(new BigDecimal("80.00"));
+
+        ledgerAccount.hold(new BigDecimal("20.00"));
+
+        assertThat(ledgerAccount.getAvailableToSpend()).contains(new BigDecimal("0.00"));
+    }
+
+    @Test
+    void holdOverWhatIsLeftToSpendIsInsufficientFunds() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+        ledgerAccount.hold(new BigDecimal("80.00"));
+
+        assertThatThrownBy(() -> ledgerAccount.hold(new BigDecimal("20.01")))
+                .isInstanceOf(InsufficientFundsException.class);
+
+        assertThat(ledgerAccount.getHeldAmount()).isEqualByComparingTo(new BigDecimal("80.00"));
+    }
+
+    @Test
+    void debitCannotUseHeldMoneyEvenWhenTheBalanceCoversIt() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+        ledgerAccount.hold(new BigDecimal("80.00"));
+
+        assertThatThrownBy(() -> ledgerAccount.debit(new BigDecimal("50.00")))
+                .isInstanceOf(InsufficientFundsException.class);
+
+        ledgerAccount.debit(new BigDecimal("20.00"));
+
+        assertThat(ledgerAccount.getBalance()).isEqualByComparingTo(new BigDecimal("80.00"));
+    }
+
+    @Test
+    void creditHoldIsLimitedByTheMaximumBalance() {
+        LedgerAccount creditLedger = LedgerAccount.createNew(
+                "abcdef0123456789abcdef0123456789",
+                LedgerAccountType.ASSET,
+                CurrencyCode.TRY,
+                null,
+                new BigDecimal("1000.00")
+        );
+        creditLedger.debit(new BigDecimal("600.00"));
+        creditLedger.hold(new BigDecimal("150.00"));
+
+        assertThat(creditLedger.getAvailableToSpend()).contains(new BigDecimal("250.00"));
+
+        assertThatThrownBy(() -> creditLedger.hold(new BigDecimal("250.01")))
+                .isInstanceOf(CreditLimitExceededException.class)
+                .hasMessage("Amount exceeds the available credit of 250.00");
+    }
+
+    @Test
+    void repayingAnAssetLedgerIsNotLimitedByHolds() {
+        LedgerAccount creditLedger = LedgerAccount.createNew(
+                "abcdef0123456789abcdef0123456789",
+                LedgerAccountType.ASSET,
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                new BigDecimal("1000.00")
+        );
+        creditLedger.debit(new BigDecimal("100.00"));
+        creditLedger.hold(new BigDecimal("50.00"));
+
+        creditLedger.credit(new BigDecimal("100.00"));
+
+        assertThat(creditLedger.getBalance()).isEqualByComparingTo(new BigDecimal("0.00"));
+    }
+
+    @Test
+    void releaseHoldGivesBackWhatCanBeSpent() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+        ledgerAccount.hold(new BigDecimal("80.00"));
+
+        ledgerAccount.releaseHold(new BigDecimal("30.00"));
+
+        assertThat(ledgerAccount.getHeldAmount()).isEqualByComparingTo(new BigDecimal("50.00"));
+        assertThat(ledgerAccount.getAvailableToSpend()).contains(new BigDecimal("50.00"));
+    }
+
+    @Test
+    void releasingMoreThanTheHeldAmountIsRejected() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+        ledgerAccount.hold(new BigDecimal("80.00"));
+
+        assertThatThrownBy(() -> ledgerAccount.releaseHold(new BigDecimal("80.01")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Released amount exceeds the held amount");
+
+        assertThat(ledgerAccount.getHeldAmount()).isEqualByComparingTo(new BigDecimal("80.00"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            ", Amount must not be null",
+            "0, Amount must be greater than zero",
+            "10.001, Amount must not have more than 2 decimal places"
+    })
+    void holdAndReleaseRejectInvalidAmount(BigDecimal amount, String message) {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+
+        assertThatThrownBy(() -> ledgerAccount.hold(amount))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(message);
+
+        assertThatThrownBy(() -> ledgerAccount.releaseHold(amount))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(message);
+    }
+
+    @Test
+    void closedAccountRejectsHold() {
+        ledgerAccount.close();
+
+        assertThatThrownBy(() -> ledgerAccount.hold(new BigDecimal("10.00")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Ledger account is not active");
+    }
+
+    @Test
+    void accountWithActiveHoldsCannotClose() {
+        LedgerAccount loanLedger = LedgerAccount.createNew(
+                "abcdef0123456789abcdef0123456789",
+                LedgerAccountType.ASSET,
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
+        );
+        loanLedger.hold(new BigDecimal("10.00"));
+
+        assertThatThrownBy(loanLedger::close)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Ledger account cannot be closed with active holds");
+
+        assertThat(loanLedger.getStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
+    }
 }

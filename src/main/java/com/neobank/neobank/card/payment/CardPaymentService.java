@@ -10,13 +10,12 @@ import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.limit.CardDailySpendRaceException;
 import com.neobank.neobank.card.limit.CardDailySpendService;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
-import com.neobank.neobank.card.payment.dto.CardPurchaseResponse;
+import com.neobank.neobank.card.payment.dto.CardAuthorizationResponse;
 import com.neobank.neobank.fx.FxRateService;
 import com.neobank.neobank.idempotency.*;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccount;
-import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
@@ -28,10 +27,11 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -40,13 +40,13 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class CardPaymentService {
 
-    private final LedgerPostingService ledgerPostingService;
-
     private final FxRateService fxRateService;
 
     private final IdempotencyService idempotencyService;
 
-    private final CardPurchaseDetailsRepository cardPurchaseDetailsRepository;
+    private final CardAuthorizationRepository cardAuthorizationRepository;
+
+    private final CardAuthorizationService cardAuthorizationService;
 
     private final CardRepository cardRepository;
 
@@ -64,6 +64,8 @@ public class CardPaymentService {
 
     private final CardDailySpendService cardDailySpendService;
 
+    private final CardAuthorizationProperties cardAuthorizationProperties;
+
     @Transactional
     @Retryable(
             delay = 200,
@@ -77,7 +79,7 @@ public class CardPaymentService {
                     ConcurrencyFailureException.class
             }
     )
-    public CardPurchaseResponse makePurchase(
+    public CardAuthorizationResponse authorizePayment(
             String cardReference,
             CardPurchaseRequest request,
             String idempotencyKey,
@@ -126,19 +128,10 @@ public class CardPaymentService {
                 idempotencyService.findAndValidateRecord(idempotencyKey, customerEmail, requestHash);
 
         if(idempotencyRecord.isPresent()) {
-            CardPurchaseDetails existingCardPurchaseDetails =
-                    cardPurchaseDetailsRepository.findByBankTransaction_Reference(idempotencyRecord.get().getResultReference())
-                            .orElseThrow(() -> new IdempotencyResultNotFoundException("Idempotency result not found"));
-
-            BankTransaction existingTransaction = existingCardPurchaseDetails.getBankTransaction();
-
-            LedgerEntry existingEntry = existingTransaction.getEntries().stream()
-                    .filter(entry -> entry.getDirection() == EntryDirection.DEBIT)
-                    .findFirst()
-                    .orElseThrow();
-
-            return CardPaymentMapper
-                    .toCardPurchaseResponse(card, existingCardPurchaseDetails, existingEntry);
+            return CardPaymentMapper.toCardAuthorizationResponse(
+                    cardAuthorizationRepository.findByReference(idempotencyRecord.get().getResultReference())
+                            .orElseThrow(() -> new IdempotencyResultNotFoundException("Idempotency result not found"))
+            );
         }
 
         if(card.isExpired(YearMonth.now(clock))) {
@@ -148,14 +141,6 @@ public class CardPaymentService {
         if(card.getStatus() != CardStatus.ACTIVE) {
             throw new CardNotActiveException("Card must be active for purchase");
         }
-
-        BankTransaction bankTransaction = BankTransaction.createNew(
-                request.amount(),
-                request.currency(),
-                TransactionType.CARD_PURCHASE,
-                referenceGenerator.generate(),
-                normalizedNote.isEmpty() ? null : normalizedNote
-        );
 
         FxInfo fxInfo = null;
 
@@ -182,63 +167,38 @@ public class CardPaymentService {
                             )
                     )
             );
-
-            bankTransaction.addFxInfo(fxInfo);
         }
 
-        BigDecimal debitAmount = request.amount().multiply(
-                fxInfo == null
-                        ? BigDecimal.ONE
-                        : fxInfo.getRate(CurrencyContext.SOURCE)
-        ).setScale(2, RoundingMode.HALF_EVEN);
-
-        card.getLinkedLedgerAccount().ensureCanSpend(debitAmount);
-
-        cardDailySpendService.recordSpend(card, LocalDate.now(clock), debitAmount);
-
-        LedgerEntry sourceEntry = ledgerPostingService.post(
-                bankTransaction,
-                card.getLinkedLedgerAccount(),
-                EntryDirection.DEBIT,
-                debitAmount
-        );
-
-        ledgerPostingService.post(
-                bankTransaction,
+        CardAuthorization authorization = CardAuthorization.createNew(
+                referenceGenerator.generate(),
+                card,
                 destinationLedgerAccount,
-                EntryDirection.CREDIT,
-                request.amount().multiply(
-                        fxInfo == null
-                                ? BigDecimal.ONE
-                                : fxInfo.getRate(CurrencyContext.DESTINATION)
-                ).setScale(2, RoundingMode.HALF_EVEN)
+                request.merchantName(),
+                normalizedNote.isEmpty() ? null : normalizedNote,
+                request.amount(),
+                request.currency(),
+                fxInfo,
+                Instant.now(clock).truncatedTo(ChronoUnit.MICROS).plus(cardAuthorizationProperties.holdDuration())
         );
 
-        bankTransaction.complete();
+        cardDailySpendService.recordSpend(card, LocalDate.now(clock), authorization.getHeldAmount());
 
-        CardPurchaseDetails cardPurchaseDetails =
-                cardPurchaseDetailsRepository.save(
-                        CardPurchaseDetails.createNew(
-                                bankTransaction,
-                                request.merchantName(),
-                                cardReference,
-                                card.getLastFourDigits()
-                        )
-                );
+        cardAuthorizationRepository.save(authorization);
+
+        // An outside merchant has no way to capture later, so its payment is captured at once.
+        if(isExternalMerchant) {
+            cardAuthorizationService.capture(authorization, request.amount());
+        }
 
         idempotencyService.save(
                 IdempotencyRecord.createNew(
                         idempotencyKey,
                         requestHash,
                         card.getOwner(),
-                        bankTransaction.getReference()
+                        authorization.getReference()
                 )
         );
 
-        return CardPaymentMapper.toCardPurchaseResponse(
-                card,
-                cardPurchaseDetails,
-                sourceEntry
-        );
+        return CardPaymentMapper.toCardAuthorizationResponse(authorization);
     }
 }

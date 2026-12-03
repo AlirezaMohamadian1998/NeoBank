@@ -5,7 +5,6 @@ import com.neobank.neobank.card.credit.dto.CreditCardPayoutRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRepaymentResponse;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
-import com.neobank.neobank.card.payment.dto.CardPurchaseResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.creditaccount.CreditStatementService;
@@ -63,7 +62,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
         purchase(issued.cardReference(), account.getAccountNumber(), "100000.00", CurrencyCode.TRY, "2".repeat(32))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.linkedAccountNumber").value(issued.creditAccountNumber()))
-                .andExpect(jsonPath("$.balanceAfter").value(100000.00));
+                .andExpect(jsonPath("$.heldAmount").value(100000.00));
 
         purchase(issued.cardReference(), account.getAccountNumber(), "50000.01", CurrencyCode.TRY, "3".repeat(32))
                 .andExpect(status().isConflict())
@@ -76,12 +75,12 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
         mockMvc.perform(get("/api/credit-cards/{cardReference}", issued.cardReference())
                         .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.balance").value(150000.00))
+                .andExpect(jsonPath("$.balance").value(0.00))
                 .andExpect(jsonPath("$.availableCredit").value(0.00))
                 .andExpect(jsonPath("$.spendingLimits.spentToday").value(150000.00));
 
         assertThat(balanceOf(account.getAccountNumber()))
-                .isEqualByComparingTo("150000.00");
+                .isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -156,8 +155,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
     void repaymentFreesUpCreditAndShowsInTheSourceAccountHistory() throws Exception {
         CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
-        purchase(issued.cardReference(), account.getAccountNumber(), "150000.00", CurrencyCode.TRY, "2".repeat(32))
-                .andExpect(status().isCreated());
+        transactionReferenceOf(purchase(issued.cardReference(), account.getAccountNumber(), "150000.00", CurrencyCode.TRY, "2".repeat(32)));
 
         purchase(issued.cardReference(), account.getAccountNumber(), "0.01", CurrencyCode.TRY, "3".repeat(32))
                 .andExpect(status().isConflict())
@@ -195,8 +193,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
     void repayingTwiceWithSameIdempotencyKeyRepaysOnce() throws Exception {
         CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
-        purchase(issued.cardReference(), account.getAccountNumber(), "1000.00", CurrencyCode.TRY, "2".repeat(32))
-                .andExpect(status().isCreated());
+        transactionReferenceOf(purchase(issued.cardReference(), account.getAccountNumber(), "1000.00", CurrencyCode.TRY, "2".repeat(32)));
 
         CreditCardRepaymentResponse first = objectMapper.readValue(
                 repay(issued.cardReference(), "400.00", null, "3".repeat(32))
@@ -219,8 +216,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
     void repaymentOverTheOutstandingBalanceIsRejected() throws Exception {
         CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
-        purchase(issued.cardReference(), account.getAccountNumber(), "1000.00", CurrencyCode.TRY, "2".repeat(32))
-                .andExpect(status().isCreated());
+        transactionReferenceOf(purchase(issued.cardReference(), account.getAccountNumber(), "1000.00", CurrencyCode.TRY, "2".repeat(32)));
 
         repay(issued.cardReference(), "1000.01", null, "3".repeat(32))
                 .andExpect(status().isConflict())
@@ -235,12 +231,8 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
     void refundAfterFullRepaymentLeavesACreditBalance() throws Exception {
         CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
-        String purchaseReference = objectMapper.readValue(
-                purchase(issued.cardReference(), account.getAccountNumber(), "1000.00", CurrencyCode.TRY, "2".repeat(32))
-                        .andExpect(status().isCreated())
-                        .andReturn().getResponse().getContentAsString(),
-                CardPurchaseResponse.class
-        ).transactionReference();
+        String purchaseReference = transactionReferenceOf(
+                purchase(issued.cardReference(), account.getAccountNumber(), "1000.00", CurrencyCode.TRY, "2".repeat(32)));
 
         repay(issued.cardReference(), "1000.00", null, "3".repeat(32))
                 .andExpect(status().isCreated())
@@ -271,18 +263,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
         CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.USD, "1".repeat(32));
 
-        mockMvc.perform(post("/api/cards/{cardReference}/payments", issued.cardReference())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new CardPurchaseRequest(
-                                account.getAccountNumber(),
-                                CurrencyCode.USD,
-                                new BigDecimal("100.00"),
-                                null,
-                                "Test merchant"
-                        )))
-                        .header("Idempotency-Key", "2".repeat(32))
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
-                .andExpect(status().isCreated());
+        transactionReferenceOf(purchase(issued.cardReference(), account.getAccountNumber(), "100.00", CurrencyCode.USD, "2".repeat(32)));
 
         String lockId = fxRateService.createRateLock(CurrencyCode.USD, customer.getEmail()).lockId();
 
@@ -362,11 +343,33 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void payoutKeepsHeldCreditBack() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        giveCreditBalance(issued.cardReference(), "250.00");
+        holdAndSave(creditLedger(issued.cardReference()), new BigDecimal("100.00"));
+
+        payOut(issued.cardReference(), null, "2".repeat(32))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.debitedAmount").value(150.00))
+                .andExpect(jsonPath("$.creditCardBalanceAfter").value(-100.00));
+    }
+
+    @Test
+    void payoutWithAllCreditOnHoldIsRejected() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        giveCreditBalance(issued.cardReference(), "250.00");
+        holdAndSave(creditLedger(issued.cardReference()), new BigDecimal("250.00"));
+
+        payOut(issued.cardReference(), null, "2".repeat(32))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("There is no credit balance to pay out"));
+    }
+
+    @Test
     void payoutWithDebtIsRejected() throws Exception {
         CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
-        purchase(issued.cardReference(), account.getAccountNumber(), "100.00", CurrencyCode.TRY, "2".repeat(32))
-                .andExpect(status().isCreated());
+        transactionReferenceOf(purchase(issued.cardReference(), account.getAccountNumber(), "100.00", CurrencyCode.TRY, "2".repeat(32)));
 
         payOut(issued.cardReference(), null, "3".repeat(32))
                 .andExpect(status().isConflict())
@@ -409,6 +412,11 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
         repay(issued.cardReference(), "10.00", null, "3".repeat(32))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Credit account closed"));
+    }
+
+    private LedgerAccount creditLedger(String cardReference) {
+        return transactionTemplate.execute(status ->
+                creditCardRepository.findByCardReference(cardReference).orElseThrow().getCreditAccount().getLedgerAccount());
     }
 
     private ResultActions payOut(String cardReference, String lockId, String idempotencyKey) throws Exception {

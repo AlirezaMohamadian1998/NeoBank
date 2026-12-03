@@ -30,6 +30,8 @@ public record CardPurchaseHistoryResponse(
 
         Instant createdAt,
 
+        Instant authorizedAt,
+
         String merchantName,
 
         boolean refunded

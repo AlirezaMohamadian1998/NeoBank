@@ -57,6 +57,7 @@ class AccountControllerTest {
                 request.accountType(),
                 request.currency(),
                 BigDecimal.ZERO.setScale(2),
+                BigDecimal.ZERO.setScale(2),
                 Instant.parse("2026-08-12T12:00:00Z")
         );
 
@@ -137,6 +138,7 @@ class AccountControllerTest {
                 AccountType.CURRENT,
                 CurrencyCode.TRY,
                 BigDecimal.ZERO.setScale(2),
+                BigDecimal.ZERO.setScale(2),
                 Instant.parse("2026-08-12T12:00:00Z")
         );
 
@@ -145,6 +147,7 @@ class AccountControllerTest {
                 "Saving Account",
                 AccountType.SAVINGS,
                 CurrencyCode.USD,
+                BigDecimal.ZERO.setScale(2),
                 BigDecimal.ZERO.setScale(2),
                 Instant.parse("2026-08-12T12:00:00Z")
         );
@@ -176,6 +179,7 @@ class AccountControllerTest {
                 "Private Account",
                 AccountType.CURRENT,
                 CurrencyCode.TRY,
+                BigDecimal.ZERO.setScale(2),
                 BigDecimal.ZERO.setScale(2),
                 Instant.parse("2026-08-12T12:00:00Z")
         );

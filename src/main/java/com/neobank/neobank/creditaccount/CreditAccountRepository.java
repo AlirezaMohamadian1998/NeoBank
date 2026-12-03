@@ -17,6 +17,8 @@ import java.util.Optional;
 public interface CreditAccountRepository extends JpaRepository<CreditAccount, Long> {
     boolean existsByAccountNumber(String accountNumber);
 
+    boolean existsByAccountNumberAndCustomer_Email(String accountNumber, String email);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<CreditAccount> findAndLockById(Long id);
 

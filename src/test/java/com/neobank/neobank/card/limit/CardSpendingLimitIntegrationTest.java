@@ -2,7 +2,6 @@ package com.neobank.neobank.card.limit;
 
 import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsUpdateRequest;
-import com.neobank.neobank.card.payment.dto.CardPurchaseResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.ProviderRateCache;
@@ -91,7 +90,7 @@ class CardSpendingLimitIntegrationTest extends CardIntegrationTestSupport {
 
         purchase(CARD_REFERENCE, null, "2.00", CurrencyCode.USD, "1".repeat(32))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.debitedAmount").value(80.00));
+                .andExpect(jsonPath("$.heldAmount").value(80.00));
 
         assertThat(spentToday()).isEqualByComparingTo("80.00");
 
@@ -118,13 +117,8 @@ class CardSpendingLimitIntegrationTest extends CardIntegrationTestSupport {
     void refundDoesNotGiveBackDailyLimit() throws Exception {
         savedMerchantAccount("merchant@example.com", "98".repeat(7), "3".repeat(32), CurrencyCode.TRY);
 
-        String body = purchase(CARD_REFERENCE, "98".repeat(7), "100.00", CurrencyCode.TRY, "1".repeat(32))
-                .andExpect(status().isCreated())
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
-
-        String purchaseReference = objectMapper.readValue(body, CardPurchaseResponse.class).transactionReference();
+        String purchaseReference =
+                transactionReferenceOf(purchase(CARD_REFERENCE, "98".repeat(7), "100.00", CurrencyCode.TRY, "1".repeat(32)));
 
         refund("98".repeat(7), purchaseReference, "a".repeat(32), "merchant@example.com")
                 .andExpect(status().isCreated());

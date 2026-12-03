@@ -222,7 +222,9 @@ public class CreditCardBalanceService {
 
         creditAccount.ensureOpen();
 
-        BigDecimal amount = creditAccount.getLedgerAccount().getBalance().negate();
+        // held credit is kept back, so a later capture doesn't turn the paid-out credit into debt
+        BigDecimal amount = creditAccount.getLedgerAccount().getBalance().negate()
+                .subtract(creditAccount.getLedgerAccount().getHeldAmount());
 
         if(amount.signum() <= 0) {
             throw new NothingToPayOutException("There is no credit balance to pay out");

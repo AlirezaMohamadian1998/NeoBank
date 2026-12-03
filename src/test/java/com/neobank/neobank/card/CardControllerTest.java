@@ -4,7 +4,9 @@ import com.neobank.neobank.auth.SecurityConfig;
 import com.neobank.neobank.card.dto.CardTransactionFilter;
 import com.neobank.neobank.card.payment.CardPaymentService;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
-import com.neobank.neobank.card.payment.dto.CardPurchaseResponse;
+import com.neobank.neobank.card.payment.CardAuthorizationStatus;
+import com.neobank.neobank.card.payment.dto.CardAuthorizationResponse;
+import com.neobank.neobank.transaction.EntryDirection;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -53,7 +55,7 @@ class CardControllerTest {
     private JwtDecoder jwtDecoder;
 
     @Test
-    void makePaymentReturnsCreatedPurchaseForAuthenticatedJwt() throws Exception {
+    void authorizePaymentReturnsCreatedPurchaseForAuthenticatedJwt() throws Exception {
         String idempotencyKey = "1".repeat(32);
         String email = "customer@example.com";
         String cardReference = "2".repeat(32);
@@ -66,43 +68,49 @@ class CardControllerTest {
                 "Test merchant"
         );
 
-        CardPurchaseResponse response = new CardPurchaseResponse(
+        CardAuthorizationResponse response = new CardAuthorizationResponse(
                 "6".repeat(32),
+                CardAuthorizationStatus.AUTHORIZED,
+                EntryDirection.DEBIT,
                 request.amount(),
-                new BigDecimal("4000.00"),
                 CurrencyCode.USD,
+                new BigDecimal("4000.00"),
                 CurrencyCode.TRY,
-                new BigDecimal("6000.00"),
                 request.merchantName(),
                 "1234",
                 cardReference,
                 "12".repeat(7),
-                Instant.parse("2026-09-23T12:00:00Z")
+                Instant.parse("2026-09-23T12:00:00Z"),
+                Instant.parse("2026-09-30T12:00:00Z"),
+                null,
+                null
         );
 
-        given(cardPaymentService.makePurchase(cardReference, request, idempotencyKey, email))
+        given(cardPaymentService.authorizePayment(cardReference, request, idempotencyKey, email))
                 .willReturn(response);
 
-        makePayment(cardReference, request, idempotencyKey, email)
+        authorizePayment(cardReference, request, idempotencyKey, email)
                 .andExpect(status().isCreated())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.transactionReference").value(response.transactionReference()))
-                .andExpect(jsonPath("$.requestedAmount").value(100.00))
-                .andExpect(jsonPath("$.debitedAmount").value(4000.00))
-                .andExpect(jsonPath("$.requestedCurrency").value(CurrencyCode.USD.name()))
-                .andExpect(jsonPath("$.debitedCurrency").value(CurrencyCode.TRY.name()))
-                .andExpect(jsonPath("$.balanceAfter").value(6000.00))
+                .andExpect(jsonPath("$.authorizationReference").value(response.authorizationReference()))
+                .andExpect(jsonPath("$.status").value("AUTHORIZED"))
+                .andExpect(jsonPath("$.amount").value(100.00))
+                .andExpect(jsonPath("$.currency").value(CurrencyCode.USD.name()))
+                .andExpect(jsonPath("$.heldAmount").value(4000.00))
+                .andExpect(jsonPath("$.heldCurrency").value(CurrencyCode.TRY.name()))
                 .andExpect(jsonPath("$.merchantName").value(response.merchantName()))
                 .andExpect(jsonPath("$.cardLastFourDigits").value(response.cardLastFourDigits()))
                 .andExpect(jsonPath("$.cardReference").value(cardReference))
                 .andExpect(jsonPath("$.linkedAccountNumber").value(response.linkedAccountNumber()))
-                .andExpect(jsonPath("$.createdAt").value(response.createdAt().toString()));
+                .andExpect(jsonPath("$.authorizedAt").value(response.authorizedAt().toString()))
+                .andExpect(jsonPath("$.expiresAt").value(response.expiresAt().toString()))
+                .andExpect(jsonPath("$.purchaseReference").isEmpty());
 
-        verify(cardPaymentService).makePurchase(cardReference, request, idempotencyKey, email);
+        verify(cardPaymentService).authorizePayment(cardReference, request, idempotencyKey, email);
     }
 
     @Test
-    void makePaymentAcceptsExternalMerchantWithoutAccountNumberAndNote() throws Exception {
+    void authorizePaymentAcceptsExternalMerchantWithoutAccountNumberAndNote() throws Exception {
         String idempotencyKey = "1".repeat(32);
         String email = "customer@example.com";
         String cardReference = "2".repeat(32);
@@ -115,33 +123,38 @@ class CardControllerTest {
                 "Test merchant"
         );
 
-        CardPurchaseResponse response = new CardPurchaseResponse(
+        CardAuthorizationResponse response = new CardAuthorizationResponse(
                 "6".repeat(32),
-                request.amount(),
+                CardAuthorizationStatus.CAPTURED,
+                EntryDirection.DEBIT,
                 request.amount(),
                 CurrencyCode.TRY,
+                request.amount(),
                 CurrencyCode.TRY,
-                new BigDecimal("750.00"),
                 request.merchantName(),
                 "1234",
                 cardReference,
                 "12".repeat(7),
-                Instant.parse("2026-09-23T12:00:00Z")
+                Instant.parse("2026-09-23T12:00:00Z"),
+                Instant.parse("2026-09-30T12:00:00Z"),
+                request.amount(),
+                "7".repeat(32)
         );
 
-        given(cardPaymentService.makePurchase(cardReference, request, idempotencyKey, email))
+        given(cardPaymentService.authorizePayment(cardReference, request, idempotencyKey, email))
                 .willReturn(response);
 
-        makePayment(cardReference, request, idempotencyKey, email)
+        authorizePayment(cardReference, request, idempotencyKey, email)
                 .andExpect(status().isCreated())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.transactionReference").value(response.transactionReference()));
+                .andExpect(jsonPath("$.status").value("CAPTURED"))
+                .andExpect(jsonPath("$.purchaseReference").value(response.purchaseReference()));
 
-        verify(cardPaymentService).makePurchase(cardReference, request, idempotencyKey, email);
+        verify(cardPaymentService).authorizePayment(cardReference, request, idempotencyKey, email);
     }
 
     @Test
-    void makePaymentReturnsValidationProblemForInvalidRequest() throws Exception {
+    void authorizePaymentReturnsValidationProblemForInvalidRequest() throws Exception {
         String idempotencyKey = "1".repeat(32);
         String email = "customer@example.com";
         String cardReference = "2".repeat(32);
@@ -154,7 +167,7 @@ class CardControllerTest {
                 ""
         );
 
-        makePayment(cardReference, request, idempotencyKey, email)
+        authorizePayment(cardReference, request, idempotencyKey, email)
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Validation failed"))
@@ -171,7 +184,7 @@ class CardControllerTest {
     }
 
     @Test
-    void makePaymentRejectsInvalidCardReference() throws Exception {
+    void authorizePaymentRejectsInvalidCardReference() throws Exception {
         String idempotencyKey = "1".repeat(32);
         String email = "customer@example.com";
         String invalidCardReference = "Z".repeat(32);
@@ -184,7 +197,7 @@ class CardControllerTest {
                 "Test merchant"
         );
 
-        makePayment(invalidCardReference, request, idempotencyKey, email)
+        authorizePayment(invalidCardReference, request, idempotencyKey, email)
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Validation failed"))
@@ -196,7 +209,7 @@ class CardControllerTest {
     }
 
     @Test
-    void makePaymentReturnsUnauthorizedWithoutAuthentication() throws Exception {
+    void authorizePaymentReturnsUnauthorizedWithoutAuthentication() throws Exception {
         String idempotencyKey = "1".repeat(32);
         String cardReference = "2".repeat(32);
 
@@ -218,7 +231,7 @@ class CardControllerTest {
     }
 
     @Test
-    void makePaymentReturnsBadRequestWhenIdempotencyKeyHeaderIsMissing() throws Exception {
+    void authorizePaymentReturnsBadRequestWhenIdempotencyKeyHeaderIsMissing() throws Exception {
         String email = "customer@example.com";
         String cardReference = "2".repeat(32);
 
@@ -283,7 +296,7 @@ class CardControllerTest {
         verifyNoInteractions(cardTransactionService);
     }
 
-    private ResultActions makePayment(String cardReference, CardPurchaseRequest request, String idempotencyKey, String email) throws Exception {
+    private ResultActions authorizePayment(String cardReference, CardPurchaseRequest request, String idempotencyKey, String email) throws Exception {
         return mockMvc.perform(post("/api/cards/{cardReference}/payments", cardReference)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request))

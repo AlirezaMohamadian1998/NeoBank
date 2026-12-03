@@ -210,6 +210,20 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
     }
 
     @Test
+    void heldMoneyCannotPayInstallments() throws Exception {
+        today("2026-03-20T10:00:00Z");
+        creditAndSave(repaymentAccount, new BigDecimal("30000.00"));
+        holdAndSave(repaymentAccount.getLedgerAccount(), new BigDecimal("29999.00"));
+
+        pay(LoanRepaymentScope.DUE_AND_OVERDUE, IDEMPOTENCY_KEY)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Insufficient funds"));
+
+        assertThat(isPaid(1)).isFalse();
+        assertThat(balanceOf(repaymentAccount)).isEqualByComparingTo("30000.00");
+    }
+
+    @Test
     void payingTheLastInstallmentsPaysTheLoanOff() throws Exception {
         today("2026-07-15T10:00:00Z");
         creditAndSave(repaymentAccount, new BigDecimal("30000.00"));

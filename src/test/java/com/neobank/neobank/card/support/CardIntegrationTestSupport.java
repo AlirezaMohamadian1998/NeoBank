@@ -12,10 +12,13 @@ import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.debit.DebitCardRepository;
 import com.neobank.neobank.card.limit.CardDailySpendRepository;
 import com.neobank.neobank.card.limit.CardSpendingLimits;
+import com.neobank.neobank.card.payment.CardAuthorizationRepository;
 import com.neobank.neobank.card.payment.CardPurchaseDetailsRepository;
 import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
-import com.neobank.neobank.card.payment.dto.CardPurchaseResponse;
+import com.neobank.neobank.card.payment.dto.CardAuthorizationResponse;
+import com.neobank.neobank.card.payment.dto.CardCaptureRequest;
+import com.neobank.neobank.card.payment.dto.CardCaptureResponse;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
 import com.neobank.neobank.creditaccount.CreditStatementRepository;
 import com.neobank.neobank.customer.Customer;
@@ -50,6 +53,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -99,6 +103,9 @@ public abstract class CardIntegrationTestSupport {
     protected InternalAccountRepository internalAccountRepository;
 
     @Autowired
+    protected CardAuthorizationRepository cardAuthorizationRepository;
+
+    @Autowired
     protected CardPurchaseDetailsRepository cardPurchaseDetailsRepository;
 
     @Autowired
@@ -130,6 +137,7 @@ public abstract class CardIntegrationTestSupport {
         idempotencyRecordRepository.deleteAll();
         creditStatementRepository.deleteAll();
         cardRefundDetailsRepository.deleteAll();
+        cardAuthorizationRepository.deleteAll();
         cardPurchaseDetailsRepository.deleteAll();
         cardDailySpendRepository.deleteAll();
         cardRepository.deleteAll();
@@ -221,14 +229,61 @@ public abstract class CardIntegrationTestSupport {
                 .with(jwt().jwt(jwt -> jwt.subject(email))));
     }
 
+    // Captures an internal merchant's authorization in full, as its owner, so the purchase is completed.
     protected String transactionReferenceOf(ResultActions purchase) throws Exception {
+        CardAuthorizationResponse authorization = authorizationOf(purchase);
+
+        if(authorization.purchaseReference() != null) {
+            return authorization.purchaseReference();
+        }
+
+        Account merchantAccount = transactionTemplate.execute(status -> {
+            Account found = accountRepository.findByLedgerAccount_Id(
+                    cardAuthorizationRepository.findByReference(authorization.authorizationReference())
+                            .orElseThrow().getMerchantLedgerAccount().getId()
+            ).orElseThrow();
+            found.getCustomer().getEmail();
+            return found;
+        });
+
+        String body = capture(
+                merchantAccount.getAccountNumber(),
+                authorization.authorizationReference(),
+                authorization.amount().toPlainString(),
+                UUID.randomUUID().toString().replace("-", ""),
+                merchantAccount.getCustomer().getEmail()
+        )
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        return objectMapper.readValue(body, CardCaptureResponse.class).purchaseReference();
+    }
+
+    protected CardAuthorizationResponse authorizationOf(ResultActions purchase) throws Exception {
         String body = purchase
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
 
-        return objectMapper.readValue(body, CardPurchaseResponse.class).transactionReference();
+        return objectMapper.readValue(body, CardAuthorizationResponse.class);
+    }
+
+    protected ResultActions capture(
+            String merchantAccountNumber,
+            String authorizationReference,
+            String amount,
+            String idempotencyKey,
+            String email
+    ) throws Exception {
+        return mockMvc.perform(post("/api/accounts/{merchantAccountNumber}/card-authorizations/{authorizationReference}/capture",
+                        merchantAccountNumber, authorizationReference)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new CardCaptureRequest(new BigDecimal(amount))))
+                .header("Idempotency-Key", idempotencyKey)
+                .with(jwt().jwt(jwt -> jwt.subject(email))));
     }
 
     protected ResultActions refund(
@@ -302,5 +357,11 @@ public abstract class CardIntegrationTestSupport {
         ledgerAccount.debit(new BigDecimal("10000.00"));
 
         return InternalAccount.createNew(InternalAccountPurpose.SETTLEMENT, ledgerAccount);
+    }
+
+    protected void holdAndSave(LedgerAccount ledgerAccount, BigDecimal amount) {
+        LedgerAccount current = ledgerAccountRepository.findById(ledgerAccount.getId()).orElseThrow();
+        current.hold(amount);
+        ledgerAccountRepository.save(current);
     }
 }

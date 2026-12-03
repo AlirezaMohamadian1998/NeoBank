@@ -3,6 +3,7 @@ package com.neobank.neobank.transaction.history;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.card.payment.CardPurchaseDetails;
+import com.neobank.neobank.card.payment.CardAuthorizationRepository;
 import com.neobank.neobank.card.payment.CardPurchaseDetailsRepository;
 import com.neobank.neobank.card.payment.CardRefundDetails;
 import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
@@ -51,6 +52,9 @@ class TransactionHistoryServiceTest {
     private CardPurchaseDetailsRepository cardPurchaseDetailsRepository;
 
     @Mock
+    private CardAuthorizationRepository cardAuthorizationRepository;
+
+    @Mock
     private CardRefundDetailsRepository cardRefundDetailsRepository;
 
     @Mock
@@ -65,6 +69,7 @@ class TransactionHistoryServiceTest {
                 accountRepository,
                 new TransactionHistoryItemAssembler(
                         cardPurchaseDetailsRepository,
+                        cardAuthorizationRepository,
                         cardRefundDetailsRepository,
                         loanInstallmentRepository,
                         ledgerEntryRepository
@@ -176,8 +181,8 @@ class TransactionHistoryServiceTest {
 
         assertThat(response.getContent())
                 .containsExactly(
-                        TransactionHistoryMapper.toResponse(payerEntry, account.getAccountNumber(), Map.of(10L, cardPurchaseDetails), Map.of(), Map.of(), Map.of()),
-                        TransactionHistoryMapper.toResponse(depositEntry, account.getAccountNumber(), Map.of(), Map.of(), Map.of(), Map.of())
+                        TransactionHistoryMapper.toResponse(payerEntry, account.getAccountNumber(), Map.of(10L, cardPurchaseDetails), Map.of(), Map.of(), Map.of(), Map.of()),
+                        TransactionHistoryMapper.toResponse(depositEntry, account.getAccountNumber(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of())
                 );
 
         assertThat(response.getContent().get(0))

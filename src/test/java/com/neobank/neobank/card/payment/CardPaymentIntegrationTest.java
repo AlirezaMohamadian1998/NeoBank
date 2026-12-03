@@ -4,7 +4,7 @@ import com.neobank.neobank.account.Account;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
-import com.neobank.neobank.card.payment.dto.CardPurchaseResponse;
+import com.neobank.neobank.card.payment.dto.CardAuthorizationResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.card.support.TestCardLimits;
 import com.neobank.neobank.customer.Customer;
@@ -21,6 +21,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.YearMonth;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,29 +62,28 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
         MvcResult mvcResult = purchase("2".repeat(32), request, "1".repeat(32), customer.getEmail())
                 .andExpect(status().isCreated())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.transactionReference").isNotEmpty())
-                .andExpect(jsonPath("$.requestedAmount").isNotEmpty())
-                .andExpect(jsonPath("$.debitedAmount").isNotEmpty())
-                .andExpect(jsonPath("$.requestedCurrency").isNotEmpty())
-                .andExpect(jsonPath("$.debitedCurrency").isNotEmpty())
-                .andExpect(jsonPath("$.balanceAfter").isNotEmpty())
-                .andExpect(jsonPath("$.merchantName").isNotEmpty())
-                .andExpect(jsonPath("$.cardLastFourDigits").isNotEmpty())
-                .andExpect(jsonPath("$.cardReference").isNotEmpty())
-                .andExpect(jsonPath("$.linkedAccountNumber").isNotEmpty())
-                .andExpect(jsonPath("$.createdAt").isNotEmpty())
+                .andExpect(jsonPath("$.authorizationReference").isNotEmpty())
+                .andExpect(jsonPath("$.status").value("CAPTURED"))
+                .andExpect(jsonPath("$.amount").value(250.00))
+                .andExpect(jsonPath("$.currency").value("TRY"))
+                .andExpect(jsonPath("$.heldAmount").value(250.00))
+                .andExpect(jsonPath("$.heldCurrency").value("TRY"))
+                .andExpect(jsonPath("$.merchantName").value("Test merchant"))
+                .andExpect(jsonPath("$.cardLastFourDigits").value(debitCard.getLastFourDigits()))
+                .andExpect(jsonPath("$.cardReference").value("2".repeat(32)))
+                .andExpect(jsonPath("$.linkedAccountNumber").value(account.getAccountNumber()))
+                .andExpect(jsonPath("$.authorizedAt").isNotEmpty())
+                .andExpect(jsonPath("$.expiresAt").isNotEmpty())
+                .andExpect(jsonPath("$.purchaseReference").isNotEmpty())
                 .andExpect(jsonPath("$.id").doesNotHaveJsonPath())
-                .andExpect(jsonPath("$.bankTransaction").doesNotHaveJsonPath())
-                .andExpect(jsonPath("$.fundingAccount").doesNotHaveJsonPath())
-                .andExpect(jsonPath("$.ledgerAccount").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.card").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.merchantLedgerAccount").doesNotHaveJsonPath())
                 .andReturn();
 
-        CardPurchaseResponse response = objectMapper.readValue(mvcResult.getResponse().getContentAsString(), CardPurchaseResponse.class);
+        CardAuthorizationResponse response = objectMapper.readValue(mvcResult.getResponse().getContentAsString(), CardAuthorizationResponse.class);
 
-        mockMvc.perform(get("/api/accounts/{accountNumber}", account.getAccountNumber())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.balance").value(9750.00));
+        assertThat(Duration.between(response.authorizedAt(), response.expiresAt()))
+                .isCloseTo(Duration.ofDays(7), Duration.ofSeconds(1));
 
         Account savedAccount = accountRepository.findByAccountNumberAndCustomer_Email(account.getAccountNumber(), customer.getEmail())
                 .orElseThrow();
@@ -93,6 +93,9 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
 
         assertThat(savedAccount.getBalance())
                 .isEqualByComparingTo("9750.00");
+
+        assertThat(savedAccount.getLedgerAccount().getHeldAmount())
+                .isEqualByComparingTo("0.00");
 
         assertThat(settlementAccount.getBalance())
                 .isEqualByComparingTo("9750.00");
@@ -106,43 +109,10 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
         assertThat(cardPurchaseDetailsRepository.count())
                 .isOne();
 
-        assertThat(idempotencyRecordRepository.count())
-                .isOne();
-
         BankTransaction savedTransaction = bankTransactionRepository.findAll().getFirst();
 
-        assertThat(response.transactionReference())
+        assertThat(response.purchaseReference())
                 .isEqualTo(savedTransaction.getReference());
-
-        assertThat(response.requestedAmount())
-                .isEqualByComparingTo(request.amount());
-
-        assertThat(response.debitedAmount())
-                .isEqualByComparingTo(request.amount());
-
-        assertThat(response.requestedCurrency())
-                .isSameAs(CurrencyCode.TRY);
-
-        assertThat(response.debitedCurrency())
-                .isSameAs(CurrencyCode.TRY);
-
-        assertThat(response.balanceAfter())
-                .isEqualByComparingTo(savedAccount.getBalance());
-
-        assertThat(response.merchantName())
-                .isEqualTo(request.merchantName());
-
-        assertThat(response.cardLastFourDigits())
-                .isEqualTo(debitCard.getLastFourDigits());
-
-        assertThat(response.cardReference())
-                .isEqualTo("2".repeat(32));
-
-        assertThat(response.linkedAccountNumber())
-                .isEqualTo(account.getAccountNumber());
-
-        assertThat(response.createdAt())
-                .isEqualTo(savedTransaction.getCreatedAt());
 
         assertThat(savedTransaction.getTransactionType())
                 .isSameAs(TransactionType.CARD_PURCHASE);
@@ -152,9 +122,6 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
 
         assertThat(savedTransaction.getRequestedAmount())
                 .isEqualByComparingTo(request.amount());
-
-        assertThat(savedTransaction.getRequestedCurrency())
-                .isSameAs(request.currency());
 
         assertThat(savedTransaction.getNote())
                 .isEqualTo(request.note());
@@ -172,9 +139,6 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
             assertThat(savedDetails.getCardLastFourDigits())
                     .isEqualTo(debitCard.getLastFourDigits());
 
-            assertThat(savedDetails.getBankTransaction().getId())
-                    .isEqualTo(savedTransaction.getId());
-
             assertThat(savedDetails.getBankTransaction().getEntries())
                     .extracting(LedgerEntry::getDirection, entry -> entry.getLedgerAccount().getId())
                     .containsExactlyInAnyOrder(
@@ -184,6 +148,15 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
 
             assertThat(bankTransactionRepository.findById(savedTransaction.getId()).orElseThrow().getFxInfo())
                     .isNull();
+
+            CardAuthorization authorization = cardAuthorizationRepository.findByReference(response.authorizationReference())
+                    .orElseThrow();
+
+            assertThat(authorization.getStatus())
+                    .isSameAs(CardAuthorizationStatus.CAPTURED);
+
+            assertThat(authorization.getPurchaseTransaction().getId())
+                    .isEqualTo(savedTransaction.getId());
         });
 
         IdempotencyRecord idempotencyRecord = idempotencyRecordRepository.findAll().getFirst();
@@ -192,7 +165,47 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
                 .isEqualTo("1".repeat(32));
 
         assertThat(idempotencyRecord.getResultReference())
-                .isEqualTo(savedTransaction.getReference());
+                .isEqualTo(response.authorizationReference());
+    }
+
+    @Test
+    void paymentToMerchantAccountOnlyHoldsTheMoneyUntilTheMerchantCaptures() throws Exception {
+        Account merchantAccount = savedMerchantAccount("merchant@example.com", "98".repeat(7), "3".repeat(32), CurrencyCode.TRY);
+
+        CardAuthorizationResponse response = authorizationOf(
+                purchase("2".repeat(32), "98".repeat(7), "800.00", CurrencyCode.TRY, "1".repeat(32)));
+
+        assertThat(response.status())
+                .isSameAs(CardAuthorizationStatus.AUTHORIZED);
+
+        assertThat(response.heldAmount())
+                .isEqualByComparingTo("800.00");
+
+        assertThat(response.purchaseReference())
+                .isNull();
+
+        Account savedAccount = accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow();
+
+        assertThat(savedAccount.getBalance())
+                .isEqualByComparingTo("10000.00");
+
+        assertThat(savedAccount.getLedgerAccount().getHeldAmount())
+                .isEqualByComparingTo("800.00");
+
+        assertThat(balanceOf(merchantAccount.getAccountNumber()))
+                .isEqualByComparingTo("0.00");
+
+        mockMvc.perform(get("/api/accounts/{accountNumber}", account.getAccountNumber())
+                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.balance").value(10000.00))
+                .andExpect(jsonPath("$.availableBalance").value(9200.00));
+
+        assertThat(bankTransactionRepository.count())
+                .isZero();
+
+        assertThat(cardPurchaseDetailsRepository.count())
+                .isZero();
     }
 
     @Test
@@ -202,35 +215,29 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
         given(providerRateCache.getLatestRates())
                 .willReturn(usdBasedRates("40.00"));
 
-        CardPurchaseRequest request = new CardPurchaseRequest(
-                "98".repeat(7),
-                CurrencyCode.USD,
-                new BigDecimal("100.00"),
-                "Test",
-                "Test merchant"
-        );
+        CardAuthorizationResponse response = authorizationOf(
+                purchase("2".repeat(32), "98".repeat(7), "100.00", CurrencyCode.USD, "1".repeat(32)));
 
-        MvcResult mvcResult = purchase("2".repeat(32), request, "1".repeat(32), customer.getEmail())
-                .andExpect(status().isCreated())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andReturn();
-
-        CardPurchaseResponse response = objectMapper.readValue(mvcResult.getResponse().getContentAsString(), CardPurchaseResponse.class);
-
-        assertThat(response.requestedAmount())
+        assertThat(response.amount())
                 .isEqualByComparingTo("100.00");
 
-        assertThat(response.requestedCurrency())
+        assertThat(response.currency())
                 .isSameAs(CurrencyCode.USD);
 
-        assertThat(response.debitedAmount())
+        assertThat(response.heldAmount())
                 .isEqualByComparingTo("4000.00");
 
-        assertThat(response.debitedCurrency())
+        assertThat(response.heldCurrency())
                 .isSameAs(CurrencyCode.TRY);
 
-        assertThat(response.balanceAfter())
-                .isEqualByComparingTo("6000.00");
+        // the rate moves after authorization, but the capture still uses the one fixed at authorization
+        given(providerRateCache.getLatestRates())
+                .willReturn(usdBasedRates("45.00"));
+
+        capture("98".repeat(7), response.authorizationReference(), "100.00", "2".repeat(32), "merchant@example.com")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.creditedAmount").value(100.00))
+                .andExpect(jsonPath("$.creditedCurrency").value("USD"));
 
         assertThat(balanceOf(account.getAccountNumber()))
                 .isEqualByComparingTo("6000.00");
@@ -245,10 +252,15 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
                 .isEqualByComparingTo("10000.00");
 
         transactionTemplate.executeWithoutResult(status -> {
-            BankTransaction savedTransaction = bankTransactionRepository.findByReference(response.transactionReference())
+            CardAuthorization authorization = cardAuthorizationRepository.findByReference(response.authorizationReference())
                     .orElseThrow();
 
+            BankTransaction savedTransaction = authorization.getPurchaseTransaction();
+
             FxInfo savedFxInfo = savedTransaction.getFxInfo();
+
+            assertThat(savedFxInfo.getId())
+                    .isEqualTo(authorization.getFxInfo().getId());
 
             assertThat(savedFxInfo.getLockId())
                     .isNull();
@@ -261,14 +273,8 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
                             tuple(CurrencyContext.DESTINATION, CurrencyCode.USD)
                     );
 
-            assertThat(savedFxInfo.getRate(CurrencyContext.REQUEST))
-                    .isEqualByComparingTo(BigDecimal.ONE);
-
             assertThat(savedFxInfo.getRate(CurrencyContext.SOURCE))
                     .isEqualByComparingTo("40.00");
-
-            assertThat(savedFxInfo.getRate(CurrencyContext.DESTINATION))
-                    .isEqualByComparingTo(BigDecimal.ONE);
 
             assertThat(savedTransaction.getEntries())
                     .extracting(LedgerEntry::getDirection, LedgerEntry::getCurrency, LedgerEntry::getAmount)
@@ -297,8 +303,8 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(status().isCreated())
                 .andReturn();
 
-        CardPurchaseResponse firstResponse = objectMapper.readValue(firstMvcResult.getResponse().getContentAsString(), CardPurchaseResponse.class);
-        CardPurchaseResponse secondResponse = objectMapper.readValue(secondMvcResult.getResponse().getContentAsString(), CardPurchaseResponse.class);
+        CardAuthorizationResponse firstResponse = objectMapper.readValue(firstMvcResult.getResponse().getContentAsString(), CardAuthorizationResponse.class);
+        CardAuthorizationResponse secondResponse = objectMapper.readValue(secondMvcResult.getResponse().getContentAsString(), CardAuthorizationResponse.class);
 
         assertThat(secondResponse)
                 .isEqualTo(firstResponse);
@@ -342,8 +348,8 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(status().isCreated())
                 .andReturn();
 
-        CardPurchaseResponse firstResponse = objectMapper.readValue(firstMvcResult.getResponse().getContentAsString(), CardPurchaseResponse.class);
-        CardPurchaseResponse replayResponse = objectMapper.readValue(replayMvcResult.getResponse().getContentAsString(), CardPurchaseResponse.class);
+        CardAuthorizationResponse firstResponse = objectMapper.readValue(firstMvcResult.getResponse().getContentAsString(), CardAuthorizationResponse.class);
+        CardAuthorizationResponse replayResponse = objectMapper.readValue(replayMvcResult.getResponse().getContentAsString(), CardAuthorizationResponse.class);
 
         assertThat(replayResponse)
                 .isEqualTo(firstResponse);
@@ -501,6 +507,9 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
         assertThat(cardPurchaseDetailsRepository.count())
                 .isZero();
 
+        assertThat(cardAuthorizationRepository.count())
+                .isZero();
+
         assertThat(idempotencyRecordRepository.count())
                 .isZero();
     }
@@ -517,8 +526,7 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
                 "Test merchant"
         );
 
-        purchase("2".repeat(32), request, "1".repeat(32), customer.getEmail())
-                .andExpect(status().isCreated());
+        transactionReferenceOf(purchase("2".repeat(32), request, "1".repeat(32), customer.getEmail()));
 
         mockMvc.perform(get("/api/transactions")
                         .param("type", "CARD_PURCHASE")

@@ -71,7 +71,7 @@ class TransactionHistoryMapperTest {
         ReflectionTestUtils.setField(entry, "createdAt", Instant.parse("2026-09-16T12:00:00Z"));
 
         TransactionHistoryItem item =
-                TransactionHistoryMapper.toResponse(entry, "12345678901234", Map.of(), Map.of(), Map.of(), Map.of());
+                TransactionHistoryMapper.toResponse(entry, "12345678901234", Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
 
         assertThat(item)
                 .isInstanceOf(TransactionHistoryResponse.class);
@@ -173,13 +173,26 @@ class TransactionHistoryMapperTest {
                 Map.of(1L, cardPurchaseDetails),
                 Map.of(),
                 Map.of(),
-                Map.of()
+                Map.of(),
+                Map.of(1L, Instant.parse("2026-09-15T08:00:00Z"))
         );
 
         assertThat(item)
                 .isInstanceOf(CardPurchaseHistoryResponse.class);
 
         CardPurchaseHistoryResponse result = (CardPurchaseHistoryResponse) item;
+
+        assertThat(result.authorizedAt())
+                .isEqualTo(Instant.parse("2026-09-15T08:00:00Z"));
+
+        ReflectionTestUtils.setField(transaction, "createdAt", Instant.parse("2026-09-16T12:00:00Z"));
+
+        CardPurchaseHistoryResponse withoutAuthorization = (CardPurchaseHistoryResponse) TransactionHistoryMapper.toResponse(
+                payerEntry, "12".repeat(7), Map.of(1L, cardPurchaseDetails), Map.of(), Map.of(), Map.of(), Map.of());
+
+        assertThat(withoutAuthorization.authorizedAt())
+                .as("a purchase from before authorizations was authorized when it was made")
+                .isEqualTo(Instant.parse("2026-09-16T12:00:00Z"));
 
         assertThat(result.accountNumber())
                 .isEqualTo("12".repeat(7));
@@ -249,7 +262,7 @@ class TransactionHistoryMapperTest {
                 fundingLedgerAccount
         );
 
-        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(payerEntry, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
+        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(payerEntry, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Card purchase details not found for transaction " + "3".repeat(32));
     }
@@ -286,6 +299,7 @@ class TransactionHistoryMapperTest {
                 "12".repeat(7),
                 Map.of(),
                 Map.of(2L, cardRefundDetails),
+                Map.of(),
                 Map.of(),
                 Map.of()
         );
@@ -325,7 +339,7 @@ class TransactionHistoryMapperTest {
                 "9".repeat(32), new BigDecimal("250.00"), new BigDecimal("1000.00"), EntryDirection.CREDIT, fundingLedgerAccount
         );
 
-        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(refundCredit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
+        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(refundCredit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Card refund details not found for transaction " + "7".repeat(32));
     }
@@ -350,7 +364,7 @@ class TransactionHistoryMapperTest {
         }
 
         TransactionHistoryItem item = TransactionHistoryMapper.toResponse(
-                saleCredit, "98".repeat(7), Map.of(1L, cardPurchaseDetails), Map.of(), Map.of(), Map.of()
+                saleCredit, "98".repeat(7), Map.of(1L, cardPurchaseDetails), Map.of(), Map.of(), Map.of(), Map.of()
         );
 
         assertThat(item).isInstanceOf(CardSaleHistoryResponse.class);
@@ -386,7 +400,7 @@ class TransactionHistoryMapperTest {
         CardRefundDetails cardRefundDetails = CardRefundDetails.createNew(refund, cardPurchaseDetails);
 
         TransactionHistoryItem item = TransactionHistoryMapper.toResponse(
-                refundDebit, "98".repeat(7), Map.of(), Map.of(2L, cardRefundDetails), Map.of(), Map.of()
+                refundDebit, "98".repeat(7), Map.of(), Map.of(2L, cardRefundDetails), Map.of(), Map.of(), Map.of()
         );
 
         assertThat(item).isInstanceOf(SaleRefundHistoryResponse.class);
@@ -434,7 +448,7 @@ class TransactionHistoryMapperTest {
         );
 
         TransactionHistoryItem item = TransactionHistoryMapper.toResponse(
-                debit, "12".repeat(7), Map.of(), Map.of(), Map.of(8L, secondInstallment), Map.of()
+                debit, "12".repeat(7), Map.of(), Map.of(), Map.of(8L, secondInstallment), Map.of(), Map.of()
         );
 
         assertThat(item).isInstanceOf(LoanRepaymentHistoryResponse.class);
@@ -455,7 +469,7 @@ class TransactionHistoryMapperTest {
                 LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY, BigDecimal.ZERO, null)
         );
 
-        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(debit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
+        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(debit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Loan installment not found for transaction " + "3".repeat(32));
     }
@@ -473,7 +487,7 @@ class TransactionHistoryMapperTest {
         ReflectionTestUtils.setField(entry, "id", 5L);
 
         TransactionHistoryItem item = TransactionHistoryMapper.toResponse(
-                entry, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(5L, "Grace Hopper")
+                entry, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(5L, "Grace Hopper"), Map.of()
         );
 
         assertThat(item).isInstanceOf(TransferHistoryResponse.class);
@@ -502,7 +516,7 @@ class TransactionHistoryMapperTest {
         );
         ReflectionTestUtils.setField(entry, "id", 5L);
 
-        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(entry, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
+        assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(entry, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Transfer counterparty not found for transaction " + "3".repeat(32));
     }

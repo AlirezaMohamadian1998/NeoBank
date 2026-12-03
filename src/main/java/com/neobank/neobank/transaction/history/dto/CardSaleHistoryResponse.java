@@ -30,6 +30,8 @@ public record CardSaleHistoryResponse(
 
         Instant createdAt,
 
+        Instant authorizedAt,
+
         boolean refunded
 ) implements TransactionHistoryItem {
 }

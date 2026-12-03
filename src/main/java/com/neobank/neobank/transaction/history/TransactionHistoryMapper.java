@@ -16,6 +16,7 @@ import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryResponse;
 import com.neobank.neobank.transaction.history.dto.TransferHistoryResponse;
 
+import java.time.Instant;
 import java.util.Map;
 
 public class TransactionHistoryMapper {
@@ -25,7 +26,8 @@ public class TransactionHistoryMapper {
             Map<Long, CardPurchaseDetails> cardPurchaseDetailsByTransactionId,
             Map<Long, CardRefundDetails> cardRefundDetailsByTransactionId,
             Map<Long, LoanInstallment> loanInstallmentsByRepaymentTransactionId,
-            Map<Long, String> counterpartyNamesByEntryId
+            Map<Long, String> counterpartyNamesByEntryId,
+            Map<Long, Instant> authorizedAtByPurchaseTransactionId
     ) {
         if(entry.getBankTransaction().getTransactionType() == TransactionType.CARD_PURCHASE) {
             CardPurchaseDetails cardPurchaseDetails = cardPurchaseDetailsByTransactionId.get(entry.getBankTransaction().getId());
@@ -37,6 +39,10 @@ public class TransactionHistoryMapper {
             }
 
             boolean refunded = entry.getBankTransaction().getStatus() == TransactionStatus.REFUNDED;
+
+            // purchases made before authorizations existed were authorized and captured at once
+            Instant authorizedAt = authorizedAtByPurchaseTransactionId.getOrDefault(
+                    entry.getBankTransaction().getId(), entry.getBankTransaction().getCreatedAt());
 
             // The credit side of a card purchase is the merchant's sale.
             if(entry.getDirection() == EntryDirection.CREDIT) {
@@ -52,6 +58,7 @@ public class TransactionHistoryMapper {
                         entry.getBankTransaction().getRequestedCurrency(),
                         entry.getBalanceAfter(),
                         entry.getCreatedAt(),
+                        authorizedAt,
                         refunded
                 );
             }
@@ -68,6 +75,7 @@ public class TransactionHistoryMapper {
                     entry.getBankTransaction().getRequestedCurrency(),
                     entry.getBalanceAfter(),
                     entry.getCreatedAt(),
+                    authorizedAt,
                     cardPurchaseDetails.getMerchantName(),
                     refunded
             );
