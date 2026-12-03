@@ -1,0 +1,271 @@
+package com.neobank.neobank.card.payment;
+
+import com.neobank.neobank.account.Account;
+import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
+import com.neobank.neobank.card.support.CardIntegrationTestSupport;
+import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.card.support.TestCardLimits;
+import com.neobank.neobank.shared.MutableClock;
+import com.neobank.neobank.shared.MutableClockConfiguration;
+import com.neobank.neobank.shared.money.CurrencyCode;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.web.servlet.ResultActions;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@Import(MutableClockConfiguration.class)
+class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
+
+    private static final String CARD_REFERENCE = "2".repeat(32);
+
+    private static final String MERCHANT_ACCOUNT_NUMBER = "98".repeat(7);
+
+    private static final String MERCHANT_EMAIL = "merchant@example.com";
+
+    @Autowired
+    private MutableClock mutableClock;
+
+    @Autowired
+    private CardAuthorizationService cardAuthorizationService;
+
+    private String captured;
+
+    private String released;
+
+    private String authorized;
+
+    @BeforeEach
+    void authorizeThree() throws Exception {
+        mutableClock.setInstant(Instant.parse("2026-03-01T10:00:00Z"));
+
+        account.getLedgerAccount().credit(new BigDecimal("1000.00"));
+        ledgerAccountRepository.save(account.getLedgerAccount());
+
+        savedActiveDebitCard(CARD_REFERENCE, TestCardLimits.generous());
+        savedMerchantAccount(MERCHANT_EMAIL, MERCHANT_ACCOUNT_NUMBER, "3".repeat(32), CurrencyCode.TRY);
+
+        captured = authorize(MERCHANT_ACCOUNT_NUMBER, "300.00", "1".repeat(32));
+        capture(MERCHANT_ACCOUNT_NUMBER, captured, "250.00", "a".repeat(32), MERCHANT_EMAIL)
+                .andExpect(status().isCreated());
+
+        mutableClock.advance(Duration.ofHours(1));
+        released = authorize(MERCHANT_ACCOUNT_NUMBER, "200.00", "2".repeat(32));
+        cardAuthorizationService.releaseForMerchant(MERCHANT_ACCOUNT_NUMBER, released, MERCHANT_EMAIL);
+
+        mutableClock.advance(Duration.ofHours(1));
+        authorized = authorize(MERCHANT_ACCOUNT_NUMBER, "100.00", "3".repeat(32));
+    }
+
+    @AfterEach
+    void resetClock() {
+        mutableClock.reset();
+    }
+
+    @Test
+    void cardholderSeesOutgoingAuthorizationsNewestFirstWithTheHeldAmount() throws Exception {
+        list(customer.getEmail(), null, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(3))
+                .andExpect(jsonPath("$.content[0].authorizationReference").value(authorized))
+                .andExpect(jsonPath("$.content[0].direction").value("DEBIT"))
+                .andExpect(jsonPath("$.content[0].status").value("AUTHORIZED"))
+                .andExpect(jsonPath("$.content[0].heldAmount").value(100.00))
+                .andExpect(jsonPath("$.content[0].heldCurrency").value("TRY"))
+                .andExpect(jsonPath("$.content[0].cardReference").value(CARD_REFERENCE))
+                .andExpect(jsonPath("$.content[0].authorizedAt").value("2026-03-01T12:00:00Z"))
+                .andExpect(jsonPath("$.content[0].expiresAt").value("2026-03-08T12:00:00Z"))
+                .andExpect(jsonPath("$.content[1].authorizationReference").value(released))
+                .andExpect(jsonPath("$.content[1].status").value("RELEASED"))
+                .andExpect(jsonPath("$.content[2].authorizationReference").value(captured))
+                .andExpect(jsonPath("$.content[2].capturedAmount").value(250.00))
+                .andExpect(jsonPath("$.content[2].purchaseReference").isNotEmpty());
+    }
+
+    @Test
+    void merchantSeesIncomingAuthorizationsWithoutTheCustomersDetails() throws Exception {
+        list(MERCHANT_EMAIL, null, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(3))
+                .andExpect(jsonPath("$.content[0].authorizationReference").value(authorized))
+                .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
+                .andExpect(jsonPath("$.content[0].amount").value(100.00))
+                .andExpect(jsonPath("$.content[0].capturedAmount").isEmpty())
+                .andExpect(jsonPath("$.content[2].authorizationReference").value(captured))
+                .andExpect(jsonPath("$.content[2].capturedAmount").value(250.00))
+                .andExpect(jsonPath("$.content[2].purchaseReference").isNotEmpty())
+                .andExpect(jsonPath("$.content[2].cardLastFourDigits").isNotEmpty())
+                .andExpect(jsonPath("$.content[2].heldAmount").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.content[2].cardReference").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.content[2].linkedAccountNumber").doesNotHaveJsonPath());
+    }
+
+    @Test
+    void directionFilterKeepsOnlyOneSide() throws Exception {
+        list(customer.getEmail(), "CREDIT", null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(0));
+
+        list(MERCHANT_EMAIL, "DEBIT", null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(0));
+
+        list(MERCHANT_EMAIL, "CREDIT", null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(3));
+    }
+
+    @Test
+    void statusFilterKeepsOnlyThatStatus() throws Exception {
+        list(MERCHANT_EMAIL, null, "AUTHORIZED")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].authorizationReference").value(authorized));
+
+        list(customer.getEmail(), null, "CAPTURED")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].authorizationReference").value(captured));
+    }
+
+    @Test
+    void paymentIntoOwnAccountIsListedOnceAsOutgoing() throws Exception {
+        accountRepository.save(Account.createNew(
+                "55".repeat(7), "5".repeat(32), "shop", AccountType.CURRENT, customer, CurrencyCode.TRY));
+
+        String own = authorize("55".repeat(7), "50.00", "4".repeat(32));
+
+        list(customer.getEmail(), null, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(4))
+                .andExpect(jsonPath("$.content[0].authorizationReference").value(own))
+                .andExpect(jsonPath("$.content[0].direction").value("DEBIT"));
+
+        list(customer.getEmail(), "CREDIT", null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(0));
+
+        listForAccount(customer.getEmail(), "55".repeat(7))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].authorizationReference").value(own))
+                .andExpect(jsonPath("$.content[0].direction").value("CREDIT"));
+
+        listForAccount(customer.getEmail(), account.getAccountNumber())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(4))
+                .andExpect(jsonPath("$.content[0].authorizationReference").value(own))
+                .andExpect(jsonPath("$.content[0].direction").value("DEBIT"));
+    }
+
+    @Test
+    void accountFilterKeepsOnlyThatAccountsAuthorizations() throws Exception {
+        savedMerchantAccount("other@example.com", "76".repeat(7), "4".repeat(32), CurrencyCode.TRY);
+        authorize("76".repeat(7), "10.00", "5".repeat(32));
+
+        listForAccount(MERCHANT_EMAIL, MERCHANT_ACCOUNT_NUMBER)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(3))
+                .andExpect(jsonPath("$.content[0].direction").value("CREDIT"));
+
+        listForAccount(customer.getEmail(), account.getAccountNumber())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(4));
+    }
+
+    @Test
+    void creditCardAuthorizationsAreOutgoingOnTheCreditAccount() throws Exception {
+        CreditCardIssueResponse creditCard = issueAndActivateCreditCard(CurrencyCode.TRY, "6".repeat(32));
+
+        String onCredit = authorizationOf(
+                purchase(creditCard.cardReference(), MERCHANT_ACCOUNT_NUMBER, "40.00", CurrencyCode.TRY, "7".repeat(32))
+        ).authorizationReference();
+
+        listForAccount(customer.getEmail(), creditCard.creditAccountNumber())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].authorizationReference").value(onCredit))
+                .andExpect(jsonPath("$.content[0].direction").value("DEBIT"))
+                .andExpect(jsonPath("$.content[0].linkedAccountNumber").value(creditCard.creditAccountNumber()));
+
+        list(customer.getEmail(), "DEBIT", null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(4));
+    }
+
+    @Test
+    void anotherCustomersOrUnknownAccountIsNotFound() throws Exception {
+        listForAccount(customer.getEmail(), MERCHANT_ACCOUNT_NUMBER)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Account not found"));
+
+        listForAccount(customer.getEmail(), "12".repeat(7))
+                .andExpect(status().isNotFound());
+
+        listForAccount(customer.getEmail(), "123")
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void customerWithoutCardsOrPaymentsSeesAnEmptyList() throws Exception {
+        customerRepository.save(Customer.createNew("nobody@example.com", "{bcrypt}x", "No Body"));
+
+        list("nobody@example.com", null, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(0));
+    }
+
+    @Test
+    void requestedSortIsIgnoredAndTheListStaysNewestFirst() throws Exception {
+        mockMvc.perform(get("/api/card-authorizations")
+                        .param("sort", "amount,desc")
+                        .with(jwt().jwt(jwt -> jwt.subject(MERCHANT_EMAIL))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].authorizationReference").value(authorized));
+    }
+
+    @Test
+    void unknownFilterValuesAreRejected() throws Exception {
+        list(customer.getEmail(), null, "PENDING")
+                .andExpect(status().isBadRequest());
+
+        list(customer.getEmail(), "IN", null)
+                .andExpect(status().isBadRequest());
+    }
+
+    private String authorize(String merchantAccountNumber, String amount, String idempotencyKey) throws Exception {
+        return authorizationOf(purchase(CARD_REFERENCE, merchantAccountNumber, amount, CurrencyCode.TRY, idempotencyKey))
+                .authorizationReference();
+    }
+
+    private ResultActions listForAccount(String email, String accountNumber) throws Exception {
+        return mockMvc.perform(get("/api/card-authorizations")
+                .param("accountNumber", accountNumber)
+                .with(jwt().jwt(jwt -> jwt.subject(email))));
+    }
+
+    private ResultActions list(String email, String direction, String status) throws Exception {
+        var request = get("/api/card-authorizations").with(jwt().jwt(jwt -> jwt.subject(email)));
+
+        if(direction != null) {
+            request.param("direction", direction);
+        }
+
+        if(status != null) {
+            request.param("status", status);
+        }
+
+        return mockMvc.perform(request);
+    }
+}

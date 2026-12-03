@@ -6,6 +6,7 @@ import com.neobank.neobank.card.payment.CardPaymentService;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
 import com.neobank.neobank.card.payment.CardAuthorizationStatus;
 import com.neobank.neobank.card.payment.dto.CardAuthorizationResponse;
+import com.neobank.neobank.transaction.EntryDirection;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -70,6 +71,7 @@ class CardControllerTest {
         CardAuthorizationResponse response = new CardAuthorizationResponse(
                 "6".repeat(32),
                 CardAuthorizationStatus.AUTHORIZED,
+                EntryDirection.DEBIT,
                 request.amount(),
                 CurrencyCode.USD,
                 new BigDecimal("4000.00"),
@@ -80,6 +82,7 @@ class CardControllerTest {
                 "12".repeat(7),
                 Instant.parse("2026-09-23T12:00:00Z"),
                 Instant.parse("2026-09-30T12:00:00Z"),
+                null,
                 null
         );
 
@@ -123,6 +126,7 @@ class CardControllerTest {
         CardAuthorizationResponse response = new CardAuthorizationResponse(
                 "6".repeat(32),
                 CardAuthorizationStatus.CAPTURED,
+                EntryDirection.DEBIT,
                 request.amount(),
                 CurrencyCode.TRY,
                 request.amount(),
@@ -133,6 +137,7 @@ class CardControllerTest {
                 "12".repeat(7),
                 Instant.parse("2026-09-23T12:00:00Z"),
                 Instant.parse("2026-09-30T12:00:00Z"),
+                request.amount(),
                 "7".repeat(32)
         );
 

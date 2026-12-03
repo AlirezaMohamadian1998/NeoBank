@@ -19,6 +19,7 @@ public class CardPaymentMapper {
         return new CardAuthorizationResponse(
                 authorization.getReference(),
                 authorization.getStatus(),
+                EntryDirection.DEBIT,
                 authorization.getAmount(),
                 authorization.getCurrency(),
                 authorization.getHeldAmount(),
@@ -29,20 +30,26 @@ public class CardPaymentMapper {
                 card.getLinkedAccountNumber(),
                 authorization.getCreatedAt(),
                 authorization.getExpiresAt(),
+                purchase == null ? null : purchase.getRequestedAmount(),
                 purchase == null ? null : purchase.getReference()
         );
     }
 
     public static MerchantCardAuthorizationResponse toMerchantCardAuthorizationResponse(CardAuthorization authorization) {
+        BankTransaction purchase = authorization.getPurchaseTransaction();
+
         return new MerchantCardAuthorizationResponse(
                 authorization.getReference(),
                 authorization.getStatus(),
+                EntryDirection.CREDIT,
                 authorization.getAmount(),
                 authorization.getCurrency(),
                 authorization.getMerchantName(),
                 authorization.getCard().getLastFourDigits(),
                 authorization.getCreatedAt(),
-                authorization.getExpiresAt()
+                authorization.getExpiresAt(),
+                purchase == null ? null : purchase.getRequestedAmount(),
+                purchase == null ? null : purchase.getReference()
         );
     }
 

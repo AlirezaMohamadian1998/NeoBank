@@ -5,6 +5,7 @@ import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.card.CardExpiredException;
 import com.neobank.neobank.card.CardRepository;
+import com.neobank.neobank.creditaccount.CreditAccountRepository;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.limit.CardDailySpendService;
@@ -72,6 +73,9 @@ class CardPaymentServiceTest {
     private CardRepository cardRepository;
 
     @Mock
+    private CreditAccountRepository creditAccountRepository;
+
+    @Mock
     private AccountRepository accountRepository;
 
     @Mock
@@ -113,6 +117,8 @@ class CardPaymentServiceTest {
                 cardAuthorizationRepository,
                 cardPurchaseDetailsRepository,
                 accountRepository,
+                cardRepository,
+                creditAccountRepository,
                 requestHasher,
                 objectMapper,
                 referenceGenerator,
