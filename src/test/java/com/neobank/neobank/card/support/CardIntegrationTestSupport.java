@@ -12,6 +12,7 @@ import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.debit.DebitCardRepository;
 import com.neobank.neobank.card.limit.CardDailySpendRepository;
 import com.neobank.neobank.card.limit.CardSpendingLimits;
+import com.neobank.neobank.card.payment.CardAuthorizationRepository;
 import com.neobank.neobank.card.payment.CardPurchaseDetailsRepository;
 import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
@@ -99,6 +100,9 @@ public abstract class CardIntegrationTestSupport {
     protected InternalAccountRepository internalAccountRepository;
 
     @Autowired
+    protected CardAuthorizationRepository cardAuthorizationRepository;
+
+    @Autowired
     protected CardPurchaseDetailsRepository cardPurchaseDetailsRepository;
 
     @Autowired
@@ -130,6 +134,7 @@ public abstract class CardIntegrationTestSupport {
         idempotencyRecordRepository.deleteAll();
         creditStatementRepository.deleteAll();
         cardRefundDetailsRepository.deleteAll();
+        cardAuthorizationRepository.deleteAll();
         cardPurchaseDetailsRepository.deleteAll();
         cardDailySpendRepository.deleteAll();
         cardRepository.deleteAll();

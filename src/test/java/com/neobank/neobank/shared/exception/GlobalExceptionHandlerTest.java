@@ -24,6 +24,8 @@ import com.neobank.neobank.card.payment.CardPurchaseNotRefundableException;
 import com.neobank.neobank.card.payment.InvalidCardPaymentException;
 import com.neobank.neobank.creditaccount.CreditAccountClosedException;
 import com.neobank.neobank.creditaccount.CreditAccountHasHoldsException;
+import com.neobank.neobank.card.payment.InvalidCardAuthorizationStatusException;
+import com.neobank.neobank.card.payment.InvalidCardCaptureException;
 import com.neobank.neobank.ledger.CreditLimitExceededException;
 import com.neobank.neobank.creditaccount.CreditStatementNotFoundException;
 import com.neobank.neobank.creditaccount.NothingToPayOutException;
@@ -113,6 +115,8 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new InvalidCardPaymentException("detail"), HttpStatus.BAD_REQUEST, "Invalid card payment"),
                 Arguments.of(new CreditAccountClosedException("detail"), HttpStatus.CONFLICT, "Credit account closed"),
                 Arguments.of(new CreditAccountHasHoldsException("detail"), HttpStatus.CONFLICT, "Credit account has holds"),
+                Arguments.of(new InvalidCardAuthorizationStatusException("detail"), HttpStatus.CONFLICT, "Invalid card authorization status"),
+                Arguments.of(new InvalidCardCaptureException("detail"), HttpStatus.BAD_REQUEST, "Invalid card capture"),
                 Arguments.of(new CreditLimitExceededException("detail"), HttpStatus.CONFLICT, "Credit limit exceeded"),
                 Arguments.of(new CreditStatementNotFoundException("detail"), HttpStatus.NOT_FOUND, "Credit statement not found"),
                 Arguments.of(new NothingToPayOutException("detail"), HttpStatus.CONFLICT, "Nothing to pay out"),

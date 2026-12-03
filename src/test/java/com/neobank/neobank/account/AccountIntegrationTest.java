@@ -6,6 +6,7 @@ import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
 import com.neobank.neobank.card.CardRepository;
 import com.neobank.neobank.card.limit.CardDailySpendRepository;
+import com.neobank.neobank.card.payment.CardAuthorizationRepository;
 import com.neobank.neobank.card.payment.CardPurchaseDetailsRepository;
 import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
@@ -86,6 +87,9 @@ class AccountIntegrationTest {
     private CardDailySpendRepository cardDailySpendRepository;
 
     @Autowired
+    private CardAuthorizationRepository cardAuthorizationRepository;
+
+    @Autowired
     private CardPurchaseDetailsRepository cardPurchaseDetailsRepository;
 
     @Autowired
@@ -94,6 +98,7 @@ class AccountIntegrationTest {
     @BeforeEach
     void setUp() {
         cardRefundDetailsRepository.deleteAll();
+        cardAuthorizationRepository.deleteAll();
         cardPurchaseDetailsRepository.deleteAll();
         loanRepository.deleteAll();
         ledgerEntryRepository.deleteAll();
