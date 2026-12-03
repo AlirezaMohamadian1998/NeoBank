@@ -19,7 +19,7 @@ public class CustomerService {
 
     @Transactional
     public CustomerResponse register(RegisterCustomerRequest request) {
-        var exists = customerRepository.existsByEmailIgnoreCase(request.email().trim());
+        var exists = customerRepository.existsByEmail(request.email().trim());
         if (exists) {
             throw new EmailAlreadyRegisteredException("Email already registered");
         }
@@ -40,7 +40,7 @@ public class CustomerService {
 
     @Transactional(readOnly = true)
     public CustomerResponse getCurrentCustomer(String email) {
-        Customer customer = customerRepository.findByEmailIgnoreCase(email)
+        Customer customer = customerRepository.findByEmail(email)
                 .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
 
         return CustomerMapper.toResponse(customer);

@@ -97,7 +97,7 @@ public class LoanCollectionService {
         IdempotencyService.requireValidKey(idempotencyKey);
 
         // The lock must be the first query, so a parallel Collection's committed payments are visible below.
-        Loan loan = loanRepository.findAndLockByLoanReferenceAndCustomer_EmailIgnoreCase(loanReference, customerEmail)
+        Loan loan = loanRepository.findAndLockByLoanReferenceAndCustomer_Email(loanReference, customerEmail)
                 .orElseThrow(() -> new LoanNotFoundException("Loan not found"));
 
         LocalDate today = LocalDate.now(clock);

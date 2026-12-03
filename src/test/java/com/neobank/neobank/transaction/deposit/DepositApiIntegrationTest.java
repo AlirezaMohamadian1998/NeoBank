@@ -122,7 +122,7 @@ class DepositApiIntegrationTest extends TransactionApiIntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(1000.00));
 
-        Account savedAccount = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(
+        Account savedAccount = accountRepository.findByAccountNumberAndCustomer_Email(
                         account.getAccountNumber(),
                         customer.getEmail())
                 .orElseThrow(() -> new AccountNotFoundException());
@@ -242,7 +242,7 @@ class DepositApiIntegrationTest extends TransactionApiIntegrationTestSupport {
 
         DepositResponse response = objectMapper.readValue(mvcResult.getResponse().getContentAsString(), DepositResponse.class);
 
-        Account savedAccount = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(account.getAccountNumber(), customer.getEmail())
+        Account savedAccount = accountRepository.findByAccountNumberAndCustomer_Email(account.getAccountNumber(), customer.getEmail())
                 .orElseThrow();
 
         InternalAccount internalAccount = internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, request.requestedCurrency())

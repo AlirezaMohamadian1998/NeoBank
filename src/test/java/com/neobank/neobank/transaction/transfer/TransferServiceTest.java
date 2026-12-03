@@ -109,7 +109,7 @@ class TransferServiceTest {
                 null
         );
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(
+        given(accountRepository.findByAccountNumberAndCustomer_Email(
                 sourceAccount.getAccountNumber(),
                 sourceCustomer.getEmail()
         )).willReturn(Optional.of(sourceAccount));
@@ -123,7 +123,7 @@ class TransferServiceTest {
                 .hasMessage("Source and destination accounts cannot be the same");
 
         assertThat(sourceAccount.getBalance()).isEqualByComparingTo("0.00");
-        verify(accountRepository).findByAccountNumberAndCustomer_EmailIgnoreCase(
+        verify(accountRepository).findByAccountNumberAndCustomer_Email(
                 sourceAccount.getAccountNumber(),
                 sourceCustomer.getEmail()
         );
@@ -152,7 +152,7 @@ class TransferServiceTest {
                 null
         );
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(
+        given(accountRepository.findByAccountNumberAndCustomer_Email(
                 sourceAccount.getAccountNumber(),
                 sourceCustomer.getEmail()
         )).willReturn(Optional.of(sourceAccount));
@@ -168,7 +168,7 @@ class TransferServiceTest {
                 .hasMessage("Destination account not found");
 
         assertThat(sourceAccount.getBalance()).isEqualByComparingTo("0.00");
-        verify(accountRepository).findByAccountNumberAndCustomer_EmailIgnoreCase(
+        verify(accountRepository).findByAccountNumberAndCustomer_Email(
                 sourceAccount.getAccountNumber(),
                 sourceCustomer.getEmail()
         );
@@ -209,7 +209,7 @@ class TransferServiceTest {
         given(idempotencyService.findAndValidateRecord(idempotencyKey, sourceCustomer.getEmail(), requestHash))
                 .willReturn(Optional.empty());
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(
+        given(accountRepository.findByAccountNumberAndCustomer_Email(
                 sourceAccount.getAccountNumber(),
                 sourceCustomer.getEmail()
         )).willReturn(Optional.of(sourceAccount));
@@ -228,7 +228,7 @@ class TransferServiceTest {
 
         assertThat(sourceAccount.getBalance()).isEqualByComparingTo("100.00");
         assertThat(destinationAccount.getBalance()).isEqualByComparingTo("0.00");
-        verify(accountRepository).findByAccountNumberAndCustomer_EmailIgnoreCase(
+        verify(accountRepository).findByAccountNumberAndCustomer_Email(
                 sourceAccount.getAccountNumber(),
                 sourceCustomer.getEmail()
         );
@@ -302,7 +302,7 @@ class TransferServiceTest {
                 )
         );
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(sourceAccount.getAccountNumber(), sourceCustomer.getEmail()))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(sourceAccount.getAccountNumber(), sourceCustomer.getEmail()))
                 .willReturn(Optional.of(sourceAccount));
 
         given(accountRepository.findByAccountNumber(destinationAccount.getAccountNumber()))
@@ -463,7 +463,7 @@ class TransferServiceTest {
         assertThat(idempotencyRecord.getResultReference())
                 .isEqualTo(transaction.getReference());
 
-        verify(accountRepository).findByAccountNumberAndCustomer_EmailIgnoreCase(
+        verify(accountRepository).findByAccountNumberAndCustomer_Email(
                 sourceAccount.getAccountNumber(),
                 sourceCustomer.getEmail()
         );
@@ -573,7 +573,7 @@ class TransferServiceTest {
                 transaction.getReference()
         );
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(sourceAccount.getAccountNumber(), sourceCustomer.getEmail()))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(sourceAccount.getAccountNumber(), sourceCustomer.getEmail()))
                 .willReturn(Optional.of(sourceAccount));
 
         given(accountRepository.findByAccountNumber(destinationAccount.getAccountNumber()))
@@ -647,7 +647,7 @@ class TransferServiceTest {
                 null
         );
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(sourceAccount.getAccountNumber(), sourceCustomer.getEmail()))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(sourceAccount.getAccountNumber(), sourceCustomer.getEmail()))
                 .willReturn(Optional.of(sourceAccount));
 
         given(accountRepository.findByAccountNumber(destinationAccount.getAccountNumber()))
@@ -694,7 +694,7 @@ class TransferServiceTest {
                 "4ea56d0d-aa07-4d26-be23-ce971c0976a0"
         );
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(sourceAccount.getAccountNumber(), sourceCustomer.getEmail()))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(sourceAccount.getAccountNumber(), sourceCustomer.getEmail()))
                 .willReturn(Optional.of(sourceAccount));
 
         given(accountRepository.findByAccountNumber(destinationAccount.getAccountNumber()))
@@ -755,7 +755,7 @@ class TransferServiceTest {
                 )
         );
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(sourceAccount.getAccountNumber(), sourceCustomer.getEmail()))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(sourceAccount.getAccountNumber(), sourceCustomer.getEmail()))
                 .willReturn(Optional.of(sourceAccount));
 
         given(accountRepository.findByAccountNumber(destinationAccount.getAccountNumber()))
@@ -818,7 +818,7 @@ class TransferServiceTest {
                 TRANSACTION_REFERENCE
         );
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(
+        given(accountRepository.findByAccountNumberAndCustomer_Email(
                 sourceAccount.getAccountNumber(),
                 sourceCustomer.getEmail()
         )).willReturn(Optional.of(sourceAccount));

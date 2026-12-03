@@ -113,7 +113,7 @@ class DebitCardIssuanceSafetyIntegrationTest extends CardIntegrationTestSupport 
                     .orElseThrow();
 
             IdempotencyRecord record =
-                    idempotencyRecordRepository.findByIdempotencyKeyAndCustomer_EmailIgnoreCase(idempotencyKey, customer.getEmail())
+                    idempotencyRecordRepository.findByIdempotencyKeyAndCustomer_Email(idempotencyKey, customer.getEmail())
                             .orElseThrow();
 
             assertThat(debitCard.getFundingAccount().getAccountNumber())

@@ -19,7 +19,7 @@ public class CustomerUserDetailsService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(@NonNull String username) throws UsernameNotFoundException {
-        var customer = customerRepository.findByEmailIgnoreCase(username).orElseThrow(
+        var customer = customerRepository.findByEmail(username).orElseThrow(
                 () -> new UsernameNotFoundException("Customer not found")
         );
 

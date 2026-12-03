@@ -98,7 +98,7 @@ public class CreditCardService {
     public CreditCardIssueResponse issueCreditCard(String customerEmail, CreditCardIssueRequest request, String idempotencyKey) {
         IdempotencyService.requireValidKey(idempotencyKey);
 
-        Customer customer = customerRepository.findByEmailIgnoreCase(customerEmail)
+        Customer customer = customerRepository.findByEmail(customerEmail)
                 .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
 
         String requestHash = requestHasher.hashRequest(String.join(
@@ -162,7 +162,7 @@ public class CreditCardService {
     @Transactional(readOnly = true)
     public Page<CreditCardRetrieveResponse> getCreditCards(String email, Pageable pageable) {
         Page<CreditCard> creditCards =
-                creditCardRepository.findAllByCreditAccount_Customer_EmailIgnoreCaseOrderByCreatedAtDescIdDesc(email, pageable);
+                creditCardRepository.findAllByCreditAccount_Customer_EmailOrderByCreatedAtDescIdDesc(email, pageable);
 
         Map<Long, BigDecimal> spentTodayByCardId =
                 cardDailySpendService.getAmountSpentPerCard(creditCards.getContent(), LocalDate.now(clock));
@@ -264,7 +264,7 @@ public class CreditCardService {
     }
 
     private CreditCard findOwnedCreditCard(String cardReference, String email) {
-        return creditCardRepository.findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(cardReference, email)
+        return creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(cardReference, email)
                 .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
     }
 }

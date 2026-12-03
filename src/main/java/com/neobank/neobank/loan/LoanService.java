@@ -81,7 +81,7 @@ public class LoanService {
         IdempotencyService.requireValidKey(idempotencyKey);
 
         // The lock must be the first query, so a parallel application's committed loan is visible to the checks below.
-        Customer customer = customerRepository.findAndLockByEmailIgnoreCase(customerEmail)
+        Customer customer = customerRepository.findAndLockByEmail(customerEmail)
                 .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
 
         LocalDate today = LocalDate.now(clock);
@@ -100,7 +100,7 @@ public class LoanService {
 
         if(existingIdempotencyRecord.isPresent()) {
             Loan existingLoan = loanRepository
-                    .findByLoanReferenceAndCustomer_EmailIgnoreCase(existingIdempotencyRecord.get().getResultReference(), customerEmail)
+                    .findByLoanReferenceAndCustomer_Email(existingIdempotencyRecord.get().getResultReference(), customerEmail)
                     .orElseThrow(() -> new IdempotencyResultNotFoundException("Idempotency result not found"));
 
             return LoanMapper.toResponse(existingLoan, today);
@@ -179,10 +179,10 @@ public class LoanService {
 
     @Transactional
     public LoanResponse changeRepaymentAccount(String loanReference, LoanRepaymentAccountChangeRequest request, String email) {
-        Loan loan = loanRepository.findByLoanReferenceAndCustomer_EmailIgnoreCase(loanReference, email)
+        Loan loan = loanRepository.findByLoanReferenceAndCustomer_Email(loanReference, email)
                 .orElseThrow(() -> new LoanNotFoundException("Loan not found"));
 
-        Account newRepaymentAccount = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(request.accountNumber(), email)
+        Account newRepaymentAccount = accountRepository.findByAccountNumberAndCustomer_Email(request.accountNumber(), email)
                 .orElseThrow(AccountNotFoundException::new);
 
         loan.changeRepaymentAccount(newRepaymentAccount);
@@ -192,7 +192,7 @@ public class LoanService {
 
     @Transactional(readOnly = true)
     public LoanResponse getLoan(String loanReference, String email) {
-        Loan loan = loanRepository.findByLoanReferenceAndCustomer_EmailIgnoreCase(loanReference, email)
+        Loan loan = loanRepository.findByLoanReferenceAndCustomer_Email(loanReference, email)
                 .orElseThrow(() -> new LoanNotFoundException("Loan not found"));
 
         return LoanMapper.toResponse(loan, LocalDate.now(clock));
@@ -200,7 +200,7 @@ public class LoanService {
 
     @Transactional(readOnly = true)
     public Page<LoanInstallmentResponse> getInstallments(String loanReference, String email, Pageable pageable) {
-        if(!loanRepository.existsByLoanReferenceAndCustomer_EmailIgnoreCase(loanReference, email)) {
+        if(!loanRepository.existsByLoanReferenceAndCustomer_Email(loanReference, email)) {
             throw new LoanNotFoundException("Loan not found");
         }
 
@@ -219,12 +219,12 @@ public class LoanService {
     public Page<LoanSummaryResponse> getLoans(String email, Pageable pageable) {
         LocalDate today = LocalDate.now(clock);
 
-        return loanRepository.findAllByCustomer_EmailIgnoreCaseOrderByCreatedAtDescIdDesc(email, pageable)
+        return loanRepository.findAllByCustomer_EmailOrderByCreatedAtDescIdDesc(email, pageable)
                 .map(loan -> LoanMapper.toSummaryResponse(loan, today));
     }
 
     private Account findOwnedCurrentAccount(String accountNumber, String customerEmail) {
-        Account account = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, customerEmail)
+        Account account = accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, customerEmail)
                 .orElseThrow(AccountNotFoundException::new);
 
         if(account.getAccountType() != AccountType.CURRENT) {

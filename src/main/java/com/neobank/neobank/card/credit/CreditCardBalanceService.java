@@ -69,11 +69,11 @@ public class CreditCardBalanceService {
         IdempotencyService.requireValidKey(idempotencyKey);
 
         CreditCard creditCard =
-                creditCardRepository.findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(cardReference, customerEmail)
+                creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(cardReference, customerEmail)
                         .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
 
         Account sourceAccount =
-                accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(request.sourceAccountNumber(), customerEmail)
+                accountRepository.findByAccountNumberAndCustomer_Email(request.sourceAccountNumber(), customerEmail)
                         .orElseThrow(AccountNotFoundException::new);
 
         CreditAccount creditAccount = creditCard.getCreditAccount();
@@ -170,11 +170,11 @@ public class CreditCardBalanceService {
         IdempotencyService.requireValidKey(idempotencyKey);
 
         CreditCard creditCard =
-                creditCardRepository.findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(cardReference, customerEmail)
+                creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(cardReference, customerEmail)
                         .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
 
         Account destinationAccount =
-                accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(request.destinationAccountNumber(), customerEmail)
+                accountRepository.findByAccountNumberAndCustomer_Email(request.destinationAccountNumber(), customerEmail)
                         .orElseThrow(AccountNotFoundException::new);
 
         CreditAccount creditAccount = creditCard.getCreditAccount();

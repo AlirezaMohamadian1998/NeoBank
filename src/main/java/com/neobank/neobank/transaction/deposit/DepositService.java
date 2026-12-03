@@ -64,7 +64,7 @@ public class DepositService {
     ) {
         IdempotencyService.requireValidKey(idempotencyKey);
 
-        Account account = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, customerEmail)
+        Account account = accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, customerEmail)
                 .orElseThrow(() -> new AccountNotFoundException());
 
         if(account.getCurrency() != request.requestedCurrency() && request.lockId() == null) {

@@ -111,7 +111,7 @@ class WithdrawalServiceTest {
 
         String requestHash = hash(request, account, null);
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email))
                 .willReturn(Optional.of(account));
 
         given(referenceGenerator.generate())
@@ -133,7 +133,7 @@ class WithdrawalServiceTest {
         assertThat(internalAccount.getBalance())
                 .isEqualByComparingTo("10000.00");
 
-        verify(accountRepository).findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email);
+        verify(accountRepository).findByAccountNumberAndCustomer_Email(accountNumber, email);
 
         verify(referenceGenerator, times(2)).generate();
 
@@ -254,7 +254,7 @@ class WithdrawalServiceTest {
         given(idempotencyService.findAndValidateRecord(idempotencyKey, email, requestHash))
                 .willReturn(Optional.of(idempotencyRecord));
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email))
                 .willReturn(Optional.of(account));
 
         given(bankTransactionRepository.findByReference(idempotencyRecord.getResultReference()))
@@ -309,7 +309,7 @@ class WithdrawalServiceTest {
 
         Account account = currentAccount(accountNumber, "8f3c8a21d9e64b5fa2c17e9084bd6a32", customer, CurrencyCode.TRY);
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email))
                 .willReturn(Optional.of(account));
 
         assertThatThrownBy(() -> withdrawalService.withdraw(request, accountNumber, email, idempotencyKey))
@@ -337,7 +337,7 @@ class WithdrawalServiceTest {
 
         Account account = currentAccount(accountNumber, "8f3c8a21d9e64b5fa2c17e9084bd6a32", customer, CurrencyCode.TRY);
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email))
                 .willReturn(Optional.of(account));
 
         assertThatThrownBy(() -> withdrawalService.withdraw(request, accountNumber, email, idempotencyKey))
@@ -393,7 +393,7 @@ class WithdrawalServiceTest {
         given(idempotencyService.findAndValidateRecord(idempotencyKey, email, requestHash))
                 .willReturn(Optional.empty());
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email))
                 .willReturn(Optional.of(account));
 
         given(internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.USD))
@@ -439,7 +439,7 @@ class WithdrawalServiceTest {
                 transactionReference
         );
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, email))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email))
                 .willReturn(Optional.of(account));
 
         given(idempotencyService.findAndValidateRecord(idempotencyKey, email, requestHash))

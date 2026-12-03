@@ -89,7 +89,7 @@ public class CardRefundService {
                         .orElseThrow(() -> new CardPurchaseNotFoundException("Card purchase not found"));
 
         Account merchantAccount =
-                accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(merchantAccountNumber, customerEmail)
+                accountRepository.findByAccountNumberAndCustomer_Email(merchantAccountNumber, customerEmail)
                         .orElseThrow(() -> new AccountNotFoundException("Merchant's account not found"));
 
         CardRefundCanonicalRequest canonicalRequest = new CardRefundCanonicalRequest(

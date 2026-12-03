@@ -42,7 +42,7 @@ class CustomerServiceTest {
         );
         String encodedPassword = "{bcrypt}encoded-password";
 
-        given(customerRepository.existsByEmailIgnoreCase("Customer@Example.COM"))
+        given(customerRepository.existsByEmail("Customer@Example.COM"))
                 .willReturn(false);
         given(passwordEncoder.encode(request.password()))
                 .willReturn(encodedPassword);
@@ -64,7 +64,7 @@ class CustomerServiceTest {
         assertThat(response.email()).isEqualTo("customer@example.com");
         assertThat(response.fullName()).isEqualTo("Ada Lovelace");
 
-        verify(customerRepository).existsByEmailIgnoreCase("Customer@Example.COM");
+        verify(customerRepository).existsByEmail("Customer@Example.COM");
         verify(passwordEncoder).encode(request.password());
     }
 
@@ -76,7 +76,7 @@ class CustomerServiceTest {
                 "Ada Lovelace"
         );
 
-        given(customerRepository.existsByEmailIgnoreCase(request.email()))
+        given(customerRepository.existsByEmail(request.email()))
                 .willReturn(true);
 
         assertThatThrownBy(() -> customerService.register(request))
@@ -95,7 +95,7 @@ class CustomerServiceTest {
                 "Ada Lovelace"
         );
 
-        given(customerRepository.existsByEmailIgnoreCase(request.email()))
+        given(customerRepository.existsByEmail(request.email()))
                 .willReturn(false);
         given(passwordEncoder.encode(request.password()))
                 .willReturn("{bcrypt}encoded-password");
@@ -115,7 +115,7 @@ class CustomerServiceTest {
                 "Ada Lovelace"
         );
 
-        given(customerRepository.existsByEmailIgnoreCase(request.email()))
+        given(customerRepository.existsByEmail(request.email()))
                 .willReturn(false);
         given(passwordEncoder.encode(request.password()))
                 .willReturn("{bcrypt}encoded-password");
@@ -131,7 +131,7 @@ class CustomerServiceTest {
         String email = "customer@example.com";
         Customer customer = Customer.createNew(email, "{bcrypt}encoded-password", "Ada Lovelace");
 
-        given(customerRepository.findByEmailIgnoreCase(email))
+        given(customerRepository.findByEmail(email))
                 .willReturn(Optional.of(customer));
 
         CustomerResponse response = customerService.getCurrentCustomer(email);
@@ -139,21 +139,21 @@ class CustomerServiceTest {
         assertThat(response.email()).isEqualTo(email);
         assertThat(response.fullName()).isEqualTo("Ada Lovelace");
 
-        verify(customerRepository).findByEmailIgnoreCase(email);
+        verify(customerRepository).findByEmail(email);
         verifyNoInteractions(passwordEncoder);
     }
 
     @Test
     void getCurrentCustomerThrowsCustomerNotFoundExceptionWhenEmailDoesNotExist() {
         String email = "customer@example.com";
-        given(customerRepository.findByEmailIgnoreCase(email))
+        given(customerRepository.findByEmail(email))
                 .willReturn(Optional.empty());
 
         assertThatThrownBy(() -> customerService.getCurrentCustomer(email))
                 .isExactlyInstanceOf(CustomerNotFoundException.class)
                 .hasMessage("Customer not found");
 
-        verify(customerRepository).findByEmailIgnoreCase(email);
+        verify(customerRepository).findByEmail(email);
         verifyNoInteractions(passwordEncoder);
     }
 

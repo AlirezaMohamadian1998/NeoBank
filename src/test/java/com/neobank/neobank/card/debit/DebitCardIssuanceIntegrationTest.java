@@ -53,7 +53,7 @@ class DebitCardIssuanceIntegrationTest extends CardIntegrationTestSupport {
                     .orElseThrow();
 
             IdempotencyRecord idempotencyRecord =
-                    idempotencyRecordRepository.findByIdempotencyKeyAndCustomer_EmailIgnoreCase(idempotencyKey, customer.getEmail())
+                    idempotencyRecordRepository.findByIdempotencyKeyAndCustomer_Email(idempotencyKey, customer.getEmail())
                             .orElseThrow();
 
             assertThat(response.lastFourDigits())
@@ -249,7 +249,7 @@ class DebitCardIssuanceIntegrationTest extends CardIntegrationTestSupport {
                     .orElseThrow();
 
             IdempotencyRecord idempotencyRecord =
-                    idempotencyRecordRepository.findByIdempotencyKeyAndCustomer_EmailIgnoreCase(idempotencyKey, customer.getEmail())
+                    idempotencyRecordRepository.findByIdempotencyKeyAndCustomer_Email(idempotencyKey, customer.getEmail())
                             .orElseThrow();
 
             assertThat(debitCard.getFundingAccount().getAccountNumber())

@@ -85,7 +85,7 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(9750.00));
 
-        Account savedAccount = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(account.getAccountNumber(), customer.getEmail())
+        Account savedAccount = accountRepository.findByAccountNumberAndCustomer_Email(account.getAccountNumber(), customer.getEmail())
                 .orElseThrow();
 
         InternalAccount settlementAccount = internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY)

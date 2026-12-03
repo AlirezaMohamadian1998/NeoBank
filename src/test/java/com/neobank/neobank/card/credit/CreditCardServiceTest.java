@@ -162,7 +162,7 @@ class CreditCardServiceTest {
         ArgumentCaptor<CreditCard> creditCardCaptor = ArgumentCaptor.forClass(CreditCard.class);
         ArgumentCaptor<IdempotencyRecord> idempotencyRecordCaptor = ArgumentCaptor.forClass(IdempotencyRecord.class);
 
-        given(customerRepository.findByEmailIgnoreCase(EMAIL)).willReturn(Optional.of(customer));
+        given(customerRepository.findByEmail(EMAIL)).willReturn(Optional.of(customer));
         given(idempotencyService.findAndValidateRecord(eq(IDEMPOTENCY_KEY), eq(EMAIL), any())).willReturn(Optional.empty());
         given(accountNumberGenerator.generateUnique()).willReturn("55".repeat(7));
         given(referenceGenerator.generate()).willReturn("5".repeat(32), "2".repeat(32));
@@ -217,7 +217,7 @@ class CreditCardServiceTest {
 
     @Test
     void issueCreditCardThrowsWhenCustomerDoesNotExist() {
-        given(customerRepository.findByEmailIgnoreCase(EMAIL)).willReturn(Optional.empty());
+        given(customerRepository.findByEmail(EMAIL)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> creditCardService.issueCreditCard(EMAIL, new CreditCardIssueRequest(CurrencyCode.TRY), IDEMPOTENCY_KEY))
                 .isInstanceOf(CustomerNotFoundException.class)
@@ -231,7 +231,7 @@ class CreditCardServiceTest {
         CreditCard creditCard = createCreditCard();
         creditCard.getCreditAccount().getLedgerAccount().debit(new BigDecimal("400.00"));
 
-        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(creditCard.getCardReference(), EMAIL))
+        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(creditCard.getCardReference(), EMAIL))
                 .willReturn(Optional.of(creditCard));
         given(cardDailySpendService.getAmountSpent(creditCard, LocalDate.now(clock))).willReturn(new BigDecimal("400.00"));
 
@@ -251,7 +251,7 @@ class CreditCardServiceTest {
     void updateSpendingLimitsRejectsLimitsAboveTheMaximum() {
         CreditCard creditCard = createCreditCard();
 
-        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(creditCard.getCardReference(), EMAIL))
+        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(creditCard.getCardReference(), EMAIL))
                 .willReturn(Optional.of(creditCard));
 
         CardSpendingLimitsUpdateRequest request = new CardSpendingLimitsUpdateRequest(new BigDecimal("250000.01"), new BigDecimal("300000.00"));
@@ -266,7 +266,7 @@ class CreditCardServiceTest {
     void updateSpendingLimitsChangesLimitsWithinTheMaximum() {
         CreditCard creditCard = createCreditCard();
 
-        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(creditCard.getCardReference(), EMAIL))
+        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(creditCard.getCardReference(), EMAIL))
                 .willReturn(Optional.of(creditCard));
         given(creditCardRepository.save(creditCard)).willReturn(creditCard);
         given(cardDailySpendService.getAmountSpent(creditCard, LocalDate.now(clock))).willReturn(new BigDecimal("0.00"));
@@ -309,7 +309,7 @@ class CreditCardServiceTest {
         Page<LedgerEntry> entries = Page.empty();
         Page<TransactionHistoryItem> items = Page.empty();
 
-        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_EmailIgnoreCase(creditCard.getCardReference(), EMAIL))
+        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(creditCard.getCardReference(), EMAIL))
                 .willReturn(Optional.of(creditCard));
         given(creditStatementRepository.findByStatementReferenceAndCreditAccount(statementReference, creditCard.getCreditAccount()))
                 .willReturn(Optional.of(statement));

@@ -73,7 +73,7 @@ class WithdrawalApiIntegrationTest extends TransactionApiIntegrationTestSupport 
         assertThat(bankTransactionRepository.count())
                 .isEqualTo(1);
 
-        Account savedAccount = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(
+        Account savedAccount = accountRepository.findByAccountNumberAndCustomer_Email(
                         account.getAccountNumber(),
                         customer.getEmail())
                 .orElseThrow(() -> new AccountNotFoundException());
@@ -198,7 +198,7 @@ class WithdrawalApiIntegrationTest extends TransactionApiIntegrationTestSupport 
 
         WithdrawalResponse response = objectMapper.readValue(mvcResult.getResponse().getContentAsString(), WithdrawalResponse.class);
 
-        Account savedAccount = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(account.getAccountNumber(), customer.getEmail())
+        Account savedAccount = accountRepository.findByAccountNumberAndCustomer_Email(account.getAccountNumber(), customer.getEmail())
                 .orElseThrow();
 
         InternalAccount internalAccount = internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, request.requestedCurrency())

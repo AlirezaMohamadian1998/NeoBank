@@ -203,7 +203,7 @@ class CardRefundServiceTest {
         inOrder.verify(bankTransactionRepository)
                 .findForUpdateByReferenceAndTransactionType(PURCHASE_REFERENCE, TransactionType.CARD_PURCHASE);
         inOrder.verify(accountRepository)
-                .findByAccountNumberAndCustomer_EmailIgnoreCase(MERCHANT_ACCOUNT_NUMBER, MERCHANT_EMAIL);
+                .findByAccountNumberAndCustomer_Email(MERCHANT_ACCOUNT_NUMBER, MERCHANT_EMAIL);
         inOrder.verify(idempotencyService)
                 .findAndValidateRecord(IDEMPOTENCY_KEY, MERCHANT_EMAIL, hash());
         inOrder.verify(cardPurchaseDetailsRepository)
@@ -290,7 +290,7 @@ class CardRefundServiceTest {
         given(bankTransactionRepository.findForUpdateByReferenceAndTransactionType(PURCHASE_REFERENCE, TransactionType.CARD_PURCHASE))
                 .willReturn(Optional.of(purchase.getBankTransaction()));
 
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(MERCHANT_ACCOUNT_NUMBER, MERCHANT_EMAIL))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(MERCHANT_ACCOUNT_NUMBER, MERCHANT_EMAIL))
                 .willReturn(Optional.of(merchantAccount));
 
         given(idempotencyService.findAndValidateRecord(IDEMPOTENCY_KEY, MERCHANT_EMAIL, hash()))
@@ -309,7 +309,7 @@ class CardRefundServiceTest {
     }
 
     private void stubUpToPurchaseLookup(Account merchantAccount, CardPurchaseDetails purchase) {
-        given(accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(MERCHANT_ACCOUNT_NUMBER, MERCHANT_EMAIL))
+        given(accountRepository.findByAccountNumberAndCustomer_Email(MERCHANT_ACCOUNT_NUMBER, MERCHANT_EMAIL))
                 .willReturn(Optional.of(merchantAccount));
 
         given(idempotencyService.findAndValidateRecord(IDEMPOTENCY_KEY, MERCHANT_EMAIL, hash()))

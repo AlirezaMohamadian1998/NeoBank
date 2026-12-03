@@ -66,7 +66,7 @@ public class DebitCardService {
     public DebitCardIssueResponse issueDebitCard(String customerEmail, String accountNumber, String idempotencyKey) {
         IdempotencyService.requireValidKey(idempotencyKey);
 
-        Account fundingAccount = accountRepository.findByAccountNumberAndCustomer_EmailIgnoreCase(accountNumber, customerEmail)
+        Account fundingAccount = accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, customerEmail)
                 .orElseThrow(AccountNotFoundException::new);
 
         String canonicalRequest = String.join(
@@ -117,7 +117,7 @@ public class DebitCardService {
     public DebitCardRetrieveResponse getDebitCard(String cardReference, String email) {
 
         DebitCard debitCard =
-                debitCardRepository.findByCardReferenceAndFundingAccount_Customer_EmailIgnoreCase(cardReference, email)
+                debitCardRepository.findByCardReferenceAndFundingAccount_Customer_Email(cardReference, email)
                         .orElseThrow(() -> new DebitCardNotFoundException("Debit card not found"));
 
         BigDecimal spentToday = cardDailySpendService.getAmountSpent(debitCard, LocalDate.now(clock));
@@ -129,7 +129,7 @@ public class DebitCardService {
     public Page<DebitCardRetrieveResponse> getDebitCards(String email, Pageable pageable) {
 
         Page<DebitCard> debitCards =
-                debitCardRepository.findAllByFundingAccount_Customer_EmailIgnoreCaseOrderByCreatedAtDescIdDesc(email, pageable);
+                debitCardRepository.findAllByFundingAccount_Customer_EmailOrderByCreatedAtDescIdDesc(email, pageable);
 
         Map<Long, BigDecimal> spentTodayByCardId = cardDailySpendService.getAmountSpentPerCard(debitCards.getContent(), LocalDate.now(clock));
 
@@ -144,7 +144,7 @@ public class DebitCardService {
     @Transactional
     public DebitCardRetrieveResponse updateSpendingLimits(String cardReference, String email, CardSpendingLimitsUpdateRequest request) {
         DebitCard debitCard =
-                debitCardRepository.findByCardReferenceAndFundingAccount_Customer_EmailIgnoreCase(cardReference, email)
+                debitCardRepository.findByCardReferenceAndFundingAccount_Customer_Email(cardReference, email)
                         .orElseThrow(() -> new DebitCardNotFoundException("Debit card not found"));
 
         CardSpendingLimits newLimits = CardSpendingLimits.createNew(request.perTransactionLimit(), request.dailyLimit());
@@ -161,7 +161,7 @@ public class DebitCardService {
     @Transactional
     public DebitCardRetrieveResponse changeCardStatus(String cardReference, String email, CardStatus targetStatus) {
         DebitCard debitCard =
-                debitCardRepository.findByCardReferenceAndFundingAccount_Customer_EmailIgnoreCase(cardReference, email)
+                debitCardRepository.findByCardReferenceAndFundingAccount_Customer_Email(cardReference, email)
                         .orElseThrow(() -> new DebitCardNotFoundException("Debit card not found"));
 
         debitCard.changeStatus(targetStatus, YearMonth.now(clock));
