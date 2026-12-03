@@ -128,6 +128,17 @@ public class CardAuthorizationService {
         return CardPaymentMapper.toMerchantCardAuthorizationResponse(authorization);
     }
 
+    @Transactional
+    public void expire(String authorizationReference, Instant now) {
+        CardAuthorization authorization = cardAuthorizationRepository.findAndLockByReference(authorizationReference)
+                .orElseThrow(() -> new IllegalArgumentException("Card authorization not found"));
+
+        // the merchant may have captured or released it since the job listed it
+        if(authorization.getStatus() == CardAuthorizationStatus.AUTHORIZED) {
+            authorization.expire(now);
+        }
+    }
+
     /**
      * Turns the authorization's hold into a completed purchase of the given amount, at the authorization's rates.
      * It does not check who is asking; callers authorize before calling it.
