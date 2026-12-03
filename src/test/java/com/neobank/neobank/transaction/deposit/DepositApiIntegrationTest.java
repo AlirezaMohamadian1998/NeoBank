@@ -36,7 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class DepositApiIntegrationTest extends TransactionApiIntegrationTestSupport {
 
     @Test
-    void customerCanReuseFxLockForDistinctDeposits() throws Exception {
+    void fxLockCannotBeUsedForASecondDepositButTheFirstCanBeReplayed() throws Exception {
         FxProviderRates providerRates = new FxProviderRates(
                 "test-provider",
                 CurrencyCode.USD,
@@ -68,72 +68,28 @@ class DepositApiIntegrationTest extends TransactionApiIntegrationTestSupport {
                 fxRateResponse.lockId()
         );
 
-        MvcResult firstMvcResult = deposit(account.getAccountNumber(), firstRequest, IDEMPOTENCY_KEY, customer.getEmail())
+        String firstResponse = deposit(account.getAccountNumber(), firstRequest, IDEMPOTENCY_KEY, customer.getEmail())
                 .andExpect(status().isCreated())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.amount").value(4000.00))
-                .andReturn();
+                .andReturn().getResponse().getContentAsString();
 
-        MvcResult secondMvcResult = deposit(account.getAccountNumber(), secondRequest, "2".repeat(32), customer.getEmail())
+        deposit(account.getAccountNumber(), secondRequest, "2".repeat(32), customer.getEmail())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("FX rate lock already used"));
+
+        String replayedResponse = deposit(account.getAccountNumber(), firstRequest, IDEMPOTENCY_KEY, customer.getEmail())
                 .andExpect(status().isCreated())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.amount").value(8000.00))
-                .andReturn();
+                .andReturn().getResponse().getContentAsString();
 
-        DepositResponse firstResponse = objectMapper.readValue(firstMvcResult.getResponse().getContentAsString(), DepositResponse.class);
-        DepositResponse secondResponse = objectMapper.readValue(secondMvcResult.getResponse().getContentAsString(), DepositResponse.class);
-
-        assertThat(firstResponse.transactionReference())
-                .isNotEqualTo(secondResponse.transactionReference());
+        assertThat(replayedResponse)
+                .isEqualTo(firstResponse);
 
         assertThat(bankTransactionRepository.count())
-                .isEqualTo(2);
-
-        assertThat(ledgerEntryRepository.count())
-                .isEqualTo(4);
-
-        assertThat(idempotencyRecordRepository.count())
-                .isEqualTo(2);
+                .isEqualTo(1);
 
         getAccount(account.getAccountNumber(), customer.getEmail())
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.balance").value(12000.00));
-
-        transactionTemplate.executeWithoutResult(status -> {
-            BankTransaction firstTransaction = bankTransactionRepository.findByReference(firstResponse.transactionReference())
-                    .orElseThrow();
-
-            BankTransaction secondTransaction = bankTransactionRepository.findByReference(secondResponse.transactionReference())
-                    .orElseThrow();
-
-            FxInfo firstFxInfo = firstTransaction.getFxInfo();
-            FxInfo secondFxInfo = secondTransaction.getFxInfo();
-
-            assertThat(firstTransaction.getStatus())
-                    .isSameAs(TransactionStatus.COMPLETED);
-
-            assertThat(secondTransaction.getStatus())
-                    .isSameAs(TransactionStatus.COMPLETED);
-
-            assertThat(firstFxInfo.getId())
-                    .isNotNull()
-                    .isNotEqualTo(secondFxInfo.getId());
-
-            assertThat(secondFxInfo.getId())
-                    .isNotNull();
-
-            assertThat(firstFxInfo.getLockId())
-                    .isEqualTo(fxRateResponse.lockId());
-
-            assertThat(secondFxInfo.getLockId())
-                    .isEqualTo(fxRateResponse.lockId());
-
-            assertThat(firstFxInfo.getRate(CurrencyContext.DESTINATION))
-                    .isEqualByComparingTo(new BigDecimal("40.00"));
-
-            assertThat(secondFxInfo.getRate(CurrencyContext.DESTINATION))
-                    .isEqualByComparingTo(new BigDecimal("40.00"));
-        });
+                .andExpect(jsonPath("$.balance").value(4000.00));
     }
 
     @Test
