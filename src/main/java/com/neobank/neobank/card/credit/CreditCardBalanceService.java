@@ -111,8 +111,8 @@ public class CreditCardBalanceService {
                     creditCard,
                     sourceAccount,
                     existingTransaction,
-                    getEntry(existingTransaction, EntryDirection.DEBIT),
-                    getEntry(existingTransaction, EntryDirection.CREDIT)
+                    existingTransaction.getEntry(EntryDirection.DEBIT),
+                    existingTransaction.getEntry(EntryDirection.CREDIT)
             );
         }
 
@@ -144,8 +144,8 @@ public class CreditCardBalanceService {
                 creditCard,
                 sourceAccount,
                 savedTransaction,
-                getEntry(savedTransaction, EntryDirection.DEBIT),
-                getEntry(savedTransaction, EntryDirection.CREDIT)
+                savedTransaction.getEntry(EntryDirection.DEBIT),
+                savedTransaction.getEntry(EntryDirection.CREDIT)
         );
     }
 
@@ -211,8 +211,8 @@ public class CreditCardBalanceService {
                     creditCard,
                     destinationAccount,
                     existingTransaction,
-                    getEntry(existingTransaction, EntryDirection.DEBIT),
-                    getEntry(existingTransaction, EntryDirection.CREDIT)
+                    existingTransaction.getEntry(EntryDirection.DEBIT),
+                    existingTransaction.getEntry(EntryDirection.CREDIT)
             );
         }
 
@@ -249,8 +249,8 @@ public class CreditCardBalanceService {
                 creditCard,
                 destinationAccount,
                 savedTransaction,
-                getEntry(savedTransaction, EntryDirection.DEBIT),
-                getEntry(savedTransaction, EntryDirection.CREDIT)
+                savedTransaction.getEntry(EntryDirection.DEBIT),
+                savedTransaction.getEntry(EntryDirection.CREDIT)
         );
     }
 
@@ -394,12 +394,5 @@ public class CreditCardBalanceService {
         bankTransaction.complete();
 
         return bankTransactionRepository.save(bankTransaction);
-    }
-
-    private static LedgerEntry getEntry(BankTransaction transaction, EntryDirection direction) {
-        return transaction.getEntries().stream()
-                .filter(entry -> entry.getDirection() == direction)
-                .findFirst()
-                .orElseThrow();
     }
 }
