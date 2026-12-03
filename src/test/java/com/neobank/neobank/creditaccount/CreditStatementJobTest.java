@@ -1,6 +1,7 @@
 package com.neobank.neobank.creditaccount;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -11,6 +12,7 @@ import java.util.List;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 class CreditStatementJobTest {
@@ -35,5 +37,18 @@ class CreditStatementJobTest {
 
         verify(creditStatementService).closeCyclesAndChargeLateFeesUpTo(1L, today);
         verify(creditStatementService).closeCyclesAndChargeLateFeesUpTo(2L, today);
+    }
+
+    @Test
+    void versionConflictOnAnAccountIsRetried() {
+        LocalDate today = LocalDate.of(2026, 2, 15);
+        given(creditAccountRepository.findIdsWithStatementOrLateFeeDue(today)).willReturn(List.of(1L));
+        willThrow(new OptimisticLockingFailureException("conflict"))
+                .willDoNothing()
+                .given(creditStatementService).closeCyclesAndChargeLateFeesUpTo(1L, today);
+
+        creditStatementJob.generateDueStatementsAndChargeLateFees();
+
+        verify(creditStatementService, times(2)).closeCyclesAndChargeLateFeesUpTo(1L, today);
     }
 }

@@ -2,10 +2,16 @@ package com.neobank.neobank.creditaccount;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.retry.RetryPolicy;
+import org.springframework.core.retry.RetryTemplate;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 
 @Slf4j
@@ -19,13 +25,24 @@ public class CreditStatementJob {
 
     private final Clock clock;
 
+    private final RetryTemplate retryTemplate = new RetryTemplate(RetryPolicy.builder()
+            .maxRetries(4)
+            .delay(Duration.ofMillis(200))
+            .multiplier(2)
+            .maxDelay(Duration.ofSeconds(4))
+            .jitter(Duration.ofMillis(50))
+            .includes(ConcurrencyFailureException.class)
+            .build());
+
+    // the startup run catches up a night missed while the app was down
     @Scheduled(cron = "${credit-statements.cron:0 15 0 * * *}", zone = "UTC")
+    @EventListener(value = ApplicationReadyEvent.class, condition = "@environment.getProperty('scheduling.enabled', 'true') == 'true'")
     public void generateDueStatementsAndChargeLateFees() {
         LocalDate today = LocalDate.now(clock);
 
         for(Long creditAccountId : creditAccountRepository.findIdsWithStatementOrLateFeeDue(today)) {
             try {
-                creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccountId, today);
+                retryTemplate.invoke(() -> creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccountId, today));
             } catch(RuntimeException e) {
                 log.error("Closing cycles and charging late fees failed for credit account {}", creditAccountId, e);
             }
