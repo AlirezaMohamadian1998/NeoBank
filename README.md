@@ -37,7 +37,9 @@ NeoBank is a Spring Boot monolith organized by feature.
 - Cross-currency transactions store an FX snapshot of the rates used.
 - A refund is a new transaction with its own ledger entries; the original purchase keeps its entries and only moves from `COMPLETED` to `REFUNDED`.
 - Debit and credit cards share a `Card` base class. Purchases and refunds work on any card through its linked ledger account: a debit card's funding account, or a credit card's credit account.
-- A credit account owns an `ASSET` ledger account: the bank is owed what the customer spends. That ledger account is flagged to allow a negative balance, which is how a credit balance is stored; every other ledger account still rejects one.
+- Every ledger account has an optional minimum and maximum balance. The minimum is enforced on every posting and by a database check; a current account, a loan, and the internal accounts have a minimum of 0. The maximum is a spending limit: only customer spending is checked against it, so bank charges such as interest and late fees can go over it.
+- A credit account owns an `ASSET` ledger account: the bank is owed what the customer spends. Its ledger account has no minimum, which is how a credit balance (a negative balance) is stored, and the credit limit is its maximum.
+- One spending check on the ledger account covers every card: how much it can still spend is the balance above the minimum for a current account, and the room below the maximum for a credit account. Going past it is `Insufficient funds` or `Credit limit exceeded`.
 - Card spending limits live on the card, while daily usage is a separate running total per card and day. That total uses `@Version` and the same retries as ledger accounts, so concurrent purchases can't exceed the daily limit.
 - FX provider responses are validated, cached with Caffeine, and normalized to the requested base currency. If the provider publishes its hourly rates late, rates up to two hours old are still served, and the provider is asked again at most once a minute.
 - A daily scheduled job closes credit card statements and charges late fees. Each credit account is handled in its own transaction under a pessimistic row lock, and a unique constraint on the account and statement date backs it up, so several application instances can run the job at once without creating a statement twice. An account that hits a version conflict is retried on its own, and one that still fails is logged and picked up by the next run.
@@ -175,7 +177,7 @@ New cards start as `INACTIVE`. `PATCH /api/debit-cards/{cardReference}/status/{s
 - With a `merchantAccountNumber`, the money goes to that NeoBank account. Without one, the merchant is outside NeoBank and the money goes to the settlement account in the purchase currency.
 - A card can't pay into its own linked account.
 - Cross-currency purchases use the current rates at the time of the purchase, without a rate lock. The rates used are stored with the transaction.
-- Purchases are checked against the card's spending limits, and credit card purchases also against the available credit.
+- Purchases are checked against what the card's linked account can still spend (the balance of a debit card's account, the available credit of a credit card) and then against the card's spending limits.
 
 ### Credit cards
 
