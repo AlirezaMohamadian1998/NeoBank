@@ -7,7 +7,7 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 - Customer registration and JWT-based authentication
 - Current and savings accounts in TRY, USD, EUR, and GBP
 - Deposits, withdrawals, and account-to-account transfers, including cross-currency operations
-- Short-lived, customer-scoped FX rate locks for cross-currency money movement
+- Short-lived, customer-scoped, single-use FX rate locks for cross-currency money movement
 - Debit and credit card issuance, retrieval, and lifecycle management (activate, freeze, block, close)
 - Card purchases at internal merchants and external merchants through settlement accounts, through one endpoint for both card types
 - Credit cards backed by a credit account with a credit limit, repayments from current accounts (cross-currency with an FX rate lock), credit balances after refunds, and payouts of a credit balance to a current account
@@ -39,9 +39,10 @@ NeoBank is a Spring Boot monolith organized by feature.
 - Debit and credit cards share a `Card` base class. Purchases and refunds work on any card through its linked ledger account: a debit card's funding account, or a credit card's credit account.
 - A credit account owns an `ASSET` ledger account: the bank is owed what the customer spends. That ledger account is flagged to allow a negative balance, which is how a credit balance is stored; every other ledger account still rejects one.
 - Card spending limits live on the card, while daily usage is a separate running total per card and day. That total uses `@Version` and the same retries as ledger accounts, so concurrent purchases can't exceed the daily limit.
-- FX provider responses are validated, cached with Caffeine, and normalized to the requested base currency.
-- A daily scheduled job closes credit card statements and charges late fees. Each credit account is handled in its own transaction under a pessimistic row lock, and a unique constraint on the account and statement date backs it up, so several application instances can run the job at once without creating a statement twice.
+- FX provider responses are validated, cached with Caffeine, and normalized to the requested base currency. If the provider publishes its hourly rates late, rates up to two hours old are still served, and the provider is asked again at most once a minute.
+- A daily scheduled job closes credit card statements and charges late fees. Each credit account is handled in its own transaction under a pessimistic row lock, and a unique constraint on the account and statement date backs it up, so several application instances can run the job at once without creating a statement twice. An account that hits a version conflict is retried on its own, and one that still fails is logged and picked up by the next run.
 - Interest is a `CREDIT_CARD_INTEREST` transaction that debits the credit account and credits an internal interest income account, a new `INCOME` ledger type.
+- A used FX rate lock is recorded with the transaction's FX snapshot, and a unique constraint on the lock ID lets each lock price only one transaction, even when two requests use it at once.
 - A late fee is a `CREDIT_CARD_LATE_FEE` transaction that debits the credit account and credits an internal fee income account, also `INCOME`. It is linked to the statement it was charged for, and a statement can hold only one link, so running the job again never charges twice.
 - A credit account is closed when its ledger account is closed; there is no separate status. A closed ledger account rejects every posting.
 - A close takes a pessimistic lock on the credit account as the first query of its transaction, so two closes of the same card run one after the other and the second sees the first one's result.
@@ -120,7 +121,7 @@ On Windows, use `mvnw.cmd` instead of `bash mvnw`.
 | Loan repayments | `POST /api/loans/{loanReference}/repayments`, `PUT /api/loans/{loanReference}/repayment-account` |
 | Loan payoff | `POST /api/loans/{loanReference}/payoff-quotes`, `POST /api/loans/{loanReference}/payoff` |
 
-Protected endpoints require a bearer token. Money-movement, card issuance, card purchase, card refund, credit card repayment, payout, and closing requests, loan applications, loan repayments, and loan payoffs require an `Idempotency-Key` header. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which expires after five minutes.
+Protected endpoints require a bearer token. Money-movement, card issuance, card purchase, card refund, credit card repayment, payout, and closing requests, loan applications, loan repayments, and loan payoffs require an `Idempotency-Key` header. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which can be used once and expires after five minutes.
 
 List endpoints are paginated with `page` and `size`. A `size` above 100 is capped at 100.
 
@@ -149,8 +150,8 @@ Every row in a transaction list includes the `transactionReference` of the movem
 ### FX rate locks
 
 - `POST /api/fx/rate-locks?base=USD` returns the current rates from the base currency to every supported currency, with a lock ID.
-- A lock belongs to the customer who created it and can be used for several operations until it expires after five minutes.
-- An unknown or expired lock is rejected with `409 Conflict`.
+- A lock belongs to the customer who created it and prices one operation. It expires after five minutes.
+- An unknown, expired, or already used lock is rejected with `409 Conflict`. Retrying a request with the same `Idempotency-Key` still returns its original result, even though its lock is used.
 
 ### Card lifecycle
 
@@ -194,7 +195,7 @@ New cards start as `INACTIVE`. `PATCH /api/debit-cards/{cardReference}/status/{s
 ### Credit card statements
 
 - **Cycle.** Each credit account gets a statement once a month, on the day of the month it was opened, capped at the 28th. An account opened on January 31 gets statements on the 28th. A cycle runs from the previous statement date (or the opening date) up to, but not including, the next statement date.
-- **Job.** A job runs every day at 00:15 UTC. It closes every account whose statement date has come, and charges the late fee on every statement whose due date was the day before. If the job missed days, it catches up and closes each missed cycle in order. The schedule can be changed with `credit-statements.cron`, and `scheduling.enabled: false` turns scheduling off. Days are UTC.
+- **Job.** A job runs every day at 00:15 UTC. It closes every account whose statement date has come, and charges the late fee on a latest statement whose due date has passed. If the job missed days, it catches up and closes each missed cycle in order. It also runs once when the application starts, so a night missed while the application was down is caught up right away. The schedule can be changed with `credit-statements.cron`, and `scheduling.enabled: false` turns scheduling off. Days are UTC.
 - **Due date.** 25 days after the statement date (`credit-account.payment-due-days`). It matters twice:
   - Paying the statement's closing balance in full by the due date keeps the grace period.
   - Paying at least the minimum payment by the due date avoids the late fee.
@@ -278,7 +279,7 @@ On the credit account, DEBIT raises what the customer owes and CREDIT lowers it.
 
 #### Late fee
 
-- **When.** A statement gets a late fee when the repayments and refunds between its statement date and its due date (inclusive) add up to less than its minimum payment. The job charges it on the day after the due date. A statement with a minimum payment of 0 never gets one.
+- **When.** A statement gets a late fee when the repayments and refunds between its statement date and its due date (inclusive) add up to less than its minimum payment. The job charges it on its first run after the due date. A statement with a minimum payment of 0 never gets one.
 - **Amount.** A fixed fee per currency (`credit-account.late-fees`, for example 25 USD), but never more than the missed minimum payment.
 - **Once.** A statement gets at most one late fee. It shows on that statement as `lateFeeCharged`, which is 0 until a fee is charged.
 - **On the next statement.** The fee is posted in the open cycle, so it appears as a `CREDIT_CARD_LATE_FEE` line on the next statement, adds to its closing balance, and is charged interest like a purchase. It can take the balance over the credit limit.
