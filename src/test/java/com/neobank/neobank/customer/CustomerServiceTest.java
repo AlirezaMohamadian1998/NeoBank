@@ -2,14 +2,17 @@ package com.neobank.neobank.customer;
 
 import com.neobank.neobank.customer.dto.CustomerResponse;
 import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.sql.SQLException;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,13 +46,13 @@ class CustomerServiceTest {
                 .willReturn(false);
         given(passwordEncoder.encode(request.password()))
                 .willReturn(encodedPassword);
-        given(customerRepository.save(any(Customer.class)))
+        given(customerRepository.saveAndFlush(any(Customer.class)))
                 .willAnswer(invocation -> invocation.getArgument(0));
 
         CustomerResponse response = customerService.register(request);
 
         ArgumentCaptor<Customer> customerCaptor = ArgumentCaptor.forClass(Customer.class);
-        verify(customerRepository).save(customerCaptor.capture());
+        verify(customerRepository).saveAndFlush(customerCaptor.capture());
 
         Customer savedCustomer = customerCaptor.getValue();
         assertThat(savedCustomer.getEmail()).isEqualTo("customer@example.com");
@@ -81,7 +84,46 @@ class CustomerServiceTest {
                 .hasMessage("Email already registered");
 
         verify(passwordEncoder, never()).encode(any());
-        verify(customerRepository, never()).save(any(Customer.class));
+        verify(customerRepository, never()).saveAndFlush(any(Customer.class));
+    }
+
+    @Test
+    void registerRejectsAnEmailRegisteredInParallel() {
+        RegisterCustomerRequest request = new RegisterCustomerRequest(
+                "customer@example.com",
+                "raw-password-123",
+                "Ada Lovelace"
+        );
+
+        given(customerRepository.existsByEmailIgnoreCase(request.email()))
+                .willReturn(false);
+        given(passwordEncoder.encode(request.password()))
+                .willReturn("{bcrypt}encoded-password");
+        given(customerRepository.saveAndFlush(any(Customer.class)))
+                .willThrow(violationOf("uk_customers_email"));
+
+        assertThatThrownBy(() -> customerService.register(request))
+                .isInstanceOf(EmailAlreadyRegisteredException.class)
+                .hasMessage("Email already registered");
+    }
+
+    @Test
+    void registerRethrowsOtherConstraintViolations() {
+        RegisterCustomerRequest request = new RegisterCustomerRequest(
+                "customer@example.com",
+                "raw-password-123",
+                "Ada Lovelace"
+        );
+
+        given(customerRepository.existsByEmailIgnoreCase(request.email()))
+                .willReturn(false);
+        given(passwordEncoder.encode(request.password()))
+                .willReturn("{bcrypt}encoded-password");
+        given(customerRepository.saveAndFlush(any(Customer.class)))
+                .willThrow(violationOf("chk_customers_full_name_not_blank"));
+
+        assertThatThrownBy(() -> customerService.register(request))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
@@ -113,5 +155,12 @@ class CustomerServiceTest {
 
         verify(customerRepository).findByEmailIgnoreCase(email);
         verifyNoInteractions(passwordEncoder);
+    }
+
+    private static DataIntegrityViolationException violationOf(String constraintName) {
+        return new DataIntegrityViolationException(
+                "constraint violated",
+                new ConstraintViolationException("constraint violated", new SQLException("duplicate"), constraintName)
+        );
     }
 }
