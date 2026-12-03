@@ -33,7 +33,9 @@ class BankTransactionTest {
         ledgerAccount = LedgerAccount.createNew(
                 VALID_LEDGER_REFERENCE,
                 LedgerAccountType.LIABILITY,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
     }
 
@@ -335,7 +337,9 @@ class BankTransactionTest {
         LedgerAccount usdLedgerAccount = LedgerAccount.createNew(
                 "22222222222222222222222222222222",
                 LedgerAccountType.ASSET,
-                CurrencyCode.USD
+                CurrencyCode.USD,
+                BigDecimal.ZERO,
+                null
         );
 
         transaction.addEntry(
@@ -369,7 +373,9 @@ class BankTransactionTest {
         LedgerAccount usdLedgerAccount = LedgerAccount.createNew(
                 "22222222222222222222222222222222",
                 LedgerAccountType.LIABILITY,
-                CurrencyCode.USD
+                CurrencyCode.USD,
+                BigDecimal.ZERO,
+                null
         );
 
         FxInfo fxInfo = createFxInfo(

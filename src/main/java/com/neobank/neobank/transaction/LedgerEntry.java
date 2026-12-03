@@ -87,8 +87,8 @@ public class LedgerEntry extends BaseEntity {
             throw new IllegalArgumentException("Ledger account cannot be null");
         }
 
-        if(!ledgerAccount.isNegativeBalanceAllowed() && balanceAfter.compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException("Balance after must not be less than zero");
+        if(ledgerAccount.getMinBalance() != null && balanceAfter.compareTo(ledgerAccount.getMinBalance()) < 0) {
+            throw new IllegalArgumentException("Balance after must not be less than the minimum balance");
         }
 
         if(bankTransaction == null) {

@@ -55,7 +55,7 @@ class CardSpendingLimitSafetyIntegrationTest extends CardIntegrationTestSupport 
         account.getLedgerAccount().credit(new BigDecimal("1000.00"));
         ledgerAccountRepository.save(account.getLedgerAccount());
 
-        LedgerAccount settlementLedger = LedgerAccount.createNew("9".repeat(32), LedgerAccountType.ASSET, CurrencyCode.TRY);
+        LedgerAccount settlementLedger = LedgerAccount.createNew("9".repeat(32), LedgerAccountType.ASSET, CurrencyCode.TRY, BigDecimal.ZERO, null);
         settlementLedger.debit(new BigDecimal("10000.00"));
         internalAccountRepository.save(InternalAccount.createNew(InternalAccountPurpose.SETTLEMENT, settlementLedger));
 

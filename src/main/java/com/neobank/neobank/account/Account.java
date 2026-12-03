@@ -76,7 +76,9 @@ public class Account extends BaseEntity {
         LedgerAccount ledgerAccount = LedgerAccount.createNew(
                 ledgerReference,
                 LedgerAccountType.LIABILITY,
-                currency
+                currency,
+                BigDecimal.ZERO,
+                null
         );
 
         return new Account(

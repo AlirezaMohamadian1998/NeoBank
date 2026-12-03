@@ -128,7 +128,9 @@ class DepositServiceTest {
         LedgerAccount internalLedgerAccount = LedgerAccount.createNew(
                 "9f3c8a21d9e64b5fa2c17e9084bd6a31",
                 LedgerAccountType.ASSET,
-                CurrencyCode.USD
+                CurrencyCode.USD,
+                BigDecimal.ZERO,
+                null
         );
 
         String requestHash = requestHasher
@@ -309,7 +311,9 @@ class DepositServiceTest {
         LedgerAccount internalLedgerAccount = LedgerAccount.createNew(
                 "9f3c8a21d9e64b5fa2c17e9084bd6a31",
                 LedgerAccountType.ASSET,
-                CurrencyCode.USD
+                CurrencyCode.USD,
+                BigDecimal.ZERO,
+                null
         );
 
         InternalAccount internalAccount = InternalAccount.createNew(

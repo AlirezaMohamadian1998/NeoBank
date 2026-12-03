@@ -67,11 +67,11 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
     void setUpCreditAccount() {
         interestIncomeAccount = internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.INTEREST_INCOME,
-                LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.USD)
+                LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.USD, BigDecimal.ZERO, null)
         ));
         feeIncomeAccount = internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.FEE_INCOME,
-                LedgerAccount.createNew("4f1e2b7c8a9d40e6b3c5d7e9f0a1b2c3", LedgerAccountType.INCOME, CurrencyCode.USD)
+                LedgerAccount.createNew("4f1e2b7c8a9d40e6b3c5d7e9f0a1b2c3", LedgerAccountType.INCOME, CurrencyCode.USD, BigDecimal.ZERO, null)
         ));
 
         mutableClock.setInstant(Instant.parse("2026-01-15T10:00:00Z"));

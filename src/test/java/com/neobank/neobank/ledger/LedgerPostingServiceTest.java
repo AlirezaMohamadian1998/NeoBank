@@ -42,7 +42,9 @@ class LedgerPostingServiceTest {
         liabilityAccount = LedgerAccount.createNew(
                 "abcdef0123456789abcdef0123456789",
                 LedgerAccountType.LIABILITY,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
     }
 
@@ -185,7 +187,9 @@ class LedgerPostingServiceTest {
         LedgerAccount assetAccount = LedgerAccount.createNew(
                 "44444444444444444444444444444444",
                 LedgerAccountType.ASSET,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         postingService.post(

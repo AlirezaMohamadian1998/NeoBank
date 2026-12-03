@@ -47,7 +47,9 @@ class TransactionHistoryMapperTest {
         LedgerAccount ledgerAccount = LedgerAccount.createNew(
                 "11111111111111111111111111111111",
                 LedgerAccountType.LIABILITY,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         BankTransaction transaction = BankTransaction.createNew(
@@ -115,13 +117,17 @@ class TransactionHistoryMapperTest {
         LedgerAccount fundingLedgerAccount = LedgerAccount.createNew(
                 "1".repeat(32),
                 LedgerAccountType.LIABILITY,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         LedgerAccount merchantLedgerAccount = LedgerAccount.createNew(
                 "2".repeat(32),
                 LedgerAccountType.LIABILITY,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         BankTransaction transaction = BankTransaction.createNew(
@@ -220,7 +226,9 @@ class TransactionHistoryMapperTest {
         LedgerAccount fundingLedgerAccount = LedgerAccount.createNew(
                 "1".repeat(32),
                 LedgerAccountType.LIABILITY,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         BankTransaction transaction = BankTransaction.createNew(
@@ -248,8 +256,8 @@ class TransactionHistoryMapperTest {
 
     @Test
     void mapsCardRefundCreditToCardRefundResponseLinkedToItsPurchase() {
-        LedgerAccount fundingLedgerAccount = LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY);
-        LedgerAccount merchantLedgerAccount = LedgerAccount.createNew("2".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY);
+        LedgerAccount fundingLedgerAccount = LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY, BigDecimal.ZERO, null);
+        LedgerAccount merchantLedgerAccount = LedgerAccount.createNew("2".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY, BigDecimal.ZERO, null);
 
         BankTransaction purchase = BankTransaction.createNew(
                 new BigDecimal("250.00"), CurrencyCode.TRY, TransactionType.CARD_PURCHASE, "3".repeat(32), null
@@ -306,7 +314,7 @@ class TransactionHistoryMapperTest {
 
     @Test
     void toResponseThrowsWhenCardRefundDetailsAreMissing() {
-        LedgerAccount fundingLedgerAccount = LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY);
+        LedgerAccount fundingLedgerAccount = LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY, BigDecimal.ZERO, null);
 
         BankTransaction refund = BankTransaction.createNew(
                 new BigDecimal("250.00"), CurrencyCode.TRY, TransactionType.CARD_REFUND, "7".repeat(32), null
@@ -329,9 +337,9 @@ class TransactionHistoryMapperTest {
                 new BigDecimal("250.00"), CurrencyCode.TRY, TransactionType.CARD_PURCHASE, "3".repeat(32), null
         );
         purchase.addEntry("4".repeat(32), new BigDecimal("250.00"), new BigDecimal("750.00"), EntryDirection.DEBIT,
-                LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY));
+                LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY, BigDecimal.ZERO, null));
         LedgerEntry saleCredit = purchase.addEntry("5".repeat(32), new BigDecimal("250.00"), new BigDecimal("250.00"), EntryDirection.CREDIT,
-                LedgerAccount.createNew("2".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY));
+                LedgerAccount.createNew("2".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY, BigDecimal.ZERO, null));
         purchase.complete();
         ReflectionTestUtils.setField(purchase, "id", 1L);
 
@@ -354,8 +362,8 @@ class TransactionHistoryMapperTest {
 
     @Test
     void mapsSaleRefundDebitToSaleRefundResponseLinkedToItsPurchase() {
-        LedgerAccount fundingLedgerAccount = LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY);
-        LedgerAccount merchantLedgerAccount = LedgerAccount.createNew("2".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY);
+        LedgerAccount fundingLedgerAccount = LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY, BigDecimal.ZERO, null);
+        LedgerAccount merchantLedgerAccount = LedgerAccount.createNew("2".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY, BigDecimal.ZERO, null);
 
         BankTransaction purchase = BankTransaction.createNew(
                 new BigDecimal("250.00"), CurrencyCode.TRY, TransactionType.CARD_PURCHASE, "3".repeat(32), null
@@ -444,7 +452,7 @@ class TransactionHistoryMapperTest {
         ReflectionTestUtils.setField(repayment, "id", 9L);
         LedgerEntry debit = repayment.addEntry(
                 "4".repeat(32), new BigDecimal("10.00"), new BigDecimal("90.00"), EntryDirection.DEBIT,
-                LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY)
+                LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY, BigDecimal.ZERO, null)
         );
 
         assertThatThrownBy(() -> TransactionHistoryMapper.toResponse(debit, "12".repeat(7), Map.of(), Map.of(), Map.of(), Map.of()))
@@ -460,7 +468,7 @@ class TransactionHistoryMapperTest {
         );
         LedgerEntry entry = transfer.addEntry(
                 "4".repeat(32), new BigDecimal("4000.00"), new BigDecimal("5000.00"), direction,
-                LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY)
+                LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY, BigDecimal.ZERO, null)
         );
         ReflectionTestUtils.setField(entry, "id", 5L);
 
@@ -490,7 +498,7 @@ class TransactionHistoryMapperTest {
         );
         LedgerEntry entry = transfer.addEntry(
                 "4".repeat(32), new BigDecimal("100.00"), new BigDecimal("900.00"), EntryDirection.DEBIT,
-                LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY)
+                LedgerAccount.createNew("1".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY, BigDecimal.ZERO, null)
         );
         ReflectionTestUtils.setField(entry, "id", 5L);
 

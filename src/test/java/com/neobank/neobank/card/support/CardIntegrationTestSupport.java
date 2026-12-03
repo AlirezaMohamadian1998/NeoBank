@@ -298,7 +298,7 @@ public abstract class CardIntegrationTestSupport {
     }
 
     protected InternalAccount createSettlementAccount(String ledgerReference, CurrencyCode currency) {
-        LedgerAccount ledgerAccount = LedgerAccount.createNew(ledgerReference, LedgerAccountType.ASSET, currency);
+        LedgerAccount ledgerAccount = LedgerAccount.createNew(ledgerReference, LedgerAccountType.ASSET, currency, BigDecimal.ZERO, null);
         ledgerAccount.debit(new BigDecimal("10000.00"));
 
         return InternalAccount.createNew(InternalAccountPurpose.SETTLEMENT, ledgerAccount);

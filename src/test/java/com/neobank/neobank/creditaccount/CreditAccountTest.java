@@ -48,7 +48,7 @@ class CreditAccountTest {
     }
 
     @Test
-    void createNewCreatesAnActiveAssetLedgerThatAllowsNegativeBalance() {
+    void createNewCreatesAnActiveAssetLedgerWithNoMinimumAndTheCreditLimitAsMaximum() {
         CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
 
         LedgerAccount ledgerAccount = creditAccount.getLedgerAccount();
@@ -56,7 +56,8 @@ class CreditAccountTest {
         assertThat(ledgerAccount.getLedgerReference()).isEqualTo(LEDGER_REFERENCE);
         assertThat(ledgerAccount.getType()).isEqualTo(LedgerAccountType.ASSET);
         assertThat(ledgerAccount.getCurrency()).isEqualTo(CurrencyCode.TRY);
-        assertThat(ledgerAccount.isNegativeBalanceAllowed()).isTrue();
+        assertThat(ledgerAccount.getMinBalance()).isNull();
+        assertThat(ledgerAccount.getMaxBalance()).isEqualByComparingTo("1000.00");
         assertThat(ledgerAccount.getStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
         assertThat(ledgerAccount.getBalance()).isEqualByComparingTo("0.00");
     }

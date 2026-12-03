@@ -19,7 +19,9 @@ class InternalAccountTest {
         LedgerAccount ledgerAccount = LedgerAccount.createNew(
                 "11111111111111111111111111111111",
                 LedgerAccountType.ASSET,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         InternalAccount internalAccount =
@@ -53,7 +55,9 @@ class InternalAccountTest {
         LedgerAccount ledgerAccount = LedgerAccount.createNew(
                 "11111111111111111111111111111111",
                 ledgerAccountType,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         assertThatThrownBy(() -> InternalAccount.createNew(purpose, ledgerAccount))
@@ -66,7 +70,9 @@ class InternalAccountTest {
         LedgerAccount ledgerAccount = LedgerAccount.createNew(
                 "11111111111111111111111111111111",
                 LedgerAccountType.INCOME,
-                CurrencyCode.USD
+                CurrencyCode.USD,
+                BigDecimal.ZERO,
+                null
         );
 
         InternalAccount internalAccount =
@@ -89,7 +95,9 @@ class InternalAccountTest {
         LedgerAccount ledgerAccount = LedgerAccount.createNew(
                 "11111111111111111111111111111111",
                 LedgerAccountType.ASSET,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         ledgerAccount.close();
@@ -104,7 +112,9 @@ class InternalAccountTest {
         LedgerAccount ledgerAccount = LedgerAccount.createNew(
                 "11111111111111111111111111111111",
                 LedgerAccountType.ASSET,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         BigDecimal balance = ledgerAccount.debit(new BigDecimal("100.00"));

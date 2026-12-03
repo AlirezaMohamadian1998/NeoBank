@@ -51,7 +51,8 @@ class LoanTest {
         LedgerAccount ledgerAccount = loan.getLedgerAccount();
         assertThat(ledgerAccount.getLedgerReference()).isEqualTo(LEDGER_REFERENCE);
         assertThat(ledgerAccount.getType()).isEqualTo(LedgerAccountType.ASSET);
-        assertThat(ledgerAccount.isNegativeBalanceAllowed()).isFalse();
+        assertThat(ledgerAccount.getMinBalance()).isEqualByComparingTo("0.00");
+        assertThat(ledgerAccount.getMaxBalance()).isNull();
         assertThat(ledgerAccount.getStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
         assertThat(ledgerAccount.getBalance()).isEqualByComparingTo("0.00");
     }

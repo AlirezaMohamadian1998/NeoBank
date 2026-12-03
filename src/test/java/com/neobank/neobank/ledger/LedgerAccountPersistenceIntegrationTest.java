@@ -27,11 +27,13 @@ class LedgerAccountPersistenceIntegrationTest extends TransactionIntegrationTest
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void negativeBalanceIsPersistedWhenAllowed() {
-        LedgerAccount ledgerAccount = LedgerAccount.createNewWithNegativeBalanceAllowed(
+    void boundsAndNegativeBalanceArePersistedWithoutAMinimumBalance() {
+        LedgerAccount ledgerAccount = LedgerAccount.createNew(
                 "abcdef0123456789abcdef0123456789",
                 LedgerAccountType.ASSET,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                null,
+                new BigDecimal("500.00")
         );
         ledgerAccount.credit(new BigDecimal("25.00"));
 
@@ -39,16 +41,19 @@ class LedgerAccountPersistenceIntegrationTest extends TransactionIntegrationTest
 
         LedgerAccount reloaded = ledgerAccountRepository.findById(saved.getId()).orElseThrow();
 
-        assertThat(reloaded.isNegativeBalanceAllowed()).isTrue();
+        assertThat(reloaded.getMinBalance()).isNull();
+        assertThat(reloaded.getMaxBalance()).isEqualByComparingTo(new BigDecimal("500.00"));
         assertThat(reloaded.getBalance()).isEqualByComparingTo(new BigDecimal("-25.00"));
     }
 
     @Test
-    void databaseRejectsNegativeBalanceWhenNotAllowed() {
+    void databaseRejectsABalanceBelowTheMinimumBalance() {
         LedgerAccount saved = ledgerAccountRepository.save(LedgerAccount.createNew(
                 "abcdef0123456789abcdef0123456789",
                 LedgerAccountType.ASSET,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         ));
 
         assertThatThrownBy(() -> jdbcTemplate.update(
@@ -56,10 +61,24 @@ class LedgerAccountPersistenceIntegrationTest extends TransactionIntegrationTest
                 saved.getId()
         ))
                 .isInstanceOf(DataAccessException.class)
-                .hasMessageContaining("chk_ledger_accounts_balance_non_negative");
+                .hasMessageContaining("chk_ledger_accounts_balance_not_below_min");
 
         assertThat(ledgerAccountRepository.findById(saved.getId()).orElseThrow().getBalance())
                 .isEqualByComparingTo(new BigDecimal("0.00"));
+    }
+
+    @Test
+    void migrationGivesSeededInternalLedgersAZeroMinimumBalance() {
+        Integer seeded = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM internal_accounts", Integer.class);
+
+        Integer withZeroMinimum = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM internal_accounts ia JOIN ledger_accounts la ON la.id = ia.ledger_account_id "
+                        + "WHERE la.min_balance = 0 AND la.max_balance IS NULL",
+                Integer.class);
+
+        assertThat(seeded).isPositive();
+        assertThat(withZeroMinimum).isEqualTo(seeded);
     }
 
     @Test
@@ -67,7 +86,9 @@ class LedgerAccountPersistenceIntegrationTest extends TransactionIntegrationTest
         LedgerAccount ledgerAccount = LedgerAccount.createNew(
                 "abcdef0123456789abcdef0123456789",
                 LedgerAccountType.INCOME,
-                CurrencyCode.EUR
+                CurrencyCode.EUR,
+                BigDecimal.ZERO,
+                null
         );
         ledgerAccount.credit(new BigDecimal("3.21"));
 

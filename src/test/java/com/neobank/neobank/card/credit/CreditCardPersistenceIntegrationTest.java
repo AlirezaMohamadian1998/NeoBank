@@ -36,7 +36,7 @@ class CreditCardPersistenceIntegrationTest extends CardIntegrationTestSupport {
             assertThat(card).isInstanceOf(CreditCard.class);
             assertThat(card.getOwner().getEmail()).isEqualTo(customer.getEmail());
             assertThat(card.getLinkedAccountNumber()).isEqualTo("55".repeat(7));
-            assertThat(card.getLinkedLedgerAccount().isNegativeBalanceAllowed()).isTrue();
+            assertThat(card.getLinkedLedgerAccount().getMinBalance()).isNull();
             assertThat(((CreditCard) card).getCreditAccount().getCreditLimit()).isEqualTo(new BigDecimal("1000.00"));
         });
     }

@@ -20,7 +20,9 @@ class LedgerAccountTest {
         ledgerAccount = LedgerAccount.createNew(
                 "0123456789abcdef0123456789abcdef",
                 LedgerAccountType.LIABILITY,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
     }
 
@@ -139,7 +141,9 @@ class LedgerAccountTest {
         LedgerAccount assetAccount = LedgerAccount.createNew(
                 "11111111111111111111111111111111",
                 LedgerAccountType.ASSET,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         assetAccount.debit(new BigDecimal("100.00"));
@@ -153,7 +157,9 @@ class LedgerAccountTest {
         LedgerAccount assetAccount = LedgerAccount.createNew(
                 "22222222222222222222222222222222",
                 LedgerAccountType.ASSET,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         assetAccount.debit(new BigDecimal("100.00"));
@@ -237,7 +243,9 @@ class LedgerAccountTest {
         assertThatThrownBy(() -> LedgerAccount.createNew(
                 reference,
                 LedgerAccountType.LIABILITY,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         ))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(message);
@@ -248,7 +256,9 @@ class LedgerAccountTest {
         assertThatThrownBy(() -> LedgerAccount.createNew(
                 "0123456789abcdef0123456789abcdef",
                 null,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         ))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Ledger account type cannot be null");
@@ -259,6 +269,8 @@ class LedgerAccountTest {
         assertThatThrownBy(() -> LedgerAccount.createNew(
                 "0123456789abcdef0123456789abcdef",
                 LedgerAccountType.LIABILITY,
+                null,
+                BigDecimal.ZERO,
                 null
         ))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -272,7 +284,9 @@ class LedgerAccountTest {
         LedgerAccount result = LedgerAccount.createNew(
                 reference,
                 LedgerAccountType.LIABILITY,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         assertThat(result.getLedgerReference())
@@ -290,7 +304,9 @@ class LedgerAccountTest {
         LedgerAccount assetAccount = LedgerAccount.createNew(
                 "abcdef0123456789abcdef0123456789",
                 LedgerAccountType.ASSET,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         assertThat(assetAccount.getBalance())
@@ -307,19 +323,24 @@ class LedgerAccountTest {
     }
 
     @Test
-    void newAccountDoesNotAllowNegativeBalance() {
-        assertThat(ledgerAccount.isNegativeBalanceAllowed()).isFalse();
+    void newAccountHasAZeroMinimumAndNoMaximumBalance() {
+        assertThat(ledgerAccount.getMinBalance()).isEqualByComparingTo(new BigDecimal("0.00"));
+        assertThat(ledgerAccount.getMaxBalance()).isNull();
     }
 
     @Test
-    void createNewWithNegativeBalanceAllowedSetsFlagAndKeepsDefaults() {
-        LedgerAccount result = LedgerAccount.createNewWithNegativeBalanceAllowed(
+    void createNewSetsBoundsAndKeepsDefaults() {
+        LedgerAccount result = LedgerAccount.createNew(
                 "0123456789abcdef0123456789abcdef",
                 LedgerAccountType.ASSET,
-                CurrencyCode.USD
+                CurrencyCode.USD,
+                null,
+                new BigDecimal("1000")
         );
 
-        assertThat(result.isNegativeBalanceAllowed()).isTrue();
+        assertThat(result.getMinBalance()).isNull();
+        assertThat(result.getMaxBalance()).isEqualByComparingTo(new BigDecimal("1000.00"));
+        assertThat(result.getMaxBalance().scale()).isEqualTo(2);
         assertThat(result.getType()).isEqualTo(LedgerAccountType.ASSET);
         assertThat(result.getCurrency()).isEqualTo(CurrencyCode.USD);
         assertThat(result.getStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
@@ -327,22 +348,13 @@ class LedgerAccountTest {
     }
 
     @Test
-    void createNewWithNegativeBalanceAllowedValidatesLikeCreateNew() {
-        assertThatThrownBy(() -> LedgerAccount.createNewWithNegativeBalanceAllowed(
-                null,
-                LedgerAccountType.ASSET,
-                CurrencyCode.TRY
-        ))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Ledger reference cannot be null");
-    }
-
-    @Test
-    void assetCreditBelowZeroIsAllowedWhenNegativeBalanceIsAllowed() {
-        LedgerAccount assetAccount = LedgerAccount.createNewWithNegativeBalanceAllowed(
+    void assetCreditBelowZeroIsAllowedWithoutAMinimumBalance() {
+        LedgerAccount assetAccount = LedgerAccount.createNew(
                 "abcdef0123456789abcdef0123456789",
                 LedgerAccountType.ASSET,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                null,
+                null
         );
 
         assetAccount.debit(new BigDecimal("30.00"));
@@ -355,10 +367,12 @@ class LedgerAccountTest {
 
     @Test
     void negativeBalanceGoesBackUpWithDebits() {
-        LedgerAccount assetAccount = LedgerAccount.createNewWithNegativeBalanceAllowed(
+        LedgerAccount assetAccount = LedgerAccount.createNew(
                 "abcdef0123456789abcdef0123456789",
                 LedgerAccountType.ASSET,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                null,
+                null
         );
 
         assetAccount.credit(new BigDecimal("50.00"));
@@ -369,10 +383,12 @@ class LedgerAccountTest {
 
     @Test
     void accountWithNegativeBalanceCannotClose() {
-        LedgerAccount assetAccount = LedgerAccount.createNewWithNegativeBalanceAllowed(
+        LedgerAccount assetAccount = LedgerAccount.createNew(
                 "abcdef0123456789abcdef0123456789",
                 LedgerAccountType.ASSET,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                null,
+                null
         );
 
         assetAccount.credit(new BigDecimal("10.00"));
@@ -387,7 +403,9 @@ class LedgerAccountTest {
         LedgerAccount incomeAccount = LedgerAccount.createNew(
                 "33333333333333333333333333333333",
                 LedgerAccountType.INCOME,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         BigDecimal result = incomeAccount.credit(new BigDecimal("12.34"));
@@ -404,7 +422,9 @@ class LedgerAccountTest {
         LedgerAccount incomeAccount = LedgerAccount.createNew(
                 "44444444444444444444444444444444",
                 LedgerAccountType.INCOME,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         incomeAccount.credit(new BigDecimal("100.00"));
@@ -422,7 +442,9 @@ class LedgerAccountTest {
         LedgerAccount incomeAccount = LedgerAccount.createNew(
                 "55555555555555555555555555555555",
                 LedgerAccountType.INCOME,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         incomeAccount.credit(new BigDecimal("10.00"));
@@ -432,5 +454,40 @@ class LedgerAccountTest {
 
         assertThat(incomeAccount.getBalance())
                 .isEqualByComparingTo(new BigDecimal("10.00"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "0.01, , Minimum balance must not be greater than zero",
+            ", 0, Maximum balance must be greater than zero",
+            ", -1.00, Maximum balance must be greater than zero",
+            ", 10.001, Maximum balance must not have more than 2 decimal places"
+    })
+    void createNewRejectsInvalidBounds(BigDecimal minBalance, BigDecimal maxBalance, String message) {
+        assertThatThrownBy(() -> LedgerAccount.createNew(
+                "0123456789abcdef0123456789abcdef",
+                LedgerAccountType.ASSET,
+                CurrencyCode.TRY,
+                minBalance,
+                maxBalance
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(message);
+    }
+
+    @Test
+    void debitCanPushAnAssetBalanceOverTheMaximumBalance() {
+        LedgerAccount assetAccount = LedgerAccount.createNew(
+                "abcdef0123456789abcdef0123456789",
+                LedgerAccountType.ASSET,
+                CurrencyCode.TRY,
+                null,
+                new BigDecimal("100.00")
+        );
+
+        assetAccount.debit(new BigDecimal("100.00"));
+        assetAccount.debit(new BigDecimal("5.00"));
+
+        assertThat(assetAccount.getBalance()).isEqualByComparingTo(new BigDecimal("105.00"));
     }
 }
