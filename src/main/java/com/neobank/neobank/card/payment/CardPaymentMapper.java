@@ -1,33 +1,54 @@
 package com.neobank.neobank.card.payment;
 
 import com.neobank.neobank.card.Card;
-import com.neobank.neobank.card.payment.dto.CardPurchaseResponse;
+import com.neobank.neobank.card.payment.dto.CardAuthorizationResponse;
+import com.neobank.neobank.card.payment.dto.CardCaptureResponse;
 import com.neobank.neobank.card.payment.dto.CardRefundResponse;
 import com.neobank.neobank.transaction.BankTransaction;
+import com.neobank.neobank.transaction.EntryDirection;
 import com.neobank.neobank.transaction.LedgerEntry;
 import lombok.experimental.UtilityClass;
 
 @UtilityClass
 public class CardPaymentMapper {
-    public static CardPurchaseResponse toCardPurchaseResponse(
-            Card card,
-            CardPurchaseDetails cardPurchaseDetails,
-            LedgerEntry sourceEntry
-    ) {
-        BankTransaction transaction = cardPurchaseDetails.getBankTransaction();
+    public static CardAuthorizationResponse toCardAuthorizationResponse(CardAuthorization authorization) {
+        Card card = authorization.getCard();
+        BankTransaction purchase = authorization.getPurchaseTransaction();
 
-        return new CardPurchaseResponse(
-                transaction.getReference(),
-                transaction.getRequestedAmount(),
-                sourceEntry.getAmount(),
-                transaction.getRequestedCurrency(),
-                sourceEntry.getCurrency(),
-                sourceEntry.getBalanceAfter(),
-                cardPurchaseDetails.getMerchantName(),
+        return new CardAuthorizationResponse(
+                authorization.getReference(),
+                authorization.getStatus(),
+                authorization.getAmount(),
+                authorization.getCurrency(),
+                authorization.getHeldAmount(),
+                card.getLinkedLedgerAccount().getCurrency(),
+                authorization.getMerchantName(),
                 card.getLastFourDigits(),
                 card.getCardReference(),
                 card.getLinkedAccountNumber(),
-                transaction.getCreatedAt()
+                authorization.getCreatedAt(),
+                authorization.getExpiresAt(),
+                purchase == null ? null : purchase.getReference()
+        );
+    }
+
+    public static CardCaptureResponse toCardCaptureResponse(CardAuthorization authorization, String merchantAccountNumber) {
+        BankTransaction purchase = authorization.getPurchaseTransaction();
+        LedgerEntry merchantEntry = purchase.getEntry(EntryDirection.CREDIT);
+
+        return new CardCaptureResponse(
+                authorization.getReference(),
+                purchase.getReference(),
+                authorization.getAmount(),
+                purchase.getRequestedAmount(),
+                purchase.getRequestedCurrency(),
+                merchantEntry.getAmount(),
+                merchantEntry.getCurrency(),
+                merchantEntry.getBalanceAfter(),
+                authorization.getMerchantName(),
+                merchantAccountNumber,
+                authorization.getCard().getLastFourDigits(),
+                purchase.getCreatedAt()
         );
     }
 

@@ -39,6 +39,9 @@ fx:
   rate-lock:
     duration: 5m
 
+card-authorizations:
+  hold-duration: 7d
+
 card:
   limits:
     currencies:

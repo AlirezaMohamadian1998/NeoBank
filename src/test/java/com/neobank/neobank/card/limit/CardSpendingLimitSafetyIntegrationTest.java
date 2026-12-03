@@ -4,7 +4,7 @@ import com.neobank.neobank.card.Card;
 import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.payment.CardPaymentService;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
-import com.neobank.neobank.card.payment.dto.CardPurchaseResponse;
+import com.neobank.neobank.card.payment.dto.CardAuthorizationResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.internalaccount.InternalAccount;
@@ -69,8 +69,8 @@ class CardSpendingLimitSafetyIntegrationTest extends CardIntegrationTestSupport 
 
         PurchaseOutcome outcome = purchaseConcurrently("60.00", "70.00");
 
-        assertThat(outcome.first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).debitedAmount()).isEqualByComparingTo("60.00");
-        assertThat(outcome.second.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).debitedAmount()).isEqualByComparingTo("70.00");
+        assertThat(outcome.first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).heldAmount()).isEqualByComparingTo("60.00");
+        assertThat(outcome.second.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).heldAmount()).isEqualByComparingTo("70.00");
 
         assertThat(raceCount.get()).isOne();
         assertThat(attemptCount.get()).isEqualTo(3);
@@ -91,7 +91,7 @@ class CardSpendingLimitSafetyIntegrationTest extends CardIntegrationTestSupport 
 
         PurchaseOutcome outcome = purchaseConcurrently("100.00", "100.00");
 
-        assertThat(outcome.first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).debitedAmount()).isEqualByComparingTo("100.00");
+        assertThat(outcome.first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).heldAmount()).isEqualByComparingTo("100.00");
 
         assertThatThrownBy(() -> outcome.second.get(TIMEOUT_SECONDS, TimeUnit.SECONDS))
                 .isInstanceOf(ExecutionException.class)
@@ -159,8 +159,8 @@ class CardSpendingLimitSafetyIntegrationTest extends CardIntegrationTestSupport 
         ExecutorService executor = Executors.newFixedThreadPool(2);
 
         try {
-            Future<CardPurchaseResponse> first = executor.submit(() -> purchase(firstAmount, FIRST_KEY));
-            Future<CardPurchaseResponse> second = executor.submit(() -> purchase(secondAmount, SECOND_KEY));
+            Future<CardAuthorizationResponse> first = executor.submit(() -> purchase(firstAmount, FIRST_KEY));
+            Future<CardAuthorizationResponse> second = executor.submit(() -> purchase(secondAmount, SECOND_KEY));
 
             try {
                 first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
@@ -180,8 +180,8 @@ class CardSpendingLimitSafetyIntegrationTest extends CardIntegrationTestSupport 
         }
     }
 
-    private CardPurchaseResponse purchase(String amount, String idempotencyKey) {
-        return cardPaymentService.makePurchase(
+    private CardAuthorizationResponse purchase(String amount, String idempotencyKey) {
+        return cardPaymentService.authorizePayment(
                 CARD_REFERENCE,
                 new CardPurchaseRequest(null, CurrencyCode.TRY, new BigDecimal(amount), null, "Test merchant"),
                 idempotencyKey,
@@ -195,6 +195,6 @@ class CardSpendingLimitSafetyIntegrationTest extends CardIntegrationTestSupport 
                 .getAmountSpent();
     }
 
-    private record PurchaseOutcome(Future<CardPurchaseResponse> first, Future<CardPurchaseResponse> second) {
+    private record PurchaseOutcome(Future<CardAuthorizationResponse> first, Future<CardAuthorizationResponse> second) {
     }
 }

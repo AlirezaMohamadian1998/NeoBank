@@ -19,6 +19,7 @@ import com.neobank.neobank.card.limit.CardLimitExceededException;
 import com.neobank.neobank.card.limit.CardSpendingLimitsNotChangeableException;
 import com.neobank.neobank.card.limit.InvalidCardLimitException;
 import com.neobank.neobank.card.payment.CardNotActiveException;
+import com.neobank.neobank.card.payment.CardAuthorizationNotFoundException;
 import com.neobank.neobank.card.payment.CardPurchaseNotFoundException;
 import com.neobank.neobank.card.payment.CardPurchaseNotRefundableException;
 import com.neobank.neobank.card.payment.InvalidCardPaymentException;
@@ -111,6 +112,7 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new InvalidCardLimitException("detail"), HttpStatus.BAD_REQUEST, "Invalid card limit"),
                 Arguments.of(new CardNotActiveException("detail"), HttpStatus.CONFLICT, "Card not active"),
                 Arguments.of(new CardPurchaseNotFoundException("detail"), HttpStatus.NOT_FOUND, "Card purchase not found"),
+                Arguments.of(new CardAuthorizationNotFoundException("detail"), HttpStatus.NOT_FOUND, "Card authorization not found"),
                 Arguments.of(new CardPurchaseNotRefundableException("detail"), HttpStatus.CONFLICT, "Card purchase not refundable"),
                 Arguments.of(new InvalidCardPaymentException("detail"), HttpStatus.BAD_REQUEST, "Invalid card payment"),
                 Arguments.of(new CreditAccountClosedException("detail"), HttpStatus.CONFLICT, "Credit account closed"),

@@ -9,7 +9,7 @@ import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.limit.CardDailySpendService;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
-import com.neobank.neobank.card.payment.dto.CardPurchaseResponse;
+import com.neobank.neobank.card.payment.dto.CardAuthorizationResponse;
 import com.neobank.neobank.card.support.TestCardLimits;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.FxRateService;
@@ -42,6 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.util.Map;
@@ -82,6 +83,9 @@ class CardPaymentServiceTest {
     @Mock
     private CardDailySpendService cardDailySpendService;
 
+    @Mock
+    private CardAuthorizationRepository cardAuthorizationRepository;
+
     private final RequestHasher requestHasher = new RequestHasher();
 
     private final JsonMapper objectMapper = JsonMapper.builder().build();
@@ -90,17 +94,35 @@ class CardPaymentServiceTest {
 
     private CardPaymentService cardPaymentService;
 
+    private CardCaptureService cardCaptureService;
+
+    @Captor
+    private ArgumentCaptor<CardAuthorization> cardAuthorizationCaptor;
+
     @Captor
     private ArgumentCaptor<CardPurchaseDetails> cardPurchaseDetailsCaptor;
 
     @BeforeEach
     void setUp() {
-        LedgerPostingService ledgerPostingService = new LedgerPostingService(referenceGenerator);
+        lenient().when(cardAuthorizationRepository.save(any(CardAuthorization.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        cardCaptureService = new CardCaptureService(
+                new LedgerPostingService(referenceGenerator),
+                idempotencyService,
+                cardAuthorizationRepository,
+                cardPurchaseDetailsRepository,
+                accountRepository,
+                requestHasher,
+                objectMapper,
+                referenceGenerator,
+                clock
+        );
         cardPaymentService = new CardPaymentService(
-                ledgerPostingService,
                 fxRateService,
                 idempotencyService,
-                cardPurchaseDetailsRepository,
+                cardAuthorizationRepository,
+                cardCaptureService,
                 cardRepository,
                 accountRepository,
                 internalAccountRepository,
@@ -108,7 +130,8 @@ class CardPaymentServiceTest {
                 objectMapper,
                 referenceGenerator,
                 clock,
-                cardDailySpendService
+                cardDailySpendService,
+                new CardAuthorizationProperties(Duration.ofDays(7))
         );
     }
 
@@ -149,7 +172,7 @@ class CardPaymentServiceTest {
                 .willReturn(Optional.empty());
 
         given(referenceGenerator.generate())
-                .willReturn("6".repeat(32), "7".repeat(32), "8".repeat(32));
+                .willReturn("5".repeat(32), "6".repeat(32), "7".repeat(32), "8".repeat(32));
 
         given(fxRateService.getRates(CurrencyCode.USD))
                 .willReturn(rates);
@@ -157,12 +180,15 @@ class CardPaymentServiceTest {
         given(cardPurchaseDetailsRepository.save(any(CardPurchaseDetails.class)))
                 .willAnswer(invocation -> invocation.getArgument(0));
 
-        cardPaymentService.makePurchase(
+        cardPaymentService.authorizePayment(
                 "2".repeat(32),
                 request,
                 "1".repeat(32),
                 customer.getEmail()
         );
+
+        verify(cardAuthorizationRepository).save(cardAuthorizationCaptor.capture());
+        cardCaptureService.capture(cardAuthorizationCaptor.getValue(), request.amount());
 
         verify(cardPurchaseDetailsRepository).save(cardPurchaseDetailsCaptor.capture());
 
@@ -222,7 +248,7 @@ class CardPaymentServiceTest {
                 .willReturn(Optional.empty());
 
         given(referenceGenerator.generate())
-                .willReturn("6".repeat(32), "7".repeat(32), "8".repeat(32));
+                .willReturn("5".repeat(32), "6".repeat(32), "7".repeat(32), "8".repeat(32));
 
         given(fxRateService.getRates(CurrencyCode.TRY))
                 .willReturn(rates);
@@ -230,12 +256,15 @@ class CardPaymentServiceTest {
         given(cardPurchaseDetailsRepository.save(any(CardPurchaseDetails.class)))
                 .willAnswer(invocation -> invocation.getArgument(0));
 
-        cardPaymentService.makePurchase(
+        cardPaymentService.authorizePayment(
                 "2".repeat(32),
                 request,
                 "1".repeat(32),
                 customer.getEmail()
         );
+
+        verify(cardAuthorizationRepository).save(cardAuthorizationCaptor.capture());
+        cardCaptureService.capture(cardAuthorizationCaptor.getValue(), request.amount());
 
         verify(cardPurchaseDetailsRepository).save(cardPurchaseDetailsCaptor.capture());
 
@@ -294,7 +323,7 @@ class CardPaymentServiceTest {
                 .willReturn(Optional.empty());
 
         given(referenceGenerator.generate())
-                .willReturn("6".repeat(32), "7".repeat(32), "8".repeat(32));
+                .willReturn("5".repeat(32), "6".repeat(32), "7".repeat(32), "8".repeat(32));
 
         given(fxRateService.getRates(CurrencyCode.USD))
                 .willReturn(rates);
@@ -302,22 +331,25 @@ class CardPaymentServiceTest {
         given(cardPurchaseDetailsRepository.save(any(CardPurchaseDetails.class)))
                 .willAnswer(invocation -> invocation.getArgument(0));
 
-        CardPurchaseResponse response = cardPaymentService.makePurchase(
+        CardAuthorizationResponse response = cardPaymentService.authorizePayment(
                 "2".repeat(32),
                 request,
                 "1".repeat(32),
                 customer.getEmail()
         );
 
-        assertThat(response.debitedAmount())
+        assertThat(response.heldAmount())
                 .isEqualByComparingTo("4.12");
+
+        assertThat(response.status())
+                .isEqualTo(CardAuthorizationStatus.CAPTURED);
 
         assertThat(fundingAccount.getBalance())
                 .isEqualByComparingTo("95.88");
     }
 
     @Test
-    void makePurchaseThrowsInvalidIdempotencyKeyWhenKeyInvalid() {
+    void authorizePaymentThrowsInvalidIdempotencyKeyWhenKeyInvalid() {
         String idempotencyKey = "1111111111111111!111111111111111";
 
         CardPurchaseRequest request = createPurchaseRequest(
@@ -327,7 +359,7 @@ class CardPaymentServiceTest {
                 "Test"
         );
 
-        assertThatThrownBy(() -> cardPaymentService.makePurchase("2".repeat(32), request, idempotencyKey, "customer@example.com"))
+        assertThatThrownBy(() -> cardPaymentService.authorizePayment("2".repeat(32), request, idempotencyKey, "customer@example.com"))
                 .isInstanceOf(InvalidIdempotencyKeyException.class)
                 .hasMessage("Invalid idempotency key");
 
@@ -343,7 +375,7 @@ class CardPaymentServiceTest {
     }
 
     @Test
-    void makePurchaseThrowsAccountNotFoundExceptionWhenMerchantAccountDoesNotExist() {
+    void authorizePaymentThrowsAccountNotFoundExceptionWhenMerchantAccountDoesNotExist() {
         Customer customer = customer("customer@example.com");
 
         Account fundingAccount = createAccount("12".repeat(7), "3".repeat(32), CurrencyCode.TRY, customer, 1L);
@@ -364,7 +396,7 @@ class CardPaymentServiceTest {
         given(accountRepository.findByAccountNumber("98".repeat(7)))
                 .willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> cardPaymentService.makePurchase("2".repeat(32), request, "1".repeat(32), customer.getEmail()))
+        assertThatThrownBy(() -> cardPaymentService.authorizePayment("2".repeat(32), request, "1".repeat(32), customer.getEmail()))
                 .isInstanceOf(AccountNotFoundException.class)
                 .hasMessage("Merchant's account not found");
 
@@ -381,7 +413,7 @@ class CardPaymentServiceTest {
     }
 
     @Test
-    void makePurchaseThrowsIllegalStateExceptionWhenSettlementAccountIsNotConfigured() {
+    void authorizePaymentThrowsIllegalStateExceptionWhenSettlementAccountIsNotConfigured() {
         Customer customer = customer("customer@example.com");
 
         Account fundingAccount = createAccount("12".repeat(7), "3".repeat(32), CurrencyCode.TRY, customer, 1L);
@@ -401,7 +433,7 @@ class CardPaymentServiceTest {
         given(internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.USD))
                 .willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> cardPaymentService.makePurchase("2".repeat(32), request, "1".repeat(32), customer.getEmail()))
+        assertThatThrownBy(() -> cardPaymentService.authorizePayment("2".repeat(32), request, "1".repeat(32), customer.getEmail()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Settlement account is not configured for USD");
 
@@ -415,7 +447,7 @@ class CardPaymentServiceTest {
     }
 
     @Test
-    void makePurchaseThrowsInvalidCardPaymentExceptionWhenMerchantAccountIsFundingAccount() {
+    void authorizePaymentThrowsInvalidCardPaymentExceptionWhenMerchantAccountIsFundingAccount() {
         Customer customer = customer("customer@example.com");
 
         Account fundingAccount = createAccount("12".repeat(7), "3".repeat(32), CurrencyCode.TRY, customer, 1L);
@@ -436,7 +468,7 @@ class CardPaymentServiceTest {
         given(accountRepository.findByAccountNumber("12".repeat(7)))
                 .willReturn(Optional.of(fundingAccount));
 
-        assertThatThrownBy(() -> cardPaymentService.makePurchase("2".repeat(32), request, "1".repeat(32), customer.getEmail()))
+        assertThatThrownBy(() -> cardPaymentService.authorizePayment("2".repeat(32), request, "1".repeat(32), customer.getEmail()))
                 .isInstanceOf(InvalidCardPaymentException.class)
                 .hasMessage("Merchant's account and the card's funding account cannot be same");
 
@@ -453,7 +485,7 @@ class CardPaymentServiceTest {
     }
 
     @Test
-    void makePurchaseThrowsCardExpiredExceptionWhenCardIsExpired() {
+    void authorizePaymentThrowsCardExpiredExceptionWhenCardIsExpired() {
         Customer customer = customer("customer@example.com");
         Customer merchantCustomer = customer("merchant@example.com");
 
@@ -483,7 +515,7 @@ class CardPaymentServiceTest {
         given(idempotencyService.findAndValidateRecord("1".repeat(32), customer.getEmail(), requestHash))
                 .willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> cardPaymentService.makePurchase("2".repeat(32), request, "1".repeat(32), customer.getEmail()))
+        assertThatThrownBy(() -> cardPaymentService.authorizePayment("2".repeat(32), request, "1".repeat(32), customer.getEmail()))
                 .isInstanceOf(CardExpiredException.class)
                 .hasMessage("Card is Expired");
 
@@ -499,7 +531,7 @@ class CardPaymentServiceTest {
 
     @ParameterizedTest
     @MethodSource("nonActiveCardStatusSource")
-    void makePurchaseThrowsCardNotActiveExceptionWhenCardIsNotActive(CardStatus status) {
+    void authorizePaymentThrowsCardNotActiveExceptionWhenCardIsNotActive(CardStatus status) {
         Customer customer = customer("customer@example.com");
         Customer merchantCustomer = customer("merchant@example.com");
 
@@ -527,7 +559,7 @@ class CardPaymentServiceTest {
         given(idempotencyService.findAndValidateRecord("1".repeat(32), customer.getEmail(), requestHash))
                 .willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> cardPaymentService.makePurchase("2".repeat(32), request, "1".repeat(32), customer.getEmail()))
+        assertThatThrownBy(() -> cardPaymentService.authorizePayment("2".repeat(32), request, "1".repeat(32), customer.getEmail()))
                 .isInstanceOf(CardNotActiveException.class)
                 .hasMessage("Card must be active for purchase");
 
@@ -542,7 +574,7 @@ class CardPaymentServiceTest {
     }
 
     @Test
-    void makePurchaseThrowsIdempotencyResultNotFoundExceptionWhenReplayResultDoesNotExist() {
+    void authorizePaymentThrowsIdempotencyResultNotFoundExceptionWhenReplayResultDoesNotExist() {
         Customer customer = customer("customer@example.com");
         Customer merchantCustomer = customer("merchant@example.com");
 
@@ -577,10 +609,10 @@ class CardPaymentServiceTest {
         given(idempotencyService.findAndValidateRecord("1".repeat(32), customer.getEmail(), requestHash))
                 .willReturn(Optional.of(idempotencyRecord));
 
-        given(cardPurchaseDetailsRepository.findByBankTransaction_Reference("6".repeat(32)))
+        given(cardAuthorizationRepository.findByReference("6".repeat(32)))
                 .willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> cardPaymentService.makePurchase("2".repeat(32), request, "1".repeat(32), customer.getEmail()))
+        assertThatThrownBy(() -> cardPaymentService.authorizePayment("2".repeat(32), request, "1".repeat(32), customer.getEmail()))
                 .isInstanceOf(IdempotencyResultNotFoundException.class)
                 .hasMessage("Idempotency result not found");
 

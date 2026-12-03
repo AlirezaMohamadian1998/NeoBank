@@ -3,7 +3,7 @@ package com.neobank.neobank.card;
 import com.neobank.neobank.card.dto.CardTransactionFilter;
 import com.neobank.neobank.card.payment.CardPaymentService;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
-import com.neobank.neobank.card.payment.dto.CardPurchaseResponse;
+import com.neobank.neobank.card.payment.dto.CardAuthorizationResponse;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
@@ -28,7 +28,7 @@ public class CardController {
     private final CardTransactionService cardTransactionService;
 
     @PostMapping("/{cardReference}/payments")
-    public ResponseEntity<CardPurchaseResponse> makePayment(
+    public ResponseEntity<CardAuthorizationResponse> authorizePayment(
             @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
             @PathVariable
             String cardReference,
@@ -38,7 +38,7 @@ public class CardController {
             @AuthenticationPrincipal Jwt jwt
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(cardPaymentService.makePurchase(cardReference, request, idempotencyKey, jwt.getSubject()));
+                .body(cardPaymentService.authorizePayment(cardReference, request, idempotencyKey, jwt.getSubject()));
     }
 
     @GetMapping("/{cardReference}/transactions")

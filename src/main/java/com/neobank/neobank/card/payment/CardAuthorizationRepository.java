@@ -8,6 +8,8 @@ import java.util.Optional;
 
 public interface CardAuthorizationRepository extends JpaRepository<CardAuthorization, Long> {
 
+    Optional<CardAuthorization> findByReference(String reference);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<CardAuthorization> findAndLockByReference(String reference);
 }
