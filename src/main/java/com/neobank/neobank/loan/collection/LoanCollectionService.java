@@ -73,7 +73,7 @@ public class LoanCollectionService {
         }
 
         for(LoanInstallment installment : loan.getUnpaidInstallmentsDueBy(today)) {
-            if(loan.getRepaymentAccount().getBalance().compareTo(getAmountToCollect(installment, today)) < 0) {
+            if(loan.getRepaymentAccount().getAvailableBalance().compareTo(getAmountToCollect(installment, today)) < 0) {
                 break;
             }
 
@@ -129,7 +129,7 @@ public class LoanCollectionService {
                 .map(installment -> getAmountToCollect(installment, today))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        if(loan.getRepaymentAccount().getBalance().compareTo(total) < 0) {
+        if(loan.getRepaymentAccount().getAvailableBalance().compareTo(total) < 0) {
             throw new InsufficientFundsException();
         }
 

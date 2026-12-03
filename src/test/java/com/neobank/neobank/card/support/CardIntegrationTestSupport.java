@@ -303,4 +303,10 @@ public abstract class CardIntegrationTestSupport {
 
         return InternalAccount.createNew(InternalAccountPurpose.SETTLEMENT, ledgerAccount);
     }
+
+    protected void holdAndSave(LedgerAccount ledgerAccount, BigDecimal amount) {
+        LedgerAccount current = ledgerAccountRepository.findById(ledgerAccount.getId()).orElseThrow();
+        current.hold(amount);
+        ledgerAccountRepository.save(current);
+    }
 }

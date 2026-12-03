@@ -148,7 +148,7 @@ public class LoanPayoffService {
             );
         }
 
-        if(payerAccount.getBalance().compareTo(breakdown.payoffAmount()) < 0) {
+        if(payerAccount.getAvailableBalance().compareTo(breakdown.payoffAmount()) < 0) {
             throw new InsufficientFundsException();
         }
 

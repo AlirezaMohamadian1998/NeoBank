@@ -149,4 +149,10 @@ public abstract class TransactionIntegrationTestSupport {
         account.getLedgerAccount().credit(amount);
         ledgerAccountRepository.save(account.getLedgerAccount());
     }
+
+    protected void holdAndSave(LedgerAccount ledgerAccount, BigDecimal amount) {
+        LedgerAccount current = ledgerAccountRepository.findById(ledgerAccount.getId()).orElseThrow();
+        current.hold(amount);
+        ledgerAccountRepository.save(current);
+    }
 }

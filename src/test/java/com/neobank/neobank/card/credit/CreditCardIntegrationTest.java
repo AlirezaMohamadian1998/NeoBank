@@ -362,6 +362,29 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void payoutKeepsHeldCreditBack() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        giveCreditBalance(issued.cardReference(), "250.00");
+        holdAndSave(creditLedger(issued.cardReference()), new BigDecimal("100.00"));
+
+        payOut(issued.cardReference(), null, "2".repeat(32))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.debitedAmount").value(150.00))
+                .andExpect(jsonPath("$.creditCardBalanceAfter").value(-100.00));
+    }
+
+    @Test
+    void payoutWithAllCreditOnHoldIsRejected() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        giveCreditBalance(issued.cardReference(), "250.00");
+        holdAndSave(creditLedger(issued.cardReference()), new BigDecimal("250.00"));
+
+        payOut(issued.cardReference(), null, "2".repeat(32))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("There is no credit balance to pay out"));
+    }
+
+    @Test
     void payoutWithDebtIsRejected() throws Exception {
         CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
@@ -409,6 +432,11 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
         repay(issued.cardReference(), "10.00", null, "3".repeat(32))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Credit account closed"));
+    }
+
+    private LedgerAccount creditLedger(String cardReference) {
+        return transactionTemplate.execute(status ->
+                creditCardRepository.findByCardReference(cardReference).orElseThrow().getCreditAccount().getLedgerAccount());
     }
 
     private ResultActions payOut(String cardReference, String lockId, String idempotencyKey) throws Exception {

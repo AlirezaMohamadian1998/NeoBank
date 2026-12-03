@@ -270,6 +270,27 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void cardWithPaymentsOnHoldCannotBeQuotedOrClosed() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
+        PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
+
+        holdAndSave(cardLedger(issued.cardReference()), new BigDecimal("50.00"));
+
+        mockMvc.perform(post("/api/credit-cards/{cardReference}/payoff-quotes", issued.cardReference())
+                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Credit cards can't be closed while card payments are on hold"));
+
+        closeCard(issued.cardReference(), quote.quoteId(), account, "3".repeat(32), "2026-01-25T11:00:00Z")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Credit account has holds"))
+                .andExpect(jsonPath("$.detail").value("Credit cards can't be closed while card payments are on hold"));
+
+        assertThat(cardLedger(issued.cardReference()).getStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
+    }
+
+    @Test
     void quoteExpiresAtMidnight() throws Exception {
         CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");

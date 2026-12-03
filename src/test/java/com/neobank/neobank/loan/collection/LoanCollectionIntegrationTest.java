@@ -154,6 +154,20 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
     }
 
     @Test
+    void heldMoneyIsNotCollected() {
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+        holdAndSave(
+                repaymentAccount.getLedgerAccount(),
+                new BigDecimal("10000.00").subtract(installment(1).getAmount()).add(new BigDecimal("0.01"))
+        );
+
+        runJobAt("2026-02-15T00:30:00Z");
+
+        assertThat(statusOf(1, LocalDate.of(2026, 2, 15))).isEqualTo(LoanInstallmentStatus.DUE);
+        assertThat(balanceOf(repaymentAccount)).isEqualByComparingTo("10000.00");
+    }
+
+    @Test
     void oldestInstallmentIsCollectedFirstAndCollectionStopsAtTheFirstThatDoesNotFit() {
         BigDecimal amount = installment(1).getAmount();
         creditAndSave(repaymentAccount, amount.add(LATE_FEE).add(penalty(amount, 28)).add(new BigDecimal("100.00")));

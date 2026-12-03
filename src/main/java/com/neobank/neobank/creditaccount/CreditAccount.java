@@ -143,6 +143,12 @@ public class CreditAccount extends BaseEntity {
         }
     }
 
+    public void ensureNothingOnHold() {
+        if(ledgerAccount.getHeldAmount().signum() != 0) {
+            throw new CreditAccountHasHoldsException("Credit cards can't be closed while card payments are on hold");
+        }
+    }
+
     public CurrencyCode getCurrency() {
         return ledgerAccount.getCurrency();
     }
