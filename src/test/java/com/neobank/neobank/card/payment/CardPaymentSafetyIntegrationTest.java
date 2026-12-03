@@ -1,10 +1,14 @@
 package com.neobank.neobank.card.payment;
 
 import com.neobank.neobank.account.Account;
+import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
+import com.neobank.neobank.card.limit.CardDailySpendService;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
 import com.neobank.neobank.card.payment.dto.CardPurchaseResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.card.support.TestCardLimits;
+import com.neobank.neobank.creditaccount.CreditAccount;
+import com.neobank.neobank.creditaccount.CreditLimitExceededException;
 import com.neobank.neobank.fx.ProviderRateCache;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
 import com.neobank.neobank.idempotency.IdempotencyService;
@@ -48,6 +52,9 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
 
     @MockitoSpyBean
     private LedgerPostingService ledgerPostingService;
+
+    @MockitoSpyBean
+    private CardDailySpendService cardDailySpendService;
 
     @MockitoBean
     private ProviderRateCache providerRateCache;
@@ -450,5 +457,85 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
 
         assertThat(ledgerEntryRepository.count())
                 .isEqualTo(4);
+    }
+
+    @Test
+    void concurrentCreditCardPurchasesCannotExceedTheCreditLimit() throws Exception {
+        String cardReference = issueAndActivateCreditCard(CurrencyCode.TRY, "6".repeat(32)).cardReference();
+
+        transactionTemplate.executeWithoutResult(status ->
+                creditCardRepository.findByCardReference(cardReference).orElseThrow()
+                        .getCreditAccount().getLedgerAccount().debit(new BigDecimal("140000.00"))
+        );
+
+        BigDecimal firstAmount = new BigDecimal("6000.00");
+        BigDecimal secondAmount = new BigDecimal("5000.00");
+
+        long concurrencyTimeout = 20;
+
+        CardDailySpendService cardDailySpendServiceSpy = AopTestUtils.getUltimateTargetObject(cardDailySpendService);
+
+        CountDownLatch bothPassedTheCreditLimitCheck = new CountDownLatch(2);
+        CountDownLatch firstPurchaseCommitted = new CountDownLatch(1);
+
+        // Both purchases pass the credit limit check on the same available credit, then the second
+        // waits for the first to commit, so it only goes through if nothing re-checks the limit
+        doAnswer(invocation -> {
+            if (bothPassedTheCreditLimitCheck.getCount() > 0) {
+                bothPassedTheCreditLimitCheck.countDown();
+
+                assertThat(bothPassedTheCreditLimitCheck.await(concurrencyTimeout, TimeUnit.SECONDS))
+                        .as("Both purchases should pass the credit limit check within the timeout")
+                        .isTrue();
+            }
+
+            if (secondAmount.compareTo(invocation.getArgument(2)) == 0) {
+                assertThat(firstPurchaseCommitted.await(concurrencyTimeout, TimeUnit.SECONDS))
+                        .as("The first purchase should commit before the second continues")
+                        .isTrue();
+            }
+
+            return invocation.callRealMethod();
+        }).when(cardDailySpendServiceSpy)
+                .recordSpend(any(), any(), any());
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        Future<CardPurchaseResponse> secondPurchase;
+
+        try {
+            Future<CardPurchaseResponse> firstPurchase = executor.submit(() -> cardPaymentService.makePurchase(
+                    cardReference,
+                    new CardPurchaseRequest(null, CurrencyCode.TRY, firstAmount, "Test", "Test merchant"),
+                    "1".repeat(32),
+                    customer.getEmail()
+            ));
+
+            secondPurchase = executor.submit(() -> cardPaymentService.makePurchase(
+                    cardReference,
+                    new CardPurchaseRequest(null, CurrencyCode.TRY, secondAmount, "Test", "Test merchant"),
+                    "5".repeat(32),
+                    customer.getEmail()
+            ));
+
+            assertThat(firstPurchase.get(concurrencyTimeout, TimeUnit.SECONDS).debitedAmount())
+                    .isEqualByComparingTo(firstAmount);
+
+            firstPurchaseCommitted.countDown();
+
+            assertThatThrownBy(() -> secondPurchase.get(concurrencyTimeout, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(CreditLimitExceededException.class);
+        } finally {
+            firstPurchaseCommitted.countDown();
+            executor.shutdownNow();
+            executor.awaitTermination(5, TimeUnit.SECONDS);
+        }
+
+        CreditAccount creditAccount = transactionTemplate.execute(status ->
+                creditCardRepository.findByCardReference(cardReference).orElseThrow().getCreditAccount()
+        );
+
+        assertThat(creditAccount.getAvailableCredit())
+                .isEqualByComparingTo("4000.00");
     }
 }
