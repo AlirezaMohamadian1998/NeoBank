@@ -20,6 +20,12 @@ public class ProviderRateCache {
 
     private final static Duration PROVIDER_UPDATE_INTERVAL = Duration.ofHours(1);
 
+    // the provider can publish late, so older rates are still served for a while
+    private final static Duration MAX_RATE_AGE = Duration.ofHours(2);
+
+    // while the provider is late, asks it again at most once per interval
+    private final static Duration MIN_CACHE_DURATION = Duration.ofMinutes(1);
+
     public ProviderRateCache(
             @Qualifier("openExchangeRates") FxRateProvider rateProvider,
             Clock clock
@@ -30,7 +36,9 @@ public class ProviderRateCache {
                     public long expireAfterCreate(String key, FxProviderRates value, long currentTime) {
                         Duration remaining = Duration.between(Instant.now(clock), getExpiration(value));
 
-                        return remaining.toNanos();
+                        return remaining.compareTo(MIN_CACHE_DURATION) > 0
+                                ? remaining.toNanos()
+                                : MIN_CACHE_DURATION.toNanos();
                     }
 
                     @Override
@@ -47,7 +55,7 @@ public class ProviderRateCache {
                 .build(key -> {
                     FxProviderRates rates = rateProvider.fetchLatestRates();
 
-                    if(!getExpiration(rates).isAfter(Instant.now(clock))) {
+                    if(!rates.providerTimestamp().plus(MAX_RATE_AGE).isAfter(Instant.now(clock))) {
                         throw new FxProviderUnavailableException("Provider returned stale FX rates");
                     }
 

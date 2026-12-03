@@ -91,6 +91,28 @@ class ProviderRateCacheTest {
     }
 
     @Test
+    void lateProviderRatesAreServedAndCachedWhileTheProviderCatchesUp() {
+        FxProviderRates providerRates = new FxProviderRates(
+                "openExchangeRates",
+                CurrencyCode.USD,
+                rates,
+                Instant.parse("2026-08-27T10:50:00Z")
+        );
+
+        given(rateProvider.fetchLatestRates())
+                .willReturn(providerRates);
+
+        assertThat(providerRateCache.getLatestRates())
+                .isEqualTo(providerRates);
+
+        assertThat(providerRateCache.getLatestRates())
+                .isEqualTo(providerRates);
+
+        verify(rateProvider, times(1))
+                .fetchLatestRates();
+    }
+
+    @Test
     void providerFailureIsNotCached() {
         FxProviderRates providerRates = new FxProviderRates(
                 "openExchangeRates",
