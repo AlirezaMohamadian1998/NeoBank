@@ -104,6 +104,7 @@ class TransactionHistoryControllerTest {
                                 CurrencyCode.TRY,
                                 new BigDecimal("750.00"),
                                 Instant.parse("2026-09-02T12:00:00Z"),
+                                Instant.parse("2026-09-02T12:00:00Z"),
                                 "Test merchant",
                                 false
                         ),

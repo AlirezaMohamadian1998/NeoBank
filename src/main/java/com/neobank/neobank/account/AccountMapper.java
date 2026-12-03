@@ -39,6 +39,7 @@ public class AccountMapper {
                 account.getAccountType(),
                 account.getCurrency(),
                 account.getBalance(),
+                account.getAvailableBalance(),
                 account.getCreatedAt()
         );
     }

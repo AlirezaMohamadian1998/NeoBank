@@ -1,5 +1,7 @@
 package com.neobank.neobank.transaction.history;
 
+import com.neobank.neobank.card.payment.CardAuthorization;
+import com.neobank.neobank.card.payment.CardAuthorizationRepository;
 import com.neobank.neobank.card.payment.CardPurchaseDetails;
 import com.neobank.neobank.card.payment.CardPurchaseDetailsRepository;
 import com.neobank.neobank.card.payment.CardRefundDetails;
@@ -14,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +28,8 @@ import java.util.stream.Collectors;
 public class TransactionHistoryItemAssembler {
 
     private final CardPurchaseDetailsRepository cardPurchaseDetailsRepository;
+
+    private final CardAuthorizationRepository cardAuthorizationRepository;
 
     private final CardRefundDetailsRepository cardRefundDetailsRepository;
 
@@ -49,6 +54,16 @@ public class TransactionHistoryItemAssembler {
                         .collect(Collectors.toMap(
                                 details -> details.getBankTransaction().getId(),
                                 details -> details
+                        ));
+
+        Map<Long, Instant> authorizedAtByPurchaseTransactionId =
+                cardPurchaseTransactionIds.isEmpty()
+                        ? Map.of()
+                        : cardAuthorizationRepository.findAllByPurchaseTransaction_IdIn(cardPurchaseTransactionIds)
+                        .stream()
+                        .collect(Collectors.toMap(
+                                authorization -> authorization.getPurchaseTransaction().getId(),
+                                CardAuthorization::getCreatedAt
                         ));
 
         List<Long> cardRefundTransactionIds = entries.stream()
@@ -107,7 +122,8 @@ public class TransactionHistoryItemAssembler {
                         cardPurchaseDetailsByTransactionId,
                         cardRefundDetailsByTransactionId,
                         loanInstallmentsByRepaymentTransactionId,
-                        counterpartyNamesByEntryId
+                        counterpartyNamesByEntryId,
+                        authorizedAtByPurchaseTransactionId
                 )
         );
     }

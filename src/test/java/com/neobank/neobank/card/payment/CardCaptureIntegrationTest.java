@@ -20,6 +20,7 @@ import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -81,6 +82,31 @@ class CardCaptureIntegrationTest extends CardIntegrationTestSupport {
         assertThat(cardAuthorizationRepository.findByReference(authorizationReference).orElseThrow().getStatus())
                 .isSameAs(CardAuthorizationStatus.CAPTURED);
         assertThat(cardPurchaseDetailsRepository.count()).isOne();
+    }
+
+    @Test
+    void purchaseLinesAndDetailsShowWhenThePaymentWasAuthorized() throws Exception {
+        mutableClock.setInstant(Instant.parse("2026-03-03T09:00:00Z"));
+
+        String purchaseReference = objectMapper.readTree(
+                capture(MERCHANT_ACCOUNT_NUMBER, authorizationReference, "600.00", "a".repeat(32), MERCHANT_EMAIL)
+                        .andExpect(status().isCreated())
+                        .andReturn().getResponse().getContentAsString()
+        ).get("purchaseReference").asString();
+
+        for(String email : new String[]{customer.getEmail(), MERCHANT_EMAIL}) {
+            mockMvc.perform(get("/api/transactions")
+                            .param("type", "CARD_PURCHASE")
+                            .with(jwt().jwt(jwt -> jwt.subject(email))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content[0].createdAt").value("2026-03-03T09:00:00Z"))
+                    .andExpect(jsonPath("$.content[0].authorizedAt").value("2026-03-01T10:00:00Z"));
+
+            mockMvc.perform(get("/api/transactions/{transactionReference}", purchaseReference)
+                            .with(jwt().jwt(jwt -> jwt.subject(email))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.authorizedAt").value("2026-03-01T10:00:00Z"));
+        }
     }
 
     @Test

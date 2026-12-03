@@ -195,6 +195,12 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
         assertThat(balanceOf(merchantAccount.getAccountNumber()))
                 .isEqualByComparingTo("0.00");
 
+        mockMvc.perform(get("/api/accounts/{accountNumber}", account.getAccountNumber())
+                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.balance").value(10000.00))
+                .andExpect(jsonPath("$.availableBalance").value(9200.00));
+
         assertThat(bankTransactionRepository.count())
                 .isZero();
 

@@ -2,6 +2,8 @@ package com.neobank.neobank.transaction.detail;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountRepository;
+import com.neobank.neobank.card.payment.CardAuthorization;
+import com.neobank.neobank.card.payment.CardAuthorizationRepository;
 import com.neobank.neobank.card.payment.CardPurchaseDetails;
 import com.neobank.neobank.card.payment.CardPurchaseDetailsRepository;
 import com.neobank.neobank.card.payment.CardRefundDetails;
@@ -40,6 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -60,6 +63,8 @@ public class TransactionDetailService {
     private final CreditStatementRepository creditStatementRepository;
 
     private final CardPurchaseDetailsRepository cardPurchaseDetailsRepository;
+
+    private final CardAuthorizationRepository cardAuthorizationRepository;
 
     private final CardRefundDetailsRepository cardRefundDetailsRepository;
 
@@ -130,14 +135,19 @@ public class TransactionDetailService {
                         .map(refund -> refund.getBankTransaction().getReference())
                         .orElse(null);
 
+                // purchases made before authorizations existed were authorized and captured at once
+                Instant authorizedAt = cardAuthorizationRepository.findByPurchaseTransaction_Id(transaction.getId())
+                        .map(CardAuthorization::getCreatedAt)
+                        .orElse(transaction.getCreatedAt());
+
                 // Owning the paying side means the cardholder's view, even if the viewer also owns the merchant account.
                 boolean viewerIsCardholder = accountNumbersByLedgerAccountId.containsKey(
                         transaction.getEntry(EntryDirection.DEBIT).getLedgerAccount().getId()
                 );
 
                 yield viewerIsCardholder
-                        ? new CardPurchaseDetail(summary, purchase.getMerchantName(), purchase.getCardReference(), purchase.getCardLastFourDigits(), refundReference)
-                        : new CardSaleDetail(summary, refundReference);
+                        ? new CardPurchaseDetail(summary, authorizedAt, purchase.getMerchantName(), purchase.getCardReference(), purchase.getCardLastFourDigits(), refundReference)
+                        : new CardSaleDetail(summary, authorizedAt, refundReference);
             }
             case CARD_REFUND -> {
                 CardRefundDetails refund = cardRefundDetailsRepository.findByBankTransaction_Reference(transaction.getReference())

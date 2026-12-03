@@ -18,6 +18,10 @@ public interface CardAuthorizationRepository extends JpaRepository<CardAuthoriza
 
     Optional<CardAuthorization> findByReference(String reference);
 
+    Optional<CardAuthorization> findByPurchaseTransaction_Id(Long purchaseTransactionId);
+
+    List<CardAuthorization> findAllByPurchaseTransaction_IdIn(Collection<Long> purchaseTransactionIds);
+
     @EntityGraph(attributePaths = {"card", "fxInfo", "purchaseTransaction"})
     @Query("""
             select a

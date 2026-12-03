@@ -12,6 +12,7 @@ public record AccountResponse(
         AccountType accountType,
         CurrencyCode currency,
         BigDecimal balance,
+        BigDecimal availableBalance,
         Instant createdAt
 ) {
 }
