@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Optional;
 
 @Entity
 @Getter
@@ -109,6 +110,29 @@ public class LedgerAccount extends BaseEntity {
         return switch (type) {
             case ASSET -> increase(amount);
             case LIABILITY, INCOME -> decrease(amount);
+        };
+    }
+
+    public Optional<BigDecimal> getAvailableToSpend() {
+        return switch (type) {
+            case LIABILITY, INCOME -> Optional.ofNullable(minBalance).map(balance::subtract);
+            case ASSET -> Optional.ofNullable(maxBalance).map(max -> max.subtract(balance));
+        };
+    }
+
+    public void ensureCanSpend(BigDecimal amount) {
+        BigDecimal normalizedAmount = validateAndNormalizeAmount(amount);
+        Optional<BigDecimal> available = getAvailableToSpend();
+
+        if (available.isEmpty() || normalizedAmount.compareTo(available.get()) <= 0) {
+            return;
+        }
+
+        throw switch (type) {
+            case LIABILITY, INCOME -> new InsufficientFundsException();
+            case ASSET -> new CreditLimitExceededException(
+                    "Amount exceeds the available credit of " + available.get().toPlainString()
+            );
         };
     }
 

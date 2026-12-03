@@ -152,21 +152,7 @@ public class CreditAccount extends BaseEntity {
     }
 
     public BigDecimal getAvailableCredit() {
-        return getCreditLimit().subtract(ledgerAccount.getBalance());
-    }
-
-    public void ensureWithinCreditLimit(BigDecimal amount) {
-        if(amount == null) {
-            throw new IllegalArgumentException("Amount must not be null");
-        }
-
-        BigDecimal availableCredit = getAvailableCredit();
-
-        if(amount.compareTo(availableCredit) > 0) {
-            throw new CreditLimitExceededException(
-                    "Amount exceeds the available credit of " + availableCredit.toPlainString()
-            );
-        }
+        return ledgerAccount.getAvailableToSpend().orElseThrow();
     }
 
     public void ensureWithinOutstandingBalance(BigDecimal amount) {

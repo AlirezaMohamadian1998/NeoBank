@@ -490,4 +490,86 @@ class LedgerAccountTest {
 
         assertThat(assetAccount.getBalance()).isEqualByComparingTo(new BigDecimal("105.00"));
     }
+
+    @Test
+    void liabilityAvailableToSpendIsTheBalanceAboveTheMinimum() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+
+        assertThat(ledgerAccount.getAvailableToSpend()).contains(new BigDecimal("100.00"));
+
+        ledgerAccount.ensureCanSpend(new BigDecimal("100.00"));
+    }
+
+    @Test
+    void liabilitySpendingOneCentOverTheAvailableAmountIsInsufficientFunds() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+
+        assertThatThrownBy(() -> ledgerAccount.ensureCanSpend(new BigDecimal("100.01")))
+                .isInstanceOf(InsufficientFundsException.class);
+    }
+
+    @Test
+    void assetAvailableToSpendIsTheRoomBelowTheMaximum() {
+        LedgerAccount creditLedger = LedgerAccount.createNew(
+                "abcdef0123456789abcdef0123456789",
+                LedgerAccountType.ASSET,
+                CurrencyCode.TRY,
+                null,
+                new BigDecimal("1000.00")
+        );
+        creditLedger.debit(new BigDecimal("600.00"));
+
+        assertThat(creditLedger.getAvailableToSpend()).contains(new BigDecimal("400.00"));
+
+        creditLedger.ensureCanSpend(new BigDecimal("400.00"));
+
+        assertThatThrownBy(() -> creditLedger.ensureCanSpend(new BigDecimal("400.01")))
+                .isInstanceOf(CreditLimitExceededException.class)
+                .hasMessage("Amount exceeds the available credit of 400.00");
+    }
+
+    @Test
+    void assetOverTheMaximumHasNegativeAvailableToSpend() {
+        LedgerAccount creditLedger = LedgerAccount.createNew(
+                "abcdef0123456789abcdef0123456789",
+                LedgerAccountType.ASSET,
+                CurrencyCode.TRY,
+                null,
+                new BigDecimal("100.00")
+        );
+        creditLedger.debit(new BigDecimal("105.00"));
+
+        assertThat(creditLedger.getAvailableToSpend()).contains(new BigDecimal("-5.00"));
+
+        assertThatThrownBy(() -> creditLedger.ensureCanSpend(new BigDecimal("0.01")))
+                .isInstanceOf(CreditLimitExceededException.class)
+                .hasMessage("Amount exceeds the available credit of -5.00");
+    }
+
+    @Test
+    void spendingIsUnlimitedWhenTheSpendingDirectionHasNoBound() {
+        LedgerAccount loanLedger = LedgerAccount.createNew(
+                "abcdef0123456789abcdef0123456789",
+                LedgerAccountType.ASSET,
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
+        );
+
+        assertThat(loanLedger.getAvailableToSpend()).isEmpty();
+
+        loanLedger.ensureCanSpend(new BigDecimal("1000000.00"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            ", Amount must not be null",
+            "0, Amount must be greater than zero",
+            "10.001, Amount must not have more than 2 decimal places"
+    })
+    void ensureCanSpendRejectsInvalidAmount(BigDecimal amount, String message) {
+        assertThatThrownBy(() -> ledgerAccount.ensureCanSpend(amount))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(message);
+    }
 }

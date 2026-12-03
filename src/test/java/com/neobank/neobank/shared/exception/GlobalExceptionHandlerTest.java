@@ -23,7 +23,7 @@ import com.neobank.neobank.card.payment.CardPurchaseNotFoundException;
 import com.neobank.neobank.card.payment.CardPurchaseNotRefundableException;
 import com.neobank.neobank.card.payment.InvalidCardPaymentException;
 import com.neobank.neobank.creditaccount.CreditAccountClosedException;
-import com.neobank.neobank.creditaccount.CreditLimitExceededException;
+import com.neobank.neobank.ledger.CreditLimitExceededException;
 import com.neobank.neobank.creditaccount.CreditStatementNotFoundException;
 import com.neobank.neobank.creditaccount.NothingToPayOutException;
 import com.neobank.neobank.creditaccount.RepaymentExceedsBalanceException;

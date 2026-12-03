@@ -7,7 +7,6 @@ import com.neobank.neobank.card.CardExpiredException;
 import com.neobank.neobank.card.CardNotFoundException;
 import com.neobank.neobank.card.CardRepository;
 import com.neobank.neobank.card.CardStatus;
-import com.neobank.neobank.card.credit.CreditCard;
 import com.neobank.neobank.card.limit.CardDailySpendRaceException;
 import com.neobank.neobank.card.limit.CardDailySpendService;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
@@ -193,9 +192,7 @@ public class CardPaymentService {
                         : fxInfo.getRate(CurrencyContext.SOURCE)
         ).setScale(2, RoundingMode.HALF_EVEN);
 
-        if(card instanceof CreditCard creditCard) {
-            creditCard.getCreditAccount().ensureWithinCreditLimit(debitAmount);
-        }
+        card.getLinkedLedgerAccount().ensureCanSpend(debitAmount);
 
         cardDailySpendService.recordSpend(card, LocalDate.now(clock), debitAmount);
 
