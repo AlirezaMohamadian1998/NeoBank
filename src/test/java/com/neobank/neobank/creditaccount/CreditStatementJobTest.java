@@ -28,7 +28,7 @@ class CreditStatementJobTest {
     @Test
     void oneFailingAccountDoesNotStopTheOthers() {
         LocalDate today = LocalDate.of(2026, 2, 15);
-        given(creditAccountRepository.findIdsWithStatementOrLateFeeDue(today, today.minusDays(1))).willReturn(List.of(1L, 2L));
+        given(creditAccountRepository.findIdsWithStatementOrLateFeeDue(today)).willReturn(List.of(1L, 2L));
         willThrow(new IllegalStateException("boom")).given(creditStatementService).closeCyclesAndChargeLateFeesUpTo(1L, today);
 
         creditStatementJob.generateDueStatementsAndChargeLateFees();

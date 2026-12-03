@@ -42,10 +42,11 @@ public interface CreditAccountRepository extends JpaRepository<CreditAccount, Lo
                    or exists (
                        select s.id from CreditStatement s
                        where s.creditAccount = c
-                         and s.dueDate = :yesterday
+                         and s.statementDate = (select max(latest.statementDate) from CreditStatement latest where latest.creditAccount = c)
+                         and s.dueDate < :today
                          and s.minimumPayment > 0
                          and s.lateFeeTransaction is null
                    ))
             """)
-    List<Long> findIdsWithStatementOrLateFeeDue(@Param("today") LocalDate today, @Param("yesterday") LocalDate yesterday);
+    List<Long> findIdsWithStatementOrLateFeeDue(@Param("today") LocalDate today);
 }

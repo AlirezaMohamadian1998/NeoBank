@@ -23,7 +23,7 @@ public class CreditStatementJob {
     public void generateDueStatementsAndChargeLateFees() {
         LocalDate today = LocalDate.now(clock);
 
-        for(Long creditAccountId : creditAccountRepository.findIdsWithStatementOrLateFeeDue(today, today.minusDays(1))) {
+        for(Long creditAccountId : creditAccountRepository.findIdsWithStatementOrLateFeeDue(today)) {
             try {
                 creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccountId, today);
             } catch(RuntimeException e) {
