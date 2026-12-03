@@ -153,6 +153,15 @@ class CreditAccountTest {
     }
 
     @Test
+    void holdsReduceTheAvailableCredit() {
+        CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
+        creditAccount.getLedgerAccount().debit(new BigDecimal("600.00"));
+        creditAccount.getLedgerAccount().hold(new BigDecimal("150.00"));
+
+        assertThat(creditAccount.getAvailableCredit()).isEqualByComparingTo("250.00");
+    }
+
+    @Test
     void creditBalanceMakesAvailableCreditExceedTheLimit() {
         CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
         creditAccount.getLedgerAccount().credit(new BigDecimal("150.00"));

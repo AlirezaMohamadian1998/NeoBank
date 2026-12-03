@@ -42,6 +42,9 @@ public class LedgerAccount extends BaseEntity {
     @Column(precision = 19, scale = 2, updatable = false)
     private BigDecimal maxBalance;
 
+    @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal heldAmount;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private LedgerAccountStatus status;
@@ -89,6 +92,7 @@ public class LedgerAccount extends BaseEntity {
                 BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY),
                 minBalance == null ? null : minBalance.setScale(2, RoundingMode.UNNECESSARY),
                 maxBalance == null ? null : maxBalance.setScale(2, RoundingMode.UNNECESSARY),
+                BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY),
                 LedgerAccountStatus.ACTIVE
         );
     }
@@ -99,7 +103,7 @@ public class LedgerAccount extends BaseEntity {
 
         return switch (type) {
             case LIABILITY, INCOME -> increase(amount);
-            case ASSET -> decrease(amount);
+            case ASSET -> decrease(amount, BigDecimal.ZERO);
         };
     }
 
@@ -109,14 +113,14 @@ public class LedgerAccount extends BaseEntity {
 
         return switch (type) {
             case ASSET -> increase(amount);
-            case LIABILITY, INCOME -> decrease(amount);
+            case LIABILITY, INCOME -> decrease(amount, heldAmount);
         };
     }
 
     public Optional<BigDecimal> getAvailableToSpend() {
         return switch (type) {
-            case LIABILITY, INCOME -> Optional.ofNullable(minBalance).map(balance::subtract);
-            case ASSET -> Optional.ofNullable(maxBalance).map(max -> max.subtract(balance));
+            case LIABILITY, INCOME -> Optional.ofNullable(minBalance).map(min -> balance.subtract(heldAmount).subtract(min));
+            case ASSET -> Optional.ofNullable(maxBalance).map(max -> max.subtract(balance).subtract(heldAmount));
         };
     }
 
@@ -136,11 +140,32 @@ public class LedgerAccount extends BaseEntity {
         };
     }
 
+    public void hold(BigDecimal amount) {
+        ensureActive();
+        ensureCanSpend(amount);
+
+        heldAmount = heldAmount.add(amount.setScale(2, RoundingMode.UNNECESSARY));
+    }
+
+    public void releaseHold(BigDecimal amount) {
+        amount = validateAndNormalizeAmount(amount);
+
+        if (amount.compareTo(heldAmount) > 0) {
+            throw new IllegalStateException("Released amount exceeds the held amount");
+        }
+
+        heldAmount = heldAmount.subtract(amount);
+    }
+
     public void close() {
         ensureActive();
 
         if (balance.compareTo(BigDecimal.ZERO) != 0) {
             throw new IllegalStateException("Ledger account cannot be closed with a non-zero balance");
+        }
+
+        if (heldAmount.signum() != 0) {
+            throw new IllegalStateException("Ledger account cannot be closed with active holds");
         }
 
         status = LedgerAccountStatus.CLOSED;
@@ -151,8 +176,9 @@ public class LedgerAccount extends BaseEntity {
         return balance;
     }
 
-    private BigDecimal decrease(BigDecimal amount) {
-        if (minBalance != null && balance.subtract(amount).compareTo(minBalance) < 0) {
+    // held money is reserved for debits, so only a debit has to leave it untouched
+    private BigDecimal decrease(BigDecimal amount, BigDecimal reserved) {
+        if (minBalance != null && balance.subtract(reserved).subtract(amount).compareTo(minBalance) < 0) {
             throw new InsufficientFundsException();
         }
 

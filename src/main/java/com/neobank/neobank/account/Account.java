@@ -96,6 +96,11 @@ public class Account extends BaseEntity {
     }
 
     @Transient
+    public BigDecimal getAvailableBalance() {
+        return ledgerAccount.getAvailableToSpend().orElseThrow();
+    }
+
+    @Transient
     public CurrencyCode getCurrency() {
         return ledgerAccount.getCurrency();
     }
