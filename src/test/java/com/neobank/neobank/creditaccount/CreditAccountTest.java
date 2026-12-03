@@ -3,6 +3,7 @@ package com.neobank.neobank.creditaccount;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.ledger.CreditLimitExceededException;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerAccountType;
@@ -48,7 +49,7 @@ class CreditAccountTest {
     }
 
     @Test
-    void createNewCreatesAnActiveAssetLedgerThatAllowsNegativeBalance() {
+    void createNewCreatesAnActiveAssetLedgerWithNoMinimumAndTheCreditLimitAsMaximum() {
         CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
 
         LedgerAccount ledgerAccount = creditAccount.getLedgerAccount();
@@ -56,7 +57,8 @@ class CreditAccountTest {
         assertThat(ledgerAccount.getLedgerReference()).isEqualTo(LEDGER_REFERENCE);
         assertThat(ledgerAccount.getType()).isEqualTo(LedgerAccountType.ASSET);
         assertThat(ledgerAccount.getCurrency()).isEqualTo(CurrencyCode.TRY);
-        assertThat(ledgerAccount.isNegativeBalanceAllowed()).isTrue();
+        assertThat(ledgerAccount.getMinBalance()).isNull();
+        assertThat(ledgerAccount.getMaxBalance()).isEqualByComparingTo("1000.00");
         assertThat(ledgerAccount.getStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
         assertThat(ledgerAccount.getBalance()).isEqualByComparingTo("0.00");
     }
@@ -131,32 +133,23 @@ class CreditAccountTest {
     }
 
     @Test
-    void ensureWithinCreditLimitAcceptsAmountUpToTheLimit() {
+    void creditLedgerAcceptsSpendingUpToTheLimit() {
         CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
         creditAccount.getLedgerAccount().debit(new BigDecimal("600.00"));
 
-        creditAccount.ensureWithinCreditLimit(new BigDecimal("400.00"));
+        creditAccount.getLedgerAccount().ensureCanSpend(new BigDecimal("400.00"));
 
         assertThat(creditAccount.getAvailableCredit()).isEqualByComparingTo("400.00");
     }
 
     @Test
-    void ensureWithinCreditLimitRejectsAmountOneCentOverTheLimit() {
+    void creditLedgerRejectsSpendingOneCentOverTheLimit() {
         CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
         creditAccount.getLedgerAccount().debit(new BigDecimal("600.00"));
 
-        assertThatThrownBy(() -> creditAccount.ensureWithinCreditLimit(new BigDecimal("400.01")))
+        assertThatThrownBy(() -> creditAccount.getLedgerAccount().ensureCanSpend(new BigDecimal("400.01")))
                 .isInstanceOf(CreditLimitExceededException.class)
                 .hasMessage("Amount exceeds the available credit of 400.00");
-    }
-
-    @Test
-    void ensureWithinCreditLimitRejectsNullAmount() {
-        CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
-
-        assertThatThrownBy(() -> creditAccount.ensureWithinCreditLimit(null))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Amount must not be null");
     }
 
     @Test
@@ -167,7 +160,7 @@ class CreditAccountTest {
         assertThat(creditAccount.getLedgerAccount().getBalance()).isEqualByComparingTo("-150.00");
         assertThat(creditAccount.getAvailableCredit()).isEqualByComparingTo("1150.00");
 
-        creditAccount.ensureWithinCreditLimit(new BigDecimal("1150.00"));
+        creditAccount.getLedgerAccount().ensureCanSpend(new BigDecimal("1150.00"));
     }
 
     @Test

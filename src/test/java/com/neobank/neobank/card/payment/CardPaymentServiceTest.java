@@ -619,7 +619,9 @@ class CardPaymentServiceTest {
         LedgerAccount ledgerAccount = LedgerAccount.createNew(
                 ledgerReference,
                 LedgerAccountType.ASSET,
-                currency
+                currency,
+                BigDecimal.ZERO,
+                null
         );
 
         ReflectionTestUtils.setField(ledgerAccount, "id", ledgerAccountId);

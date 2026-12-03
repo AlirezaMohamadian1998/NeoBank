@@ -130,7 +130,7 @@ public class Loan extends BaseEntity {
         Loan loan = new Loan();
         loan.loanReference = loanReference;
         loan.customer = customer;
-        loan.ledgerAccount = LedgerAccount.createNew(ledgerReference, LedgerAccountType.ASSET, currency);
+        loan.ledgerAccount = LedgerAccount.createNew(ledgerReference, LedgerAccountType.ASSET, currency, BigDecimal.ZERO, null);
         loan.disbursementAccount = disbursementAccount;
         loan.repaymentAccount = repaymentAccount;
         loan.principal = principal.setScale(2, RoundingMode.UNNECESSARY);

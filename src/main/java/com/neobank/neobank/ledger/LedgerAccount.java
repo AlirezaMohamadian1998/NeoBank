@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Optional;
 
 @Entity
 @Getter
@@ -35,28 +36,22 @@ public class LedgerAccount extends BaseEntity {
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal balance;
 
+    @Column(precision = 19, scale = 2, updatable = false)
+    private BigDecimal minBalance;
+
+    @Column(precision = 19, scale = 2, updatable = false)
+    private BigDecimal maxBalance;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private LedgerAccountStatus status;
 
-    @Column(nullable = false, updatable = false)
-    private boolean negativeBalanceAllowed;
-
-    public static LedgerAccount createNewWithNegativeBalanceAllowed(
-            String ledgerReference,
-            LedgerAccountType type,
-            CurrencyCode currency
-    ) {
-        LedgerAccount ledgerAccount = createNew(ledgerReference, type, currency);
-        ledgerAccount.negativeBalanceAllowed = true;
-
-        return ledgerAccount;
-    }
-
     public static LedgerAccount createNew(
             String ledgerReference,
             LedgerAccountType type,
-            CurrencyCode currency
+            CurrencyCode currency,
+            BigDecimal minBalance,
+            BigDecimal maxBalance
     ) {
         if(ledgerReference == null) {
             throw new IllegalArgumentException("Ledger reference cannot be null");
@@ -74,14 +69,27 @@ public class LedgerAccount extends BaseEntity {
             throw new IllegalArgumentException("Currency cannot be null");
         }
 
+        if (minBalance != null && minBalance.signum() > 0) {
+            throw new IllegalArgumentException("Minimum balance must not be greater than zero");
+        }
+
+        if (maxBalance != null && maxBalance.signum() <= 0) {
+            throw new IllegalArgumentException("Maximum balance must be greater than zero");
+        }
+
+        if (maxBalance != null && maxBalance.stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("Maximum balance must not have more than 2 decimal places");
+        }
+
         return new LedgerAccount(
                 null,
                 ledgerReference,
                 type,
                 currency,
                 BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY),
-                LedgerAccountStatus.ACTIVE,
-                false
+                minBalance == null ? null : minBalance.setScale(2, RoundingMode.UNNECESSARY),
+                maxBalance == null ? null : maxBalance.setScale(2, RoundingMode.UNNECESSARY),
+                LedgerAccountStatus.ACTIVE
         );
     }
 
@@ -105,6 +113,29 @@ public class LedgerAccount extends BaseEntity {
         };
     }
 
+    public Optional<BigDecimal> getAvailableToSpend() {
+        return switch (type) {
+            case LIABILITY, INCOME -> Optional.ofNullable(minBalance).map(balance::subtract);
+            case ASSET -> Optional.ofNullable(maxBalance).map(max -> max.subtract(balance));
+        };
+    }
+
+    public void ensureCanSpend(BigDecimal amount) {
+        BigDecimal normalizedAmount = validateAndNormalizeAmount(amount);
+        Optional<BigDecimal> available = getAvailableToSpend();
+
+        if (available.isEmpty() || normalizedAmount.compareTo(available.get()) <= 0) {
+            return;
+        }
+
+        throw switch (type) {
+            case LIABILITY, INCOME -> new InsufficientFundsException();
+            case ASSET -> new CreditLimitExceededException(
+                    "Amount exceeds the available credit of " + available.get().toPlainString()
+            );
+        };
+    }
+
     public void close() {
         ensureActive();
 
@@ -121,7 +152,7 @@ public class LedgerAccount extends BaseEntity {
     }
 
     private BigDecimal decrease(BigDecimal amount) {
-        if (!negativeBalanceAllowed && balance.compareTo(amount) < 0) {
+        if (minBalance != null && balance.subtract(amount).compareTo(minBalance) < 0) {
             throw new InsufficientFundsException();
         }
 

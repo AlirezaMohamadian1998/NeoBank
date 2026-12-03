@@ -70,11 +70,11 @@ class LoanPayoffIntegrationTest extends TransactionApiIntegrationTestSupport {
     void applyForALoan() {
         interestIncomeAccount = internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.INTEREST_INCOME,
-                LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.USD)
+                LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.USD, BigDecimal.ZERO, null)
         ));
         feeIncomeAccount = internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.FEE_INCOME,
-                LedgerAccount.createNew("5b1e7c42a8f34d0c9e6a2b8d4f7c1e93", LedgerAccountType.INCOME, CurrencyCode.USD)
+                LedgerAccount.createNew("5b1e7c42a8f34d0c9e6a2b8d4f7c1e93", LedgerAccountType.INCOME, CurrencyCode.USD, BigDecimal.ZERO, null)
         ));
 
         usdAccount = accountRepository.save(

@@ -27,7 +27,9 @@ class LedgerEntryTest {
         ledgerAccount = LedgerAccount.createNew(
                 "0123456789abcdef0123456789abcdef",
                 LedgerAccountType.LIABILITY,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         bankTransaction = mock(BankTransaction.class);
@@ -148,7 +150,7 @@ class LedgerEntryTest {
     @ParameterizedTest
     @CsvSource({
             ", Balance after must not be null",
-            "-0.01, Balance after must not be less than zero",
+            "-0.01, Balance after must not be less than the minimum balance",
             "100.001, Balance after must not have more than 2 decimal places"
     })
     void invalidBalanceAfterIsRejected(BigDecimal balanceAfter, String message) {
@@ -251,10 +253,12 @@ class LedgerEntryTest {
 
     @Test
     void negativeBalanceAfterIsAllowedWhenLedgerAccountAllowsNegativeBalance() {
-        LedgerAccount creditLedgerAccount = LedgerAccount.createNewWithNegativeBalanceAllowed(
+        LedgerAccount creditLedgerAccount = LedgerAccount.createNew(
                 "abcdef0123456789abcdef0123456789",
                 LedgerAccountType.ASSET,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                null,
+                null
         );
 
         LedgerEntry entry = LedgerEntry.createNew(

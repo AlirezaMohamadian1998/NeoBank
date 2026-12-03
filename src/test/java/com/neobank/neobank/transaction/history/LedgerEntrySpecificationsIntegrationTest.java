@@ -50,7 +50,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "11111111111111111111111111111111",
                         LedgerAccountType.LIABILITY,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -58,7 +60,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "22222222222222222222222222222222",
                         LedgerAccountType.LIABILITY,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -107,7 +111,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "11111111111111111111111111111111",
                         LedgerAccountType.LIABILITY,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -115,7 +121,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "22222222222222222222222222222222",
                         LedgerAccountType.LIABILITY,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -151,7 +159,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "11111111111111111111111111111111",
                         LedgerAccountType.LIABILITY,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -159,7 +169,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "22222222222222222222222222222222",
                         LedgerAccountType.ASSET,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -226,7 +238,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "11111111111111111111111111111111",
                         LedgerAccountType.LIABILITY,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -234,7 +248,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "22222222222222222222222222222222",
                         LedgerAccountType.ASSET,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -292,7 +308,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "11111111111111111111111111111111",
                         LedgerAccountType.LIABILITY,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -300,7 +318,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "22222222222222222222222222222222",
                         LedgerAccountType.ASSET,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -341,7 +361,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "11111111111111111111111111111111",
                         LedgerAccountType.LIABILITY,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -349,7 +371,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "22222222222222222222222222222222",
                         LedgerAccountType.ASSET,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -357,7 +381,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "9".repeat(32),
                         LedgerAccountType.ASSET,
-                        CurrencyCode.EUR
+                        CurrencyCode.EUR,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -454,7 +480,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "11111111111111111111111111111111",
                         LedgerAccountType.LIABILITY,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -462,7 +490,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "22222222222222222222222222222222",
                         LedgerAccountType.ASSET,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -541,7 +571,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "11111111111111111111111111111111",
                         LedgerAccountType.LIABILITY,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -549,7 +581,9 @@ class LedgerEntrySpecificationsIntegrationTest {
                 LedgerAccount.createNew(
                         "22222222222222222222222222222222",
                         LedgerAccountType.ASSET,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -638,7 +672,9 @@ class LedgerEntrySpecificationsDateIntegrationTest {
                 LedgerAccount.createNew(
                         "11111111111111111111111111111111",
                         LedgerAccountType.LIABILITY,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 
@@ -646,7 +682,9 @@ class LedgerEntrySpecificationsDateIntegrationTest {
                 LedgerAccount.createNew(
                         "22222222222222222222222222222222",
                         LedgerAccountType.ASSET,
-                        CurrencyCode.USD
+                        CurrencyCode.USD,
+                        BigDecimal.ZERO,
+                        null
                 )
         );
 

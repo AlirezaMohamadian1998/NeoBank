@@ -97,7 +97,9 @@ class WithdrawalServiceTest {
         LedgerAccount internalLedgerAccount = LedgerAccount.createNew(
                 "7f3c8a21d9e64b5fa2c17e9084bd6a31",
                 LedgerAccountType.ASSET,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         internalLedgerAccount.debit(new BigDecimal("10000.00"));
@@ -178,7 +180,9 @@ class WithdrawalServiceTest {
         LedgerAccount internalLedgerAccount = LedgerAccount.createNew(
                 "7f3c8a21d9e64b5fa2c17e9084bd6a31",
                 LedgerAccountType.ASSET,
-                CurrencyCode.USD
+                CurrencyCode.USD,
+                BigDecimal.ZERO,
+                null
         );
 
         internalLedgerAccount.debit(new BigDecimal("10000.00"));
@@ -364,7 +368,9 @@ class WithdrawalServiceTest {
         LedgerAccount internalLedgerAccount = LedgerAccount.createNew(
                 "7f3c8a21d9e64b5fa2c17e9084bd6a31",
                 LedgerAccountType.ASSET,
-                CurrencyCode.USD
+                CurrencyCode.USD,
+                BigDecimal.ZERO,
+                null
         );
 
         internalLedgerAccount.debit(new BigDecimal("10000.00"));

@@ -109,13 +109,17 @@ class CardRefundDetailsTest {
         LedgerAccount ledgerAccount1 = LedgerAccount.createNew(
                 "2".repeat(32),
                 LedgerAccountType.LIABILITY,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         LedgerAccount ledgerAccount2 = LedgerAccount.createNew(
                 "3".repeat(32),
                 LedgerAccountType.LIABILITY,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         transaction.addEntry(

@@ -33,9 +33,6 @@ public class CreditAccount extends BaseEntity {
     @JoinColumn(name = "ledger_account_id", nullable = false, updatable = false, unique = true)
     private LedgerAccount ledgerAccount;
 
-    @Column(nullable = false, precision = 19, scale = 2)
-    private BigDecimal creditLimit;
-
     @Column(nullable = false, updatable = false, precision = 6, scale = 4)
     private BigDecimal annualInterestRate;
 
@@ -50,14 +47,12 @@ public class CreditAccount extends BaseEntity {
             String accountNumber,
             Customer customer,
             LedgerAccount ledgerAccount,
-            BigDecimal creditLimit,
             BigDecimal annualInterestRate,
             LocalDate nextStatementDate
     ) {
         this.accountNumber = accountNumber;
         this.customer = customer;
         this.ledgerAccount = ledgerAccount;
-        this.creditLimit = creditLimit;
         this.annualInterestRate = annualInterestRate;
         this.nextStatementDate = nextStatementDate;
     }
@@ -107,17 +102,18 @@ public class CreditAccount extends BaseEntity {
             throw new IllegalArgumentException("Opening date cannot be null");
         }
 
-        LedgerAccount ledgerAccount = LedgerAccount.createNewWithNegativeBalanceAllowed(
+        LedgerAccount ledgerAccount = LedgerAccount.createNew(
                 ledgerReference,
                 LedgerAccountType.ASSET,
-                currency
+                currency,
+                null,
+                creditLimit
         );
 
         return new CreditAccount(
                 accountNumber,
                 customer,
                 ledgerAccount,
-                creditLimit.setScale(2, RoundingMode.UNNECESSARY),
                 annualInterestRate.setScale(4, RoundingMode.UNNECESSARY),
                 openedOn.withDayOfMonth(Math.min(openedOn.getDayOfMonth(), 28)).plusMonths(1)
         );
@@ -151,22 +147,12 @@ public class CreditAccount extends BaseEntity {
         return ledgerAccount.getCurrency();
     }
 
-    public BigDecimal getAvailableCredit() {
-        return creditLimit.subtract(ledgerAccount.getBalance());
+    public BigDecimal getCreditLimit() {
+        return ledgerAccount.getMaxBalance();
     }
 
-    public void ensureWithinCreditLimit(BigDecimal amount) {
-        if(amount == null) {
-            throw new IllegalArgumentException("Amount must not be null");
-        }
-
-        BigDecimal availableCredit = getAvailableCredit();
-
-        if(amount.compareTo(availableCredit) > 0) {
-            throw new CreditLimitExceededException(
-                    "Amount exceeds the available credit of " + availableCredit.toPlainString()
-            );
-        }
+    public BigDecimal getAvailableCredit() {
+        return ledgerAccount.getAvailableToSpend().orElseThrow();
     }
 
     public void ensureWithinOutstandingBalance(BigDecimal amount) {

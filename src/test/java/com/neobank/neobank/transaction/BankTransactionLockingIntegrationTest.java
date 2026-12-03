@@ -56,11 +56,11 @@ class BankTransactionLockingIntegrationTest {
         executor = Executors.newFixedThreadPool(2);
 
         LedgerAccount fundingAccount = ledgerAccountRepository.save(
-                LedgerAccount.createNew("b".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY)
+                LedgerAccount.createNew("b".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY, BigDecimal.ZERO, null)
         );
 
         LedgerAccount merchantAccount = ledgerAccountRepository.save(
-                LedgerAccount.createNew("c".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY)
+                LedgerAccount.createNew("c".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY, BigDecimal.ZERO, null)
         );
 
         ledgerAccountIds = List.of(fundingAccount.getId(), merchantAccount.getId());

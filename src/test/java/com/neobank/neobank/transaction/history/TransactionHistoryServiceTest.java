@@ -79,7 +79,9 @@ class TransactionHistoryServiceTest {
         LedgerAccount merchantLedgerAccount = LedgerAccount.createNew(
                 "2".repeat(32),
                 LedgerAccountType.LIABILITY,
-                CurrencyCode.TRY
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
         );
 
         ReflectionTestUtils.setField(merchantLedgerAccount, "id", 2L);
@@ -191,7 +193,7 @@ class TransactionHistoryServiceTest {
     void historyLoadsCardRefundDetailsInOneQueryForCardholderRefundEntries() {
         Customer customer = customer("customer@example.com");
 
-        LedgerAccount merchantLedgerAccount = LedgerAccount.createNew("2".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY);
+        LedgerAccount merchantLedgerAccount = LedgerAccount.createNew("2".repeat(32), LedgerAccountType.LIABILITY, CurrencyCode.TRY, BigDecimal.ZERO, null);
 
         ReflectionTestUtils.setField(merchantLedgerAccount, "id", 2L);
 
