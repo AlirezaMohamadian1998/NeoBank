@@ -4,6 +4,7 @@ import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.card.payment.dto.CardCaptureResponse;
+import com.neobank.neobank.card.payment.dto.MerchantCardAuthorizationResponse;
 import com.neobank.neobank.idempotency.*;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
@@ -23,7 +24,7 @@ import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
-public class CardCaptureService {
+public class CardAuthorizationService {
 
     private final LedgerPostingService ledgerPostingService;
 
@@ -68,14 +69,7 @@ public class CardCaptureService {
         CardAuthorization authorization = cardAuthorizationRepository.findAndLockByReference(authorizationReference)
                 .orElseThrow(() -> new CardAuthorizationNotFoundException("Card authorization not found"));
 
-        Account merchantAccount =
-                accountRepository.findByAccountNumberAndCustomer_Email(merchantAccountNumber, customerEmail)
-                        .orElseThrow(() -> new AccountNotFoundException("Merchant's account not found"));
-
-        // Same response as an unknown reference, so merchants cannot probe other merchants' authorizations.
-        if(!authorization.getMerchantLedgerAccount().getId().equals(merchantAccount.getLedgerAccount().getId())) {
-            throw new CardAuthorizationNotFoundException("Card authorization not found");
-        }
+        Account merchantAccount = findMerchantAccountOf(authorization, merchantAccountNumber, customerEmail);
 
         CardCaptureCanonicalRequest canonicalRequest = new CardCaptureCanonicalRequest(
                 TransactionType.CARD_PURCHASE,
@@ -105,6 +99,33 @@ public class CardCaptureService {
         );
 
         return CardPaymentMapper.toCardCaptureResponse(authorization, merchantAccountNumber);
+    }
+
+    @Transactional
+    @Retryable(
+            delay = 200,
+            maxDelay = 4000,
+            maxRetries = 4,
+            multiplier = 2,
+            jitter = 50,
+            includes = ConcurrencyFailureException.class
+    )
+    public MerchantCardAuthorizationResponse releaseForMerchant(
+            String merchantAccountNumber,
+            String authorizationReference,
+            String customerEmail
+    ) {
+        CardAuthorization authorization = cardAuthorizationRepository.findAndLockByReference(authorizationReference)
+                .orElseThrow(() -> new CardAuthorizationNotFoundException("Card authorization not found"));
+
+        findMerchantAccountOf(authorization, merchantAccountNumber, customerEmail);
+
+        // Releasing again changes nothing, so a repeated request gets the same answer instead of an error.
+        if(authorization.getStatus() != CardAuthorizationStatus.RELEASED) {
+            authorization.release();
+        }
+
+        return CardPaymentMapper.toMerchantCardAuthorizationResponse(authorization);
     }
 
     /**
@@ -154,5 +175,18 @@ public class CardCaptureService {
                         authorization.getCard().getLastFourDigits()
                 )
         );
+    }
+
+    private Account findMerchantAccountOf(CardAuthorization authorization, String merchantAccountNumber, String customerEmail) {
+        Account merchantAccount =
+                accountRepository.findByAccountNumberAndCustomer_Email(merchantAccountNumber, customerEmail)
+                        .orElseThrow(() -> new AccountNotFoundException("Merchant's account not found"));
+
+        // Same response as an unknown reference, so merchants cannot probe other merchants' authorizations.
+        if(!authorization.getMerchantLedgerAccount().getId().equals(merchantAccount.getLedgerAccount().getId())) {
+            throw new CardAuthorizationNotFoundException("Card authorization not found");
+        }
+
+        return merchantAccount;
     }
 }

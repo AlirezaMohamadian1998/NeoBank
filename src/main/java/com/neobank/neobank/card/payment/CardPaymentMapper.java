@@ -3,6 +3,7 @@ package com.neobank.neobank.card.payment;
 import com.neobank.neobank.card.Card;
 import com.neobank.neobank.card.payment.dto.CardAuthorizationResponse;
 import com.neobank.neobank.card.payment.dto.CardCaptureResponse;
+import com.neobank.neobank.card.payment.dto.MerchantCardAuthorizationResponse;
 import com.neobank.neobank.card.payment.dto.CardRefundResponse;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.EntryDirection;
@@ -29,6 +30,19 @@ public class CardPaymentMapper {
                 authorization.getCreatedAt(),
                 authorization.getExpiresAt(),
                 purchase == null ? null : purchase.getReference()
+        );
+    }
+
+    public static MerchantCardAuthorizationResponse toMerchantCardAuthorizationResponse(CardAuthorization authorization) {
+        return new MerchantCardAuthorizationResponse(
+                authorization.getReference(),
+                authorization.getStatus(),
+                authorization.getAmount(),
+                authorization.getCurrency(),
+                authorization.getMerchantName(),
+                authorization.getCard().getLastFourDigits(),
+                authorization.getCreatedAt(),
+                authorization.getExpiresAt()
         );
     }
 

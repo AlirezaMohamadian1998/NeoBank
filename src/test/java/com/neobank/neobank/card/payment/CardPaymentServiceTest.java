@@ -94,7 +94,7 @@ class CardPaymentServiceTest {
 
     private CardPaymentService cardPaymentService;
 
-    private CardCaptureService cardCaptureService;
+    private CardAuthorizationService cardAuthorizationService;
 
     @Captor
     private ArgumentCaptor<CardAuthorization> cardAuthorizationCaptor;
@@ -107,7 +107,7 @@ class CardPaymentServiceTest {
         lenient().when(cardAuthorizationRepository.save(any(CardAuthorization.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        cardCaptureService = new CardCaptureService(
+        cardAuthorizationService = new CardAuthorizationService(
                 new LedgerPostingService(referenceGenerator),
                 idempotencyService,
                 cardAuthorizationRepository,
@@ -122,7 +122,7 @@ class CardPaymentServiceTest {
                 fxRateService,
                 idempotencyService,
                 cardAuthorizationRepository,
-                cardCaptureService,
+                cardAuthorizationService,
                 cardRepository,
                 accountRepository,
                 internalAccountRepository,
@@ -188,7 +188,7 @@ class CardPaymentServiceTest {
         );
 
         verify(cardAuthorizationRepository).save(cardAuthorizationCaptor.capture());
-        cardCaptureService.capture(cardAuthorizationCaptor.getValue(), request.amount());
+        cardAuthorizationService.capture(cardAuthorizationCaptor.getValue(), request.amount());
 
         verify(cardPurchaseDetailsRepository).save(cardPurchaseDetailsCaptor.capture());
 
@@ -264,7 +264,7 @@ class CardPaymentServiceTest {
         );
 
         verify(cardAuthorizationRepository).save(cardAuthorizationCaptor.capture());
-        cardCaptureService.capture(cardAuthorizationCaptor.getValue(), request.amount());
+        cardAuthorizationService.capture(cardAuthorizationCaptor.getValue(), request.amount());
 
         verify(cardPurchaseDetailsRepository).save(cardPurchaseDetailsCaptor.capture());
 

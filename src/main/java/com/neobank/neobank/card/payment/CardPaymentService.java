@@ -46,7 +46,7 @@ public class CardPaymentService {
 
     private final CardAuthorizationRepository cardAuthorizationRepository;
 
-    private final CardCaptureService cardCaptureService;
+    private final CardAuthorizationService cardAuthorizationService;
 
     private final CardRepository cardRepository;
 
@@ -187,7 +187,7 @@ public class CardPaymentService {
 
         // An outside merchant has no way to capture later, so its payment is captured at once.
         if(isExternalMerchant) {
-            cardCaptureService.capture(authorization, request.amount());
+            cardAuthorizationService.capture(authorization, request.amount());
         }
 
         idempotencyService.save(

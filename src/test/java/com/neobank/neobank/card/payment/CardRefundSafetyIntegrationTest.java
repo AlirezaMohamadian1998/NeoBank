@@ -45,7 +45,7 @@ class CardRefundSafetyIntegrationTest extends CardIntegrationTestSupport {
     private CardPaymentService cardPaymentService;
 
     @Autowired
-    private CardCaptureService cardCaptureService;
+    private CardAuthorizationService cardAuthorizationService;
 
     @Autowired
     private CardRefundService cardRefundService;
@@ -74,7 +74,7 @@ class CardRefundSafetyIntegrationTest extends CardIntegrationTestSupport {
                 customer.getEmail()
         ).authorizationReference();
 
-        purchaseReference = cardCaptureService.captureForMerchant(
+        purchaseReference = cardAuthorizationService.captureForMerchant(
                 MERCHANT_ACCOUNT_NUMBER, authorizationReference, new BigDecimal("250.00"), "d".repeat(32), MERCHANT_EMAIL
         ).purchaseReference();
     }
