@@ -6,7 +6,9 @@ import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerPostingService;
+import com.neobank.neobank.savings.dto.SavingsInterestRateResponse;
 import com.neobank.neobank.savings.dto.SavingsInterestResponse;
+import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.BankTransactionRepository;
@@ -19,9 +21,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -46,6 +50,8 @@ public class SavingsInterestService {
     private final LedgerPostingService ledgerPostingService;
 
     private final ReferenceGenerator referenceGenerator;
+
+    private final Clock clock;
 
     @Transactional
     public void payDueInterest(Long accountId, LocalDate today) {
@@ -85,6 +91,18 @@ public class SavingsInterestService {
                 calculatePeriodBreakdown(account, periodStart, today, schedules),
                 nextPaymentDate
         ));
+    }
+
+    // a currency whose first schedule has not taken effect yet is left out
+    @Transactional(readOnly = true)
+    public List<SavingsInterestRateResponse> getSavingsInterestRatesInForce() {
+        LocalDate today = LocalDate.now(clock);
+
+        return Arrays.stream(CurrencyCode.values())
+                .map(currency -> interestRateScheduleRepository.findFirstByCurrencyAndEffectiveDateLessThanEqualOrderByEffectiveDateDesc(currency, today))
+                .flatMap(Optional::stream)
+                .map(SavingsInterestMapper::toSavingsInterestRateResponse)
+                .toList();
     }
 
     private void payPeriod(Account account, LocalDate periodStart, LocalDate periodEnd) {

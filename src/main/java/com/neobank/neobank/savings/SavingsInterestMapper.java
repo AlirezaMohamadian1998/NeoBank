@@ -1,7 +1,9 @@
 package com.neobank.neobank.savings;
 
 import com.neobank.neobank.savings.dto.InterestBreakdownLineResponse;
+import com.neobank.neobank.savings.dto.InterestTierResponse;
 import com.neobank.neobank.savings.dto.SavingsInterestResponse;
+import com.neobank.neobank.savings.dto.SavingsInterestRateResponse;
 import lombok.experimental.UtilityClass;
 
 import java.math.BigDecimal;
@@ -30,6 +32,17 @@ public class SavingsInterestMapper {
                 line.getStartDate(),
                 line.getEndDate(),
                 line.getAmount()
+        );
+    }
+
+    public static SavingsInterestRateResponse toSavingsInterestRateResponse(InterestRateSchedule schedule) {
+        return new SavingsInterestRateResponse(
+                schedule.getCurrency(),
+                schedule.getEffectiveDate(),
+                schedule.getMinimumBalance(),
+                schedule.getTiers().stream()
+                        .map(tier -> new InterestTierResponse(tier.getLowerLimit(), tier.getAnnualRate()))
+                        .toList()
         );
     }
 }

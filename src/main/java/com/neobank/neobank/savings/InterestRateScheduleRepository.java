@@ -7,10 +7,13 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 public interface InterestRateScheduleRepository extends JpaRepository<InterestRateSchedule, Long> {
 
     boolean existsByCurrencyAndEffectiveDateLessThanEqual(CurrencyCode currency, LocalDate date);
+
+    Optional<InterestRateSchedule> findFirstByCurrencyAndEffectiveDateLessThanEqualOrderByEffectiveDateDesc(CurrencyCode currency, LocalDate date);
 
     // the schedule in force on periodStart plus those taking effect before periodEnd; with none in force yet, only the latter
     @Query("""
