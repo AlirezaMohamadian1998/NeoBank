@@ -47,3 +47,45 @@ _Avoid_: Spendable balance, free balance
 **Available credit**:
 On a credit account, the credit limit minus the Ledger balance and active Holds.
 _Avoid_: Remaining limit, open-to-buy
+
+### Savings
+
+**Savings Account**:
+A customer's easy-access account that earns Savings Interest and can't fund cards or loans.
+_Avoid_: Deposit account, saving account
+
+**Current Account**:
+A customer's everyday account for payments, cards and loans; it earns no interest.
+_Avoid_: Checking account, vadesiz
+
+**Savings Interest**:
+Interest the bank pays on a Savings Account.
+_Avoid_: Interest (alone), deposit interest, yield
+
+**Interest Rate Schedule**:
+The Minimum Balance and Tiers for one currency from an effective date on.
+_Avoid_: Rate card, rate plan
+
+**Tier**:
+A band of the Daily Balance that earns its own annual rate on the part of the balance inside it.
+_Avoid_: Bracket, level
+
+**Minimum Balance**:
+The Daily Balance below which a day earns no Savings Interest.
+_Avoid_: Threshold
+
+**Daily Balance**:
+A Savings Account's Ledger balance at the end of a day (UTC).
+_Avoid_: End-of-day balance, closing balance
+
+**Interest Period**:
+The days from one Interest Payment day up to the next.
+_Avoid_: Cycle, statement period
+
+**Accrued Interest**:
+Savings Interest earned in the current Interest Period but not yet paid.
+_Avoid_: Pending interest, unpaid interest
+
+**Interest Payment**:
+The monthly posting of a period's Savings Interest into the Savings Account, with its per-Tier breakdown.
+_Avoid_: Interest payout, interest credit

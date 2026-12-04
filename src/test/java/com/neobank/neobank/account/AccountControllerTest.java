@@ -58,7 +58,8 @@ class AccountControllerTest {
                 request.currency(),
                 BigDecimal.ZERO.setScale(2),
                 BigDecimal.ZERO.setScale(2),
-                Instant.parse("2026-08-12T12:00:00Z")
+                Instant.parse("2026-08-12T12:00:00Z"),
+                null
         );
 
         String email = "customer@example.com";
@@ -139,7 +140,8 @@ class AccountControllerTest {
                 CurrencyCode.TRY,
                 BigDecimal.ZERO.setScale(2),
                 BigDecimal.ZERO.setScale(2),
-                Instant.parse("2026-08-12T12:00:00Z")
+                Instant.parse("2026-08-12T12:00:00Z"),
+                null
         );
 
         AccountResponse response2 = new AccountResponse(
@@ -149,7 +151,8 @@ class AccountControllerTest {
                 CurrencyCode.USD,
                 BigDecimal.ZERO.setScale(2),
                 BigDecimal.ZERO.setScale(2),
-                Instant.parse("2026-08-12T12:00:00Z")
+                Instant.parse("2026-08-12T12:00:00Z"),
+                null
         );
 
         given(accountService.getCurrentCustomerAccounts(email))
@@ -181,7 +184,8 @@ class AccountControllerTest {
                 CurrencyCode.TRY,
                 BigDecimal.ZERO.setScale(2),
                 BigDecimal.ZERO.setScale(2),
-                Instant.parse("2026-08-12T12:00:00Z")
+                Instant.parse("2026-08-12T12:00:00Z"),
+                null
         );
 
         given(accountService.getCurrentCustomerAccount(response.accountNumber(), email))

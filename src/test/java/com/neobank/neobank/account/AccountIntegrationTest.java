@@ -18,6 +18,7 @@ import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.loan.LoanRepository;
+import com.neobank.neobank.savings.InterestPeriodRepository;
 import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.BankTransactionRepository;
@@ -84,6 +85,9 @@ class AccountIntegrationTest {
     private LoanRepository loanRepository;
 
     @Autowired
+    private InterestPeriodRepository interestPeriodRepository;
+
+    @Autowired
     private CardDailySpendRepository cardDailySpendRepository;
 
     @Autowired
@@ -101,6 +105,7 @@ class AccountIntegrationTest {
         cardAuthorizationRepository.deleteAll();
         cardPurchaseDetailsRepository.deleteAll();
         loanRepository.deleteAll();
+        interestPeriodRepository.deleteAll();
         ledgerEntryRepository.deleteAll();
         bankTransactionRepository.deleteAll();
         cardDailySpendRepository.deleteAll();

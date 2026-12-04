@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long>, JpaSpecificationExecutor<LedgerEntry> {
@@ -73,5 +74,20 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long>,
             @Param("to") Instant to,
             @Param("interestTransactionId") Long interestTransactionId,
             Pageable pageable
+    );
+
+    Optional<LedgerEntry> findFirstByLedgerAccountAndCreatedAtBeforeOrderByCreatedAtDescIdDesc(LedgerAccount ledgerAccount, Instant before);
+
+    @Query("""
+            select e from LedgerEntry e
+            where e.ledgerAccount = :ledgerAccount
+              and e.createdAt >= :from
+              and e.createdAt < :to
+            order by e.createdAt, e.id
+            """)
+    List<LedgerEntry> findEntriesCreatedBetween(
+            @Param("ledgerAccount") LedgerAccount ledgerAccount,
+            @Param("from") Instant from,
+            @Param("to") Instant to
     );
 }

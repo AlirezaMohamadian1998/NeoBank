@@ -18,6 +18,9 @@ import com.neobank.neobank.loan.LoanMapper;
 import com.neobank.neobank.loan.LoanProperties;
 import com.neobank.neobank.loan.LoanRepository;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
+import com.neobank.neobank.savings.InterestPeriod;
+import com.neobank.neobank.savings.InterestPeriodRepository;
+import com.neobank.neobank.savings.SavingsInterestMapper;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.BankTransactionRepository;
 import com.neobank.neobank.transaction.EntryDirection;
@@ -31,6 +34,7 @@ import com.neobank.neobank.transaction.detail.dto.LoanDisbursementDetail;
 import com.neobank.neobank.transaction.detail.dto.LoanPayoffDetail;
 import com.neobank.neobank.transaction.detail.dto.LoanRepaymentDetail;
 import com.neobank.neobank.transaction.detail.dto.SaleRefundDetail;
+import com.neobank.neobank.transaction.detail.dto.SavingsInterestDetail;
 import com.neobank.neobank.transaction.detail.dto.TransactionDetail;
 import com.neobank.neobank.transaction.detail.dto.TransactionDetailResponse;
 import com.neobank.neobank.transaction.detail.dto.TransactionEntryResponse;
@@ -73,6 +77,8 @@ public class TransactionDetailService {
     private final LoanInstallmentRepository loanInstallmentRepository;
 
     private final LoanProperties loanProperties;
+
+    private final InterestPeriodRepository interestPeriodRepository;
 
     private final Clock clock;
 
@@ -229,6 +235,19 @@ public class TransactionDetailService {
                         ));
 
                 yield new CreditCardChargeDetail(summary, statement.getStatementReference());
+            }
+            case SAVINGS_INTEREST -> {
+                InterestPeriod period = interestPeriodRepository.findByTransaction(transaction)
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Interest period not found for transaction " + transaction.getReference()
+                        ));
+
+                yield new SavingsInterestDetail(
+                        summary,
+                        period.getPeriodStart(),
+                        period.getPeriodEnd(),
+                        period.getLines().stream().map(SavingsInterestMapper::toLineResponse).toList()
+                );
             }
             default -> new TransactionDetail(summary);
         };

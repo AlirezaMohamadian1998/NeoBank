@@ -5,11 +5,15 @@ import com.neobank.neobank.account.dto.CreateAccountRequest;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.CustomerRepository;
+import com.neobank.neobank.savings.SavingsInterestService;
+import com.neobank.neobank.savings.dto.SavingsInterestResponse;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 
 @Service
@@ -22,6 +26,10 @@ public class AccountService {
     private final CustomerRepository customerRepository;
 
     private final ReferenceGenerator referenceGenerator;
+
+    private final SavingsInterestService savingsInterestService;
+
+    private final Clock clock;
 
     @Transactional
     public AccountResponse createAccount(CreateAccountRequest request, String customerEmail) {
@@ -37,7 +45,7 @@ public class AccountService {
                 customer
         );
 
-        return AccountMapper.toResponse(accountRepository.save(account));
+        return toResponse(accountRepository.save(account));
     }
 
     @Transactional(readOnly = true)
@@ -45,14 +53,21 @@ public class AccountService {
         return accountRepository
                 .findAllByCustomer_EmailOrderByCreatedAtDesc(email)
                 .stream()
-                .map(AccountMapper::toResponse)
+                .map(this::toResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public AccountResponse getCurrentCustomerAccount(String accountNumber, String email) {
-        return AccountMapper
-                .toResponse(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email)
-                        .orElseThrow(() -> new AccountNotFoundException()));
+        return toResponse(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email)
+                .orElseThrow(() -> new AccountNotFoundException()));
+    }
+
+    private AccountResponse toResponse(Account account) {
+        SavingsInterestResponse savingsInterest = account.getAccountType() == AccountType.SAVINGS
+                ? savingsInterestService.getSavingsInterest(account, LocalDate.now(clock)).orElse(null)
+                : null;
+
+        return AccountMapper.toResponse(account, savingsInterest);
     }
 }

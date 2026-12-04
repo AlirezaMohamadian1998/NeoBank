@@ -9,7 +9,8 @@ import lombok.RequiredArgsConstructor;
 public enum InternalAccountPurpose {
     SETTLEMENT(LedgerAccountType.ASSET),
     INTEREST_INCOME(LedgerAccountType.INCOME),
-    FEE_INCOME(LedgerAccountType.INCOME);
+    FEE_INCOME(LedgerAccountType.INCOME),
+    INTEREST_EXPENSE(LedgerAccountType.EXPENSE);
 
     private final LedgerAccountType ledgerType;
 }

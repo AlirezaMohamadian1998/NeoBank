@@ -418,6 +418,26 @@ class LedgerAccountTest {
     }
 
     @Test
+    void expenseDebitIncreasesAndCreditDecreasesBalance() {
+        LedgerAccount expenseAccount = LedgerAccount.createNew(
+                "55555555555555555555555555555555",
+                LedgerAccountType.EXPENSE,
+                CurrencyCode.TRY,
+                null,
+                null
+        );
+
+        expenseAccount.debit(new BigDecimal("100.00"));
+        BigDecimal result = expenseAccount.credit(new BigDecimal("40.00"));
+
+        assertThat(expenseAccount.getBalance())
+                .isEqualByComparingTo(new BigDecimal("60.00"));
+
+        assertThat(result)
+                .isEqualByComparingTo(new BigDecimal("60.00"));
+    }
+
+    @Test
     void incomeDebitDecreasesBalance() {
         LedgerAccount incomeAccount = LedgerAccount.createNew(
                 "44444444444444444444444444444444",
