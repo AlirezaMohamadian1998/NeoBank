@@ -1,0 +1,131 @@
+package com.neobank.neobank.savings;
+
+import com.neobank.neobank.account.Account;
+import com.neobank.neobank.account.AccountRepository;
+import com.neobank.neobank.internalaccount.InternalAccountPurpose;
+import com.neobank.neobank.internalaccount.InternalAccountRepository;
+import com.neobank.neobank.ledger.LedgerAccount;
+import com.neobank.neobank.ledger.LedgerPostingService;
+import com.neobank.neobank.shared.reference.ReferenceGenerator;
+import com.neobank.neobank.transaction.BankTransaction;
+import com.neobank.neobank.transaction.BankTransactionRepository;
+import com.neobank.neobank.transaction.EntryDirection;
+import com.neobank.neobank.transaction.LedgerEntry;
+import com.neobank.neobank.transaction.LedgerEntryRepository;
+import com.neobank.neobank.transaction.TransactionType;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+
+@Service
+@RequiredArgsConstructor
+public class SavingsInterestService {
+
+    private static final int LAST_PAYMENT_DAY = 28;
+
+    private final AccountRepository accountRepository;
+
+    private final InterestPeriodRepository interestPeriodRepository;
+
+    private final InterestRateScheduleRepository interestRateScheduleRepository;
+
+    private final LedgerEntryRepository ledgerEntryRepository;
+
+    private final BankTransactionRepository bankTransactionRepository;
+
+    private final InternalAccountRepository internalAccountRepository;
+
+    private final LedgerPostingService ledgerPostingService;
+
+    private final ReferenceGenerator referenceGenerator;
+
+    @Transactional
+    public void payDueInterest(Long accountId, LocalDate today) {
+        Account account = accountRepository.findAndLockById(accountId)
+                .orElseThrow(() -> new IllegalArgumentException("Account not found"));
+
+        Optional<InterestRateSchedule> firstSchedule = interestRateScheduleRepository.findFirstByCurrencyOrderByEffectiveDate(account.getCurrency());
+
+        if(firstSchedule.isEmpty()) {
+            return;
+        }
+
+        LocalDate openingDay = LocalDate.ofInstant(account.getCreatedAt(), ZoneOffset.UTC);
+
+        // an account opened before the first schedule starts earning on its effective date
+        LocalDate periodStart = interestPeriodRepository.findFirstByAccountOrderByPeriodStartDesc(account)
+                .map(InterestPeriod::getPeriodEnd)
+                .orElseGet(() -> Collections.max(List.of(openingDay, firstSchedule.get().getEffectiveDate())));
+
+        LocalDate periodEnd = getNextPaymentDate(openingDay, periodStart);
+
+        while(!periodEnd.isAfter(today)) {
+            payPeriod(account, periodStart, periodEnd);
+            periodStart = periodEnd;
+            periodEnd = getNextPaymentDate(openingDay, periodStart);
+        }
+    }
+
+    // the first payment day after the given date: the opening day of the month, capped at the 28th
+    static LocalDate getNextPaymentDate(LocalDate openingDay, LocalDate after) {
+        LocalDate paymentDate = after.withDayOfMonth(Math.min(openingDay.getDayOfMonth(), LAST_PAYMENT_DAY));
+        return paymentDate.isAfter(after) ? paymentDate : paymentDate.plusMonths(1);
+    }
+
+    private void payPeriod(Account account, LocalDate periodStart, LocalDate periodEnd) {
+        LedgerAccount ledgerAccount = account.getLedgerAccount();
+        Instant from = periodStart.atStartOfDay(ZoneOffset.UTC).toInstant();
+
+        BigDecimal openingBalance = ledgerEntryRepository.findFirstByLedgerAccountAndCreatedAtBeforeOrderByCreatedAtDescIdDesc(ledgerAccount, from)
+                .map(LedgerEntry::getBalanceAfter)
+                .orElse(BigDecimal.ZERO);
+
+        List<LedgerEntry> entries = ledgerEntryRepository.findEntriesCreatedBetween(
+                ledgerAccount,
+                from,
+                periodEnd.atStartOfDay(ZoneOffset.UTC).toInstant()
+        );
+
+        List<InterestRateSchedule> schedules = interestRateScheduleRepository.findApplyingDuring(account.getCurrency(), periodStart, periodEnd);
+
+        List<InterestBreakdownLine> lines = InterestCalculator.calculateBreakdown(periodStart, periodEnd, openingBalance, entries, schedules);
+
+        BigDecimal interest = lines.stream()
+                .map(InterestBreakdownLine::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BankTransaction interestTransaction = interest.signum() > 0 ? postInterestTransaction(account, interest) : null;
+
+        interestPeriodRepository.save(InterestPeriod.createNew(account, periodStart, periodEnd, lines, interestTransaction));
+    }
+
+    private BankTransaction postInterestTransaction(Account account, BigDecimal interest) {
+        LedgerAccount interestExpenseLedger = internalAccountRepository
+                .findByPurposeAndCurrency(InternalAccountPurpose.INTEREST_EXPENSE, account.getCurrency())
+                .orElseThrow(() -> new IllegalStateException("Interest expense account not found for " + account.getCurrency()))
+                .getLedgerAccount();
+
+        BankTransaction interestTransaction = BankTransaction.createNew(
+                interest,
+                account.getCurrency(),
+                TransactionType.SAVINGS_INTEREST,
+                referenceGenerator.generate(),
+                null
+        );
+
+        ledgerPostingService.post(interestTransaction, interestExpenseLedger, EntryDirection.DEBIT, interest);
+        ledgerPostingService.post(interestTransaction, account.getLedgerAccount(), EntryDirection.CREDIT, interest);
+
+        interestTransaction.complete();
+
+        return bankTransactionRepository.save(interestTransaction);
+    }
+}

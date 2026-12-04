@@ -2,6 +2,8 @@ package com.neobank.neobank.account;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -40,4 +42,7 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
             @Param("accountNumber") String accountNumber,
             @Param("email") String email
     );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Account> findAndLockById(Long id);
 }
