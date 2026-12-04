@@ -171,7 +171,7 @@ public class CardRefundService {
                 .map(creditAccount -> creditAccount.getPayoffAccount().getLedgerAccount())
                 .orElse(fundingLedgerAccount);
 
-        if(destinationLedgerAccount.getStatus() != LedgerAccountStatus.ACTIVE) {
+        if(destinationLedgerAccount.getStatus() == LedgerAccountStatus.CLOSED) {
             throw new CardPurchaseNotRefundableException("The account to refund to is closed");
         }
 
