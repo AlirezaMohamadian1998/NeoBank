@@ -33,8 +33,10 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.TreeMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -73,6 +75,9 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private InterestRateScheduleRepository interestRateScheduleRepository;
+
     private InternalAccount interestExpenseAccount;
 
     @BeforeEach
@@ -83,8 +88,16 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
         ));
     }
 
+    private final List<InterestRateSchedule> addedSchedules = new ArrayList<>();
+
     @AfterEach
-    void resetClock() {
+    void cleanUp() {
+        // periods point at the schedules their lines used, so they go first
+        if(!addedSchedules.isEmpty()) {
+            interestPeriodRepository.deleteAll();
+            interestRateScheduleRepository.deleteAll(addedSchedules);
+        }
+
         mutableClock.reset();
     }
 
@@ -290,6 +303,77 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
                 .andExpect(jsonPath("$[?(@.accountNumber == '%s')].savingsInterest.nextPaymentDate".formatted(savings.getAccountNumber()), contains("2027-02-15")));
     }
 
+    @Test
+    void anInterestPaymentIsALineInTheAccountHistory() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+        payDueInterest(savings, "2027-02-15T01:00:00Z");
+
+        mockMvc.perform(get("/api/transactions")
+                        .param("accountNumber", savings.getAccountNumber())
+                        .param("type", "SAVINGS_INTEREST")
+                        .with(jwt().jwt(token -> token.subject(customer.getEmail()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].transactionType").value("SAVINGS_INTEREST"))
+                .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
+                .andExpect(jsonPath("$.content[0].appliedAmount").value(1085.00))
+                .andExpect(jsonPath("$.content[0].balanceAfter").value(37585.00));
+    }
+
+    @Test
+    void theInterestDetailShowsThePeriodAndItsBreakdown() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+        payDueInterest(savings, "2027-02-15T01:00:00Z");
+
+        getTransaction(onlyPeriod(), customer.getEmail())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transactionType").value("SAVINGS_INTEREST"))
+                .andExpect(jsonPath("$.requestedAmount").value(1085.00))
+                .andExpect(jsonPath("$.entries.length()").value(1))
+                .andExpect(jsonPath("$.entries[0].accountNumber").value(savings.getAccountNumber()))
+                .andExpect(jsonPath("$.periodStart").value("2027-01-15"))
+                .andExpect(jsonPath("$.periodEnd").value("2027-02-15"))
+                .andExpect(jsonPath("$.breakdown.length()").value(1))
+                .andExpect(jsonPath("$.breakdown[0].lowerLimit").value(0.00))
+                .andExpect(jsonPath("$.breakdown[0].annualRate").value(0.35))
+                .andExpect(jsonPath("$.breakdown[0].startDate").value("2027-01-15"))
+                .andExpect(jsonPath("$.breakdown[0].endDate").value("2027-02-15"))
+                .andExpect(jsonPath("$.breakdown[0].amount").value(1085.00));
+    }
+
+    @Test
+    void aPeriodSplitByARateChangeShowsEachLineWithItsDates() throws Exception {
+        // 73% makes 36,500 earn 73.00 a day: 17 days x 35.00 before the change, 14 days x 73.00 after
+        TreeMap<BigDecimal, BigDecimal> rates = new TreeMap<>();
+        rates.put(BigDecimal.ZERO, new BigDecimal("0.73"));
+        addedSchedules.add(interestRateScheduleRepository.save(
+                InterestRateSchedule.createNew(CurrencyCode.TRY, LocalDate.of(2027, 2, 1), new BigDecimal("2500"), rates)
+        ));
+
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+        payDueInterest(savings, "2027-02-15T01:00:00Z");
+
+        getTransaction(onlyPeriod(), customer.getEmail())
+                .andExpect(jsonPath("$.requestedAmount").value(1617.00))
+                .andExpect(jsonPath("$.breakdown[*].annualRate", contains(0.35, 0.73)))
+                .andExpect(jsonPath("$.breakdown[*].startDate", contains("2027-01-15", "2027-02-01")))
+                .andExpect(jsonPath("$.breakdown[*].endDate", contains("2027-02-01", "2027-02-15")))
+                .andExpect(jsonPath("$.breakdown[*].amount", contains(595.00, 1022.00)));
+    }
+
+    @Test
+    void anotherCustomerCannotSeeTheInterestDetail() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+        payDueInterest(savings, "2027-02-15T01:00:00Z");
+
+        getTransaction(onlyPeriod(), "someone-else@example.com")
+                .andExpect(status().isNotFound());
+    }
+
     private Account openSavingsAccount(String at) {
         mutableClock.setInstant(Instant.parse(at));
 
@@ -331,6 +415,13 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
 
         return mockMvc.perform(get("/api/accounts/{accountNumber}", target.getAccountNumber())
                 .with(jwt().jwt(token -> token.subject(customer.getEmail()))));
+    }
+
+    private ResultActions getTransaction(InterestPeriod period, String customerEmail) throws Exception {
+        String reference = bankTransactionRepository.findById(period.getTransaction().getId()).orElseThrow().getReference();
+
+        return mockMvc.perform(get("/api/transactions/{transactionReference}", reference)
+                .with(jwt().jwt(token -> token.subject(customerEmail))));
     }
 
     private InterestPeriod onlyPeriod() {
