@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.SortedMap;
 
 @Entity
@@ -108,7 +109,9 @@ public class InterestRateSchedule extends BaseEntity {
         return annualInterestByTier;
     }
 
-    public boolean hasTierStartingAt(BigDecimal lowerLimit) {
-        return tiers.stream().anyMatch(tier -> tier.getLowerLimit().compareTo(lowerLimit) == 0);
+    public Optional<InterestTier> findTier(BigDecimal lowerLimit) {
+        return tiers.stream()
+                .filter(tier -> tier.getLowerLimit().compareTo(lowerLimit) == 0)
+                .findFirst();
     }
 }

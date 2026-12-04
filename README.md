@@ -459,7 +459,7 @@ A savings account is easy access: money goes in and out at any time, nothing is 
 - **Period.** From one payment day up to, but not including, the next. The first period starts on the day the account was opened. Interest paid on a payment day is part of that day's balance, so it earns interest from then on.
 - **Job.** A job runs every day at 01:00 UTC and once at startup, and pays every finished period, each with its own record, even when it earned 0.00. Only interest above 0.00 is posted, as a `SAVINGS_INTEREST` transaction. The schedule can be changed with `savings-interest.cron`.
 - **Catch-up.** If the job missed days, it pays each missed period separately, in order. The payment is posted on the day it runs, while its record keeps the real period dates.
-- **Older accounts.** A savings account opened before its currency's first schedule keeps its own payment day. Periods that end before the schedule takes effect are skipped without a record, and the first period that overlaps it earns only from the effective date.
+- **Older accounts.** A savings account opened before its currency's first schedule keeps its own payment day. Periods that end on or before the day the schedule takes effect are skipped without a record, and the first period that overlaps it earns only from the effective date.
 
 #### Worked example
 

@@ -1,6 +1,7 @@
 package com.neobank.neobank.savings;
 
 import com.neobank.neobank.transaction.LedgerEntry;
+import lombok.experimental.UtilityClass;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -8,12 +9,10 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.*;
 
-public final class InterestCalculator {
+@UtilityClass
+public class InterestCalculator {
 
     private static final BigDecimal DAYS_PER_YEAR = BigDecimal.valueOf(365);
-
-    private InterestCalculator() {
-    }
 
     // openingBalance is the Daily Balance of the day before periodStart; periodEnd is exclusive
     public static List<InterestBreakdownLine> calculateBreakdown(

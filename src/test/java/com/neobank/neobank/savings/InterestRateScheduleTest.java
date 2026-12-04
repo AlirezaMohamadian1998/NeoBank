@@ -88,8 +88,14 @@ class InterestRateScheduleTest {
     void scheduleKnowsWhichTiersItHas() {
         InterestRateSchedule schedule = InterestRateSchedule.createNew(CurrencyCode.TRY, EFFECTIVE_DATE, new BigDecimal("2500"), oneTier("0.35"));
 
-        assertThat(schedule.hasTierStartingAt(new BigDecimal("0.00"))).isTrue();
-        assertThat(schedule.hasTierStartingAt(new BigDecimal("50000"))).isFalse();
+        assertThat(schedule.findTier(new BigDecimal("0.00"))).map(InterestTier::getAnnualRate).contains(new BigDecimal("0.3500"));
+        assertThat(schedule.findTier(new BigDecimal("50000"))).isEmpty();
+    }
+
+    @Test
+    void aTierWithoutALowerLimitIsRejected() {
+        assertThatThrownBy(() -> InterestTier.createNew(null, new BigDecimal("0.35")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private static TreeMap<BigDecimal, BigDecimal> oneTier(String annualRate) {

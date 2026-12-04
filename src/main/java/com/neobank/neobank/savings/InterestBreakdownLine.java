@@ -40,7 +40,7 @@ public class InterestBreakdownLine {
             LocalDate endDate,
             BigDecimal amount
     ) {
-        if(schedule == null || lowerLimit == null || !schedule.hasTierStartingAt(lowerLimit)) {
+        if(schedule == null || lowerLimit == null || schedule.findTier(lowerLimit).isEmpty()) {
             throw new IllegalArgumentException("A breakdown line must name a tier of its schedule");
         }
 
@@ -62,10 +62,6 @@ public class InterestBreakdownLine {
     }
 
     public BigDecimal getAnnualRate() {
-        return schedule.getTiers().stream()
-                .filter(tier -> tier.getLowerLimit().compareTo(lowerLimit) == 0)
-                .findFirst()
-                .orElseThrow()
-                .getAnnualRate();
+        return schedule.findTier(lowerLimit).orElseThrow().getAnnualRate();
     }
 }
