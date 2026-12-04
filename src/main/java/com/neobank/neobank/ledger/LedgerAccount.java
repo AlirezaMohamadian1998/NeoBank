@@ -157,6 +157,19 @@ public class LedgerAccount extends BaseEntity {
         heldAmount = heldAmount.subtract(amount);
     }
 
+    // spends money a hold reserved, so the debit can never be larger than that hold
+    public BigDecimal debitFromHold(BigDecimal heldAmount, BigDecimal debitAmount) {
+        heldAmount = validateAndNormalizeAmount(heldAmount);
+        debitAmount = validateAndNormalizeAmount(debitAmount);
+
+        if (debitAmount.compareTo(heldAmount) > 0) {
+            throw new IllegalArgumentException("Debit amount exceeds the held amount");
+        }
+
+        releaseHold(heldAmount);
+        return debit(debitAmount);
+    }
+
     public void close() {
         ensureActive();
 

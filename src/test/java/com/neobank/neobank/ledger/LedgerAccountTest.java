@@ -702,6 +702,41 @@ class LedgerAccountTest {
         assertThat(ledgerAccount.getHeldAmount()).isEqualByComparingTo(new BigDecimal("80.00"));
     }
 
+    @Test
+    void debitFromHoldReleasesTheWholeHoldAndDebitsOnlyTheDebitAmount() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+        ledgerAccount.hold(new BigDecimal("80.00"));
+
+        BigDecimal balanceAfter = ledgerAccount.debitFromHold(new BigDecimal("80.00"), new BigDecimal("60.00"));
+
+        assertThat(balanceAfter).isEqualByComparingTo(new BigDecimal("40.00"));
+        assertThat(ledgerAccount.getHeldAmount()).isEqualByComparingTo(new BigDecimal("0.00"));
+        assertThat(ledgerAccount.getAvailableToSpend()).contains(new BigDecimal("40.00"));
+    }
+
+    @Test
+    void debitFromHoldCanSpendTheWholeHoldWhenNothingElseIsLeft() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+        ledgerAccount.hold(new BigDecimal("100.00"));
+
+        ledgerAccount.debitFromHold(new BigDecimal("100.00"), new BigDecimal("100.00"));
+
+        assertThat(ledgerAccount.getBalance()).isEqualByComparingTo(new BigDecimal("0.00"));
+    }
+
+    @Test
+    void debitFromHoldOverTheHeldAmountIsRejectedAndKeepsTheHold() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+        ledgerAccount.hold(new BigDecimal("50.00"));
+
+        assertThatThrownBy(() -> ledgerAccount.debitFromHold(new BigDecimal("50.00"), new BigDecimal("50.01")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Debit amount exceeds the held amount");
+
+        assertThat(ledgerAccount.getBalance()).isEqualByComparingTo(new BigDecimal("100.00"));
+        assertThat(ledgerAccount.getHeldAmount()).isEqualByComparingTo(new BigDecimal("50.00"));
+    }
+
     @ParameterizedTest
     @CsvSource({
             ", Amount must not be null",

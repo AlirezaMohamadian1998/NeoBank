@@ -25,6 +25,35 @@ public class LedgerPostingService {
             EntryDirection direction,
             BigDecimal amount
     ) {
+        ensureCanPost(transaction, ledgerAccount, direction);
+
+        String entryReference = referenceGenerator.generate();
+
+        BigDecimal balanceAfter = switch (direction) {
+            case CREDIT -> ledgerAccount.credit(amount);
+            case DEBIT -> ledgerAccount.debit(amount);
+        };
+
+        return transaction.addEntry(entryReference, amount, balanceAfter, direction, ledgerAccount);
+    }
+
+    // Posts a debit paid from a hold and releases that hold in the same step.
+    public LedgerEntry postDebitFromHold(
+            BankTransaction transaction,
+            LedgerAccount ledgerAccount,
+            BigDecimal heldAmount,
+            BigDecimal debitAmount
+    ) {
+        ensureCanPost(transaction, ledgerAccount, EntryDirection.DEBIT);
+
+        String entryReference = referenceGenerator.generate();
+
+        BigDecimal balanceAfter = ledgerAccount.debitFromHold(heldAmount, debitAmount);
+
+        return transaction.addEntry(entryReference, debitAmount, balanceAfter, EntryDirection.DEBIT, ledgerAccount);
+    }
+
+    private void ensureCanPost(BankTransaction transaction, LedgerAccount ledgerAccount, EntryDirection direction) {
         if(transaction == null) {
             throw new IllegalArgumentException("transaction must not be null");
         }
@@ -40,15 +69,5 @@ public class LedgerPostingService {
         if(!transaction.getStatus().equals(TransactionStatus.PENDING)) {
             throw new IllegalStateException("transaction must be pending");
         }
-
-        String entryReference = referenceGenerator.generate();
-
-        BigDecimal balanceAfter = switch (direction) {
-            case CREDIT -> ledgerAccount.credit(amount);
-            case DEBIT -> ledgerAccount.debit(amount);
-        };
-
-        return transaction.addEntry(entryReference, amount, balanceAfter, direction, ledgerAccount);
     }
-
 }

@@ -88,6 +88,24 @@ class LedgerPostingServiceTest {
     }
 
     @Test
+    void postingADebitFromHoldAddsADebitEntryForTheDebitAmountAndReleasesTheHold() {
+        postingService.post(transaction, liabilityAccount, EntryDirection.CREDIT, new BigDecimal("100.00"));
+        liabilityAccount.hold(new BigDecimal("80.00"));
+
+        LedgerEntry entry = postingService.postDebitFromHold(
+                transaction,
+                liabilityAccount,
+                new BigDecimal("80.00"),
+                new BigDecimal("60.00")
+        );
+
+        assertThat(entry.getDirection()).isEqualTo(EntryDirection.DEBIT);
+        assertThat(entry.getAmount()).isEqualByComparingTo(new BigDecimal("60.00"));
+        assertThat(entry.getBalanceAfter()).isEqualByComparingTo(new BigDecimal("40.00"));
+        assertThat(liabilityAccount.getHeldAmount()).isEqualByComparingTo(new BigDecimal("0.00"));
+    }
+
+    @Test
     void insufficientFundsLeaveBalanceAndEntriesUnchanged() {
         postingService.post(
                 transaction,
