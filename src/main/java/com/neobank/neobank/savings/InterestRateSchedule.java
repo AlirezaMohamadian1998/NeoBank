@@ -12,7 +12,9 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.SortedMap;
 
 @Entity
@@ -80,6 +82,30 @@ public class InterestRateSchedule extends BaseEntity {
 
     public List<InterestTier> getTiers() {
         return Collections.unmodifiableList(tiers);
+    }
+
+    // what one Daily Balance would earn in a full year, per tier (keyed by lower limit); empty below the minimum
+    public Map<BigDecimal, BigDecimal> getAnnualInterestByTier(BigDecimal dailyBalance) {
+        if(dailyBalance.compareTo(minimumBalance) < 0) {
+            return Map.of();
+        }
+
+        Map<BigDecimal, BigDecimal> annualInterestByTier = new LinkedHashMap<>();
+
+        for(int i = 0; i < tiers.size(); i++) {
+            InterestTier tier = tiers.get(i);
+
+            if(dailyBalance.compareTo(tier.getLowerLimit()) <= 0) {
+                break;
+            }
+
+            BigDecimal balanceInTier = (i + 1 < tiers.size() ? dailyBalance.min(tiers.get(i + 1).getLowerLimit()) : dailyBalance)
+                    .subtract(tier.getLowerLimit());
+
+            annualInterestByTier.put(tier.getLowerLimit(), balanceInTier.multiply(tier.getAnnualRate()));
+        }
+
+        return annualInterestByTier;
     }
 
     public boolean hasTierStartingAt(BigDecimal lowerLimit) {
