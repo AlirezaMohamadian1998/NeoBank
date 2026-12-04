@@ -60,4 +60,12 @@ public class InterestBreakdownLine {
                 amount.setScale(2, RoundingMode.UNNECESSARY)
         );
     }
+
+    public BigDecimal getAnnualRate() {
+        return schedule.getTiers().stream()
+                .filter(tier -> tier.getLowerLimit().compareTo(lowerLimit) == 0)
+                .findFirst()
+                .orElseThrow()
+                .getAnnualRate();
+    }
 }

@@ -22,8 +22,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
@@ -35,9 +38,16 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // the seeded TRY schedule (from 2026-12-04, minimum 2,500, 35% up to 50,000) makes 36,500 earn exactly 35.00 a day
 @SpringBootTest
+@AutoConfigureMockMvc
 @ActiveProfiles("integration")
 @Import({MySqlTestContainerConfiguration.class, MutableClockConfiguration.class})
 class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
@@ -59,6 +69,9 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
 
     @Autowired
     private MutableClock mutableClock;
+
+    @Autowired
+    private MockMvc mockMvc;
 
     private InternalAccount interestExpenseAccount;
 
@@ -113,15 +126,16 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
     }
 
     @Test
-    void anAccountOpenedBeforeTheFirstScheduleEarnsFromItsEffectiveDate() {
-        Account savings = openSavingsAccount("2026-11-20T10:00:00Z");
-        deposit(savings, "36500.00", "2026-11-20T12:00:00Z");
+    void anAccountOpenedBeforeTheFirstScheduleGetsNoRecordsBeforeItAndEarnsFromItsEffectiveDate() {
+        Account savings = openSavingsAccount("2026-09-20T10:00:00Z");
+        deposit(savings, "36500.00", "2026-09-20T12:00:00Z");
 
         payDueInterest(savings, "2026-12-20T01:00:00Z");
 
         InterestPeriod period = onlyPeriod();
-        assertThat(period.getPeriodStart()).isEqualTo(LocalDate.of(2026, 12, 4));
+        assertThat(period.getPeriodStart()).isEqualTo(LocalDate.of(2026, 11, 20));
         assertThat(period.getPeriodEnd()).isEqualTo(LocalDate.of(2026, 12, 20));
+        assertThat(period.getLines()).extracting(InterestBreakdownLine::getStartDate).containsExactly(LocalDate.of(2026, 12, 4));
         assertThat(period.getAmount()).isEqualByComparingTo("560.00");
     }
 
@@ -211,6 +225,71 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
         assertThat(interestPeriodRepository.findIdsOfSavingsAccountsWithInterestDue(LocalDate.of(2027, 1, 1))).containsExactly(savings.getId());
     }
 
+    @Test
+    void aSavingsAccountShowsTheInterestAccruedThroughYesterday() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+
+        getAccount(savings, "2027-01-25T10:00:00Z")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.savingsInterest.accruedInterest").value(350.00))
+                .andExpect(jsonPath("$.savingsInterest.accruedBreakdown.length()").value(1))
+                .andExpect(jsonPath("$.savingsInterest.accruedBreakdown[0].lowerLimit").value(0.00))
+                .andExpect(jsonPath("$.savingsInterest.accruedBreakdown[0].annualRate").value(0.35))
+                .andExpect(jsonPath("$.savingsInterest.accruedBreakdown[0].startDate").value("2027-01-15"))
+                .andExpect(jsonPath("$.savingsInterest.accruedBreakdown[0].endDate").value("2027-01-25"))
+                .andExpect(jsonPath("$.savingsInterest.accruedBreakdown[0].amount").value(350.00))
+                .andExpect(jsonPath("$.savingsInterest.nextPaymentDate").value("2027-02-15"));
+    }
+
+    @Test
+    void afterAPaymentTheAccruedInterestStartsAgainFromZero() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+        payDueInterest(savings, "2027-02-15T01:00:00Z");
+
+        getAccount(savings, "2027-02-15T10:00:00Z")
+                .andExpect(jsonPath("$.balance").value(37585.00))
+                .andExpect(jsonPath("$.savingsInterest.accruedInterest").value(0.00))
+                .andExpect(jsonPath("$.savingsInterest.accruedBreakdown", empty()))
+                .andExpect(jsonPath("$.savingsInterest.nextPaymentDate").value("2027-03-15"));
+    }
+
+    @Test
+    void aFinishedPeriodTheJobHasNotPaidYetIsNotShownAsAccrued() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+
+        getAccount(savings, "2027-02-16T10:00:00Z")
+                .andExpect(jsonPath("$.savingsInterest.accruedInterest").value(35.00))
+                .andExpect(jsonPath("$.savingsInterest.accruedBreakdown[0].startDate").value("2027-02-15"))
+                .andExpect(jsonPath("$.savingsInterest.nextPaymentDate").value("2027-03-15"));
+    }
+
+    @Test
+    void aSavingsAccountBelowTheMinimumShowsNothingAccrued() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "2000.00", "2027-01-15T12:00:00Z");
+
+        getAccount(savings, "2027-01-25T10:00:00Z")
+                .andExpect(jsonPath("$.savingsInterest.accruedInterest").value(0.00))
+                .andExpect(jsonPath("$.savingsInterest.accruedBreakdown", empty()));
+    }
+
+    @Test
+    void onlySavingsAccountsShowSavingsInterest() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+
+        getAccount(account, "2027-01-25T10:00:00Z")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.savingsInterest").doesNotExist());
+
+        mockMvc.perform(get("/api/accounts").with(jwt().jwt(token -> token.subject(customer.getEmail()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.accountNumber == '%s')].savingsInterest".formatted(account.getAccountNumber())).doesNotExist())
+                .andExpect(jsonPath("$[?(@.accountNumber == '%s')].savingsInterest.nextPaymentDate".formatted(savings.getAccountNumber()), contains("2027-02-15")));
+    }
+
     private Account openSavingsAccount(String at) {
         mutableClock.setInstant(Instant.parse(at));
 
@@ -245,6 +324,13 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
         Instant instant = Instant.parse(at);
         mutableClock.setInstant(instant);
         savingsInterestService.payDueInterest(savings.getId(), LocalDate.ofInstant(instant, ZoneOffset.UTC));
+    }
+
+    private ResultActions getAccount(Account target, String at) throws Exception {
+        mutableClock.setInstant(Instant.parse(at));
+
+        return mockMvc.perform(get("/api/accounts/{accountNumber}", target.getAccountNumber())
+                .with(jwt().jwt(token -> token.subject(customer.getEmail()))));
     }
 
     private InterestPeriod onlyPeriod() {

@@ -6,6 +6,7 @@ import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerPostingService;
+import com.neobank.neobank.savings.dto.SavingsInterestResponse;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.BankTransactionRepository;
@@ -21,7 +22,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -52,19 +52,8 @@ public class SavingsInterestService {
         Account account = accountRepository.findAndLockById(accountId)
                 .orElseThrow(() -> new IllegalArgumentException("Account not found"));
 
-        Optional<InterestRateSchedule> firstSchedule = interestRateScheduleRepository.findFirstByCurrencyOrderByEffectiveDate(account.getCurrency());
-
-        if(firstSchedule.isEmpty()) {
-            return;
-        }
-
         LocalDate openingDay = LocalDate.ofInstant(account.getCreatedAt(), ZoneOffset.UTC);
-
-        // an account opened before the first schedule starts earning on its effective date
-        LocalDate periodStart = interestPeriodRepository.findFirstByAccountOrderByPeriodStartDesc(account)
-                .map(InterestPeriod::getPeriodEnd)
-                .orElseGet(() -> Collections.max(List.of(openingDay, firstSchedule.get().getEffectiveDate())));
-
+        LocalDate periodStart = getNextPeriodStart(account, openingDay);
         LocalDate periodEnd = getNextPaymentDate(openingDay, periodStart);
 
         while(!periodEnd.isAfter(today)) {
@@ -74,13 +63,55 @@ public class SavingsInterestService {
         }
     }
 
-    // the first payment day after the given date: the opening day of the month, capped at the 28th
-    static LocalDate getNextPaymentDate(LocalDate openingDay, LocalDate after) {
-        LocalDate paymentDate = after.withDayOfMonth(Math.min(openingDay.getDayOfMonth(), LAST_PAYMENT_DAY));
-        return paymentDate.isAfter(after) ? paymentDate : paymentDate.plusMonths(1);
+    // the interest earned so far in the current period and when it will be paid; empty while no schedule is in force
+    public Optional<SavingsInterestResponse> getSavingsInterest(Account account, LocalDate today) {
+        if(!interestRateScheduleRepository.existsByCurrencyAndEffectiveDateLessThanEqual(account.getCurrency(), today)) {
+            return Optional.empty();
+        }
+
+        LocalDate openingDay = LocalDate.ofInstant(account.getCreatedAt(), ZoneOffset.UTC);
+        LocalDate periodStart = getNextPeriodStart(account, openingDay);
+        LocalDate nextPaymentDate = getNextPaymentDate(openingDay, periodStart);
+
+        // a finished period the job has not paid yet is left out: the current period is the one today falls in
+        while(!nextPaymentDate.isAfter(today)) {
+            periodStart = nextPaymentDate;
+            nextPaymentDate = getNextPaymentDate(openingDay, periodStart);
+        }
+
+        List<InterestRateSchedule> schedules = interestRateScheduleRepository.findApplyingDuring(account.getCurrency(), periodStart, today);
+
+        return Optional.of(SavingsInterestMapper.toResponse(
+                calculatePeriodBreakdown(account, periodStart, today, schedules),
+                nextPaymentDate
+        ));
     }
 
     private void payPeriod(Account account, LocalDate periodStart, LocalDate periodEnd) {
+        List<InterestRateSchedule> schedules = interestRateScheduleRepository.findApplyingDuring(account.getCurrency(), periodStart, periodEnd);
+
+        // no schedule applied during this period, so it is skipped without a record
+        if(schedules.isEmpty()) {
+            return;
+        }
+
+        List<InterestBreakdownLine> lines = calculatePeriodBreakdown(account, periodStart, periodEnd, schedules);
+
+        BigDecimal interest = lines.stream()
+                .map(InterestBreakdownLine::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BankTransaction interestTransaction = interest.signum() > 0 ? postInterestTransaction(account, interest) : null;
+
+        interestPeriodRepository.save(InterestPeriod.createNew(account, periodStart, periodEnd, lines, interestTransaction));
+    }
+
+    private List<InterestBreakdownLine> calculatePeriodBreakdown(
+            Account account,
+            LocalDate periodStart,
+            LocalDate periodEnd,
+            List<InterestRateSchedule> schedules
+    ) {
         LedgerAccount ledgerAccount = account.getLedgerAccount();
         Instant from = periodStart.atStartOfDay(ZoneOffset.UTC).toInstant();
 
@@ -94,17 +125,7 @@ public class SavingsInterestService {
                 periodEnd.atStartOfDay(ZoneOffset.UTC).toInstant()
         );
 
-        List<InterestRateSchedule> schedules = interestRateScheduleRepository.findApplyingDuring(account.getCurrency(), periodStart, periodEnd);
-
-        List<InterestBreakdownLine> lines = InterestCalculator.calculateBreakdown(periodStart, periodEnd, openingBalance, entries, schedules);
-
-        BigDecimal interest = lines.stream()
-                .map(InterestBreakdownLine::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        BankTransaction interestTransaction = interest.signum() > 0 ? postInterestTransaction(account, interest) : null;
-
-        interestPeriodRepository.save(InterestPeriod.createNew(account, periodStart, periodEnd, lines, interestTransaction));
+        return InterestCalculator.calculateBreakdown(periodStart, periodEnd, openingBalance, entries, schedules);
     }
 
     private BankTransaction postInterestTransaction(Account account, BigDecimal interest) {
@@ -127,5 +148,16 @@ public class SavingsInterestService {
         interestTransaction.complete();
 
         return bankTransactionRepository.save(interestTransaction);
+    }
+
+    // periodStart is always the opening day or a payment day, so the next payment day is a month on
+    static LocalDate getNextPaymentDate(LocalDate openingDay, LocalDate periodStart) {
+        return periodStart.withDayOfMonth(Math.min(openingDay.getDayOfMonth(), LAST_PAYMENT_DAY)).plusMonths(1);
+    }
+
+    private LocalDate getNextPeriodStart(Account account, LocalDate openingDay) {
+        return interestPeriodRepository.findFirstByAccountOrderByPeriodStartDesc(account)
+                .map(InterestPeriod::getPeriodEnd)
+                .orElse(openingDay);
     }
 }

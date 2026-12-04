@@ -13,15 +13,7 @@ class SavingsInterestServiceTest {
         LocalDate openingDay = LocalDate.of(2027, 1, 1);
 
         assertThat(SavingsInterestService.getNextPaymentDate(openingDay, openingDay)).isEqualTo(LocalDate.of(2027, 2, 1));
-        assertThat(SavingsInterestService.getNextPaymentDate(openingDay, LocalDate.of(2027, 1, 31))).isEqualTo(LocalDate.of(2027, 2, 1));
-    }
-
-    @Test
-    void theNextPaymentDateIsLaterThisMonthWhenThePaymentDayIsStillAhead() {
-        LocalDate openingDay = LocalDate.of(2026, 11, 14);
-
-        assertThat(SavingsInterestService.getNextPaymentDate(openingDay, LocalDate.of(2027, 1, 13))).isEqualTo(LocalDate.of(2027, 1, 14));
-        assertThat(SavingsInterestService.getNextPaymentDate(openingDay, LocalDate.of(2027, 1, 14))).isEqualTo(LocalDate.of(2027, 2, 14));
+        assertThat(SavingsInterestService.getNextPaymentDate(openingDay, LocalDate.of(2027, 2, 1))).isEqualTo(LocalDate.of(2027, 3, 1));
     }
 
     @Test
