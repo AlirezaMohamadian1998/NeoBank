@@ -6,6 +6,7 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 
 - Customer registration and JWT-based authentication
 - Current and savings accounts in TRY, USD, EUR, and GBP
+- Savings accounts that earn tiered interest on each day's balance above a minimum, paid monthly by a daily scheduled job, with the accrued interest and its breakdown on the account and the bank's rates per currency
 - Deposits, withdrawals, and account-to-account transfers, including cross-currency operations
 - Short-lived, customer-scoped, single-use FX rate locks for cross-currency money movement
 - Debit and credit card issuance, retrieval, and lifecycle management (activate, freeze, block, close)
@@ -18,7 +19,7 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 - Full refunds of card purchases by the merchant account's owner, at current FX rates for cross-currency purchases
 - Per-transaction and daily card spending limits, with bank defaults and maximums per currency that customers can adjust
 - Paginated and filterable transaction history for current accounts, credit cards, and single cards, plus the lines of each credit card statement and the repayment schedule of each loan
-- A detail view of every transaction from the viewer's side: the counterparty of a transfer, the card behind a purchase, the installment behind a loan repayment, the breakdown of a loan payoff, and the statement behind a credit card charge
+- A detail view of every transaction from the viewer's side: the counterparty of a transfer, the card behind a purchase, the installment behind a loan repayment, the breakdown of a loan payoff, and the statement behind a credit card charge, and the period and per-tier breakdown of a savings interest payment
 - Double-entry ledger postings with internal settlement accounts
 - Idempotent money-movement and card requests
 - Optimistic concurrency control with automatic retries and transactional rollback guarantees, plus pessimistic locks so a purchase can be refunded only once and an authorization captured, released, or expired only once
@@ -59,6 +60,10 @@ NeoBank is a Spring Boot monolith organized by feature.
 - A loan's repayment schedule is fixed when it is paid out and stored as one row per installment (see [ADR 0001](docs/adr/0001-fixed-loan-repayment-schedule.md)). An installment's status is derived from its due date and whether it was paid, and a loan is paid off when its ledger account is closed; neither has a status column. Late fees and penalty interest aren't stored either: what's owed is worked out from the date, and what was paid is the linked transaction.
 - Collecting an installment moves its charges onto the loan first, each a transaction that debits the loan and credits an income account: `LOAN_INTEREST` and `LOAN_PENALTY_INTEREST` to interest income, `LOAN_LATE_FEE` to fee income. Then one `LOAN_REPAYMENT` takes the installment plus its late fee and penalty interest from the repayment account. The customer sees one line per installment, and interest and fees become income only when they are collected.
 - A payoff works the same way with one `LOAN_PAYOFF` transaction for the whole quoted amount, so the customer sees one line. The charges of the installments it settles are linked to those installments, which is how the installment list can still show what each one was charged.
+- Savings interest rates live in a table of rate schedules, one per currency and effective date, each with its minimum balance and its tiers. A rate change is a new schedule added by an insert-only Flyway migration; schedules are never edited, deleted, or back-dated.
+- Each interest period is a row with its breakdown lines, which keep the schedule and tier they were earned at, so a paid period never changes when rates do. The amount is the sum of the lines; it isn't stored.
+- Interest is a `SAVINGS_INTEREST` transaction that debits an internal interest expense account, a new `EXPENSE` ledger type, and credits the savings account. A period that earned 0.00 has a row but no transaction.
+- A daily scheduled job pays savings interest. It only picks savings accounts whose last period ended a month ago or earlier, and those never paid. Each account is handled in its own transaction under a pessimistic lock on the account row, and a unique constraint on the account and period start backs it up, so running the job twice never pays twice.
 - A daily scheduled job collects due installments. Each loan is handled in its own transaction under a pessimistic lock on the loan row, which the pay button and the payoff take too, so they can't collect the same installment twice. Applying locks the customer row, so parallel applications can't go over the maximum number of active loans.
 
 ## Technology stack
@@ -127,6 +132,7 @@ On Windows, use `mvnw.cmd` instead of `bash mvnw`.
 | Loans | `POST /api/loans`, `GET /api/loans`, `GET /api/loans/{loanReference}`, `GET /api/loans/{loanReference}/installments` |
 | Loan repayments | `POST /api/loans/{loanReference}/repayments`, `PUT /api/loans/{loanReference}/repayment-account` |
 | Loan payoff | `POST /api/loans/{loanReference}/payoff-quotes`, `POST /api/loans/{loanReference}/payoff` |
+| Savings interest rates | `GET /api/savings/interest-rates` |
 
 Protected endpoints require a bearer token. Money-movement, card issuance, card payment, card capture, card refund, credit card repayment, payout, and closing requests, loan applications, loan repayments, and loan payoffs require an `Idempotency-Key` header. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which can be used once and expires after five minutes.
 
@@ -140,6 +146,7 @@ Every row in a transaction list includes the `transactionReference` of the movem
 - Its currency is chosen when it is opened and never changes.
 - Account numbers are random 14-digit numbers, unique across current, savings, and credit accounts.
 - Account responses show the `balance` and the `availableBalance`, which is the balance minus money held for card payments. Held money can't be spent: withdrawals, transfers, card payments, loan collections, and loan payoffs only use the available balance.
+- Savings accounts earn interest and also show `savingsInterest`, see [Savings interest](#savings-interest). Cards, loans, and credit card repayments and payouts use current accounts only.
 
 ### Deposits and withdrawals
 
@@ -420,11 +427,68 @@ The interest of installments 5 to 12, 256.35 in all, is never charged.
 - Another customer's loan gives `404 Not Found`.
 - In account history, the payout shows as `LOAN_DISBURSEMENT`, each collected installment as one `LOAN_REPAYMENT` with its `installmentNumber` (its late fee and penalty interest included), and a payoff as one `LOAN_PAYOFF`. Their details add the `loanReference`, the installment of a repayment, and the breakdown of a payoff (see [Transaction detail](#transaction-detail)).
 
+### Savings interest
+
+A savings account is easy access: money goes in and out at any time, nothing is locked, and the rate is variable. It earns interest on each day's balance, paid into the account once a month.
+
+#### Rates
+
+- Each currency has an interest rate schedule: an effective date, a minimum balance, and tiers. A tier is a band of the balance with its own annual rate. The first band starts at 0 and the last one has no upper limit.
+- A schedule applies from its effective date on, until the next schedule of the same currency takes effect. Days before a currency's first schedule earn nothing.
+- `GET /api/savings/interest-rates` returns the schedule in force today for every currency. The seeded schedules, in force from 2026-12-04:
+
+| Currency | Minimum balance | Tiers |
+|---|---|---|
+| TRY | 2,500 | 35% up to 50,000, 40% from 50,000 to 250,000, 45% above 250,000 |
+| USD, EUR, GBP | 250 | 0.5% up to 10,000, 1.5% above 10,000 |
+
+- To change rates, add a new schedule with a later effective date in an insert-only Flyway migration. Old schedules stay, because paid periods point at them.
+
+#### Earning
+
+- **Daily balance.** The balance at the end of each day, UTC. Money that comes in and goes out on the same day earns nothing.
+- **Minimum balance.** A day below the minimum earns nothing. A day at or above it earns on the whole balance.
+- **Tiers.** Each tier earns only on the part of the balance inside its band. With 60,000 TRY, 50,000 earns 35% and the 10,000 above it earns 40%.
+- **Daily interest** = the part of the balance in the tier × the tier's annual rate / 365, also in leap years.
+- **Breakdown.** A period's interest is split into one line per schedule and tier it used. Each line adds up its days at full precision and is rounded down to cents once. The payment is the sum of the lines, so the breakdown always adds up to it. Cents lost to rounding aren't carried over.
+- When a schedule takes effect in the middle of a period, its lines carry the dates it applied: one set of lines up to the change and another from it.
+
+#### Payment
+
+- **Payment day.** The day of the month the account was opened, capped at the 28th. An account opened on January 31 is paid on the 28th.
+- **Period.** From one payment day up to, but not including, the next. The first period starts on the day the account was opened. Interest paid on a payment day is part of that day's balance, so it earns interest from then on.
+- **Job.** A job runs every day at 01:00 UTC and once at startup, and pays every finished period, each with its own record, even when it earned 0.00. Only interest above 0.00 is posted, as a `SAVINGS_INTEREST` transaction. The schedule can be changed with `savings-interest.cron`.
+- **Catch-up.** If the job missed days, it pays each missed period separately, in order. The payment is posted on the day it runs, while its record keeps the real period dates.
+- **Older accounts.** A savings account opened before its currency's first schedule keeps its own payment day. Periods that end before the schedule takes effect are skipped without a record, and the first period that overlaps it earns only from the effective date.
+
+#### Worked example
+
+A TRY savings account opened on January 15 with 60,000. On February 4 the customer withdraws 58,000, leaving 2,000, below the minimum.
+
+| Days | Daily balance | Earns |
+|---|---|---|
+| Jan 15 – Feb 3 (20 days) | 60,000 | 50,000 at 35% and 10,000 at 40% |
+| Feb 4 – Feb 14 (11 days) | 2,000 | nothing, below the 2,500 minimum |
+
+On February 15 the job pays the period Jan 15 – Feb 15:
+
+| Line | Calculation | Amount |
+|---|---|---|
+| Tier from 0 at 35% | 50,000 × 0.35 / 365 × 20 = 958.904... | 958.90 |
+| Tier from 50,000 at 40% | 10,000 × 0.40 / 365 × 20 = 219.178... | 219.17 |
+| Payment | sum of the lines | 1,178.07 |
+
+#### What the customer sees
+
+- A savings account's response adds `savingsInterest`: the `accruedInterest` of the current period so far (up to yesterday), its `accruedBreakdown` with the same lines and rounding as the payment, each with its rate and dates, and the `nextPaymentDate`. Current accounts don't have it, and neither does a savings account whose currency has no schedule in force yet.
+- A finished period the job hasn't paid yet, for example before 01:00 on the payment day, isn't counted as accrued; the job pays it.
+- The payment appears as `SAVINGS_INTEREST` in the account's history. Its detail adds the `periodStart`, `periodEnd`, and `breakdown` (see [Transaction detail](#transaction-detail)).
+
 ### Transaction history
 
 | Endpoint | Lists | Filters |
 |---|---|---|
-| `GET /api/transactions` | The customer's current and savings accounts, or one of them: deposits, withdrawals, transfers, debit card purchases and refunds, credit card repayments and payouts, and loan payouts, repayments, and payoffs | `accountNumber`, `type`, `direction`, `requestedCurrency`, `dateFrom`/`dateTo`, `appliedMin`/`appliedMax` |
+| `GET /api/transactions` | The customer's current and savings accounts, or one of them: deposits, withdrawals, transfers, debit card purchases and refunds, credit card repayments and payouts, loan payouts, repayments, and payoffs, and savings interest | `accountNumber`, `type`, `direction`, `requestedCurrency`, `dateFrom`/`dateTo`, `appliedMin`/`appliedMax` |
 | `GET /api/credit-cards/{cardReference}/transactions` | The whole credit account, for any period including the open cycle: purchases, refunds, repayments, payouts, and interest | `type`, `dateFrom`/`dateTo` |
 | `GET /api/cards/{cardReference}/transactions` | Purchases and refunds made with one card, debit or credit. Other cards on the same account and other movements are left out | `dateFrom`/`dateTo` |
 | `GET /api/credit-cards/{cardReference}/statements/{statementReference}/lines` | One closed statement, see [Credit card statements](#credit-card-statements) | none |
@@ -471,6 +535,7 @@ Each type adds its own fields:
 | Loan repayment | `loanReference` and the `installment`: number, due date, principal, interest, amount, and the late fee and penalty interest it was charged |
 | Loan payoff | `loanReference`, the `principal`, `interest`, `lateFee`, and `penaltyInterest` it paid, which add up to the payoff amount, and the `installments` it settled |
 | Credit card interest and late fee | `statementReference` of the statement that charged it |
+| Savings interest | `periodStart`, `periodEnd` (exclusive), and the `breakdown`: one line per tier with its `lowerLimit`, `annualRate`, `startDate`, `endDate`, and `amount` |
 | Deposit, withdrawal, credit card repayment and payout | nothing |
 
 If a cardholder buys at a merchant account they own too, they see the Card Purchase.
@@ -506,10 +571,15 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 - Penalty interest uses a 365-day year, also in leap years.
 - A loan's rate depends only on its currency and term, not on the customer.
 - A failed loan collection isn't reported to the customer; there are no email or app notifications.
+- Savings interest is paid gross: no withholding tax.
+- Savings rates are per currency, not per customer or account, and time deposits aren't supported.
+- Cents lost when a savings interest line is rounded down aren't carried over.
+- A rate schedule can't be back-dated; the database doesn't check it, and the code relies on it.
+- A catch-up posts missed savings interest late, on the day it runs. Interest of a missed period then only earns interest from that day, so the following missed period earns a little less than if it had been paid on time.
 
 ## Tests
 
-The test suite includes domain and service tests, controller tests, REST-client tests, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, and the transaction lists.
+The test suite includes domain and service tests, controller tests, REST-client tests, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists.
 
 ```bash
 bash mvnw test
