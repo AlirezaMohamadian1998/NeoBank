@@ -103,7 +103,7 @@ public class LedgerAccount extends BaseEntity {
 
         return switch (type) {
             case LIABILITY, INCOME -> increase(amount);
-            case ASSET -> decrease(amount, BigDecimal.ZERO);
+            case ASSET, EXPENSE -> decrease(amount, BigDecimal.ZERO);
         };
     }
 
@@ -112,7 +112,7 @@ public class LedgerAccount extends BaseEntity {
         amount = validateAndNormalizeAmount(amount);
 
         return switch (type) {
-            case ASSET -> increase(amount);
+            case ASSET, EXPENSE -> increase(amount);
             case LIABILITY, INCOME -> decrease(amount, heldAmount);
         };
     }
@@ -120,7 +120,7 @@ public class LedgerAccount extends BaseEntity {
     public Optional<BigDecimal> getAvailableToSpend() {
         return switch (type) {
             case LIABILITY, INCOME -> Optional.ofNullable(minBalance).map(min -> balance.subtract(heldAmount).subtract(min));
-            case ASSET -> Optional.ofNullable(maxBalance).map(max -> max.subtract(balance).subtract(heldAmount));
+            case ASSET, EXPENSE -> Optional.ofNullable(maxBalance).map(max -> max.subtract(balance).subtract(heldAmount));
         };
     }
 
@@ -134,7 +134,7 @@ public class LedgerAccount extends BaseEntity {
 
         throw switch (type) {
             case LIABILITY, INCOME -> new InsufficientFundsException();
-            case ASSET -> new CreditLimitExceededException(
+            case ASSET, EXPENSE -> new CreditLimitExceededException(
                     "Amount exceeds the available credit of " + available.get().toPlainString()
             );
         };
