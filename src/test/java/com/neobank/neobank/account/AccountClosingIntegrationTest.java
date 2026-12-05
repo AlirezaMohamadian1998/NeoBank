@@ -307,6 +307,41 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void accountThatOnlyPaidOutALoanOrRepaidOneThatIsPaidOffCanClose() throws Exception {
+        loanRepository.save(Loan.createNew(
+                "a".repeat(32),
+                "b".repeat(32),
+                customer,
+                account,
+                payoutAccount,
+                new BigDecimal("20000.00"),
+                new BigDecimal("0.4499"),
+                12,
+                LocalDate.of(2026, 1, 15)
+        ));
+
+        Loan paidOff = Loan.createNew(
+                "c".repeat(32),
+                "d".repeat(32),
+                customer,
+                payoutAccount,
+                account,
+                new BigDecimal("20000.00"),
+                new BigDecimal("0.4499"),
+                12,
+                LocalDate.of(2026, 1, 15)
+        );
+        // a loan is paid off once its ledger is closed
+        paidOff.getLedgerAccount().close();
+        loanRepository.save(paidOff);
+
+        close(account, payoutAccount.getAccountNumber(), null, "1".repeat(32), customer.getEmail())
+                .andExpect(status().isOk());
+
+        assertThat(statusOf(account)).isEqualTo(LedgerAccountStatus.CLOSED);
+    }
+
+    @Test
     void merchantCannotCloseWhileACardPaymentWaitsForCaptureButCanAfterCapturingIt() throws Exception {
         Account merchantAccount = merchantWithAPendingAuthorization();
         Account merchantPayout = merchantPayoutAccount(merchantAccount);

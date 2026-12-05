@@ -360,6 +360,28 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void refundAfterClosingFollowsAPayoffAccountThatClosedSinceToItsPayoutAccount() throws Exception {
+        Account payoffAccount = savedPayoffAccount("600.00");
+        Account payoutAccount = accountRepository.save(
+                Account.createNew("98765432100124", "3".repeat(32), "payout", AccountType.CURRENT, customer, CurrencyCode.TRY));
+
+        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        String purchaseReference = purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
+
+        PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
+        closed(closeCard(issued.cardReference(), quote.quoteId(), payoffAccount, "3".repeat(32), "2026-01-25T11:00:00Z"));
+        closeAndSave(payoffAccount, payoutAccount);
+
+        mutableClock.setInstant(Instant.parse("2026-01-28T10:00:00Z"));
+
+        refund(account.getAccountNumber(), purchaseReference, "4".repeat(32), customer.getEmail())
+                .andExpect(status().isCreated());
+
+        assertThat(balanceOf(payoutAccount.getAccountNumber())).isEqualByComparingTo("600.00");
+        assertThat(balanceOf(payoffAccount.getAccountNumber())).isEqualByComparingTo("0.00");
+    }
+
+    @Test
     void closingTwiceWithSameIdempotencyKeyClosesOnce() throws Exception {
         CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
