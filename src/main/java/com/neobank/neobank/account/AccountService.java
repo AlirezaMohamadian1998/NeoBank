@@ -75,11 +75,29 @@ public class AccountService {
             jitter = 50,
             includes = ConcurrencyFailureException.class
     )
-    public AccountResponse changeAccountStatus(String accountNumber, String email, LedgerAccountStatus targetStatus) {
+    public AccountResponse freeze(String accountNumber, String email) {
         Account account = accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email)
                 .orElseThrow(AccountNotFoundException::new);
 
-        account.changeStatus(targetStatus);
+        account.freeze();
+
+        return toResponse(account);
+    }
+
+    @Transactional
+    @Retryable(
+            maxRetries = 4,
+            delay = 200,
+            multiplier = 2,
+            maxDelay = 4000,
+            jitter = 50,
+            includes = ConcurrencyFailureException.class
+    )
+    public AccountResponse unfreeze(String accountNumber, String email) {
+        Account account = accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email)
+                .orElseThrow(AccountNotFoundException::new);
+
+        account.unfreeze();
 
         return toResponse(account);
     }

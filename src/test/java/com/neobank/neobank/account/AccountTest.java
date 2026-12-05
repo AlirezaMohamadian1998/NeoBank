@@ -242,7 +242,7 @@ class AccountTest {
     void frozenPayoutAccountCanTakeTheMoney() {
         Account account = accountOf(owner(1L), "11111111111111", "1".repeat(32));
         Account payoutAccount = accountOf(owner(1L), "22222222222222", "2".repeat(32));
-        payoutAccount.changeStatus(LedgerAccountStatus.FROZEN);
+        payoutAccount.freeze();
 
         account.close(payoutAccount);
 
@@ -264,7 +264,7 @@ class AccountTest {
     @Test
     void frozenAccountCannotClose() {
         Account account = accountOf(owner(1L), "11111111111111", "1".repeat(32));
-        account.changeStatus(LedgerAccountStatus.FROZEN);
+        account.freeze();
 
         assertThatThrownBy(() -> account.close(accountOf(owner(1L), "22222222222222", "2".repeat(32))))
                 .isInstanceOf(AccountFrozenException.class);
@@ -301,14 +301,6 @@ class AccountTest {
                 .isInstanceOf(AccountClosedException.class);
 
         assertThat(account.getStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
-    }
-
-    @Test
-    void closedCannotBeSetAsAStatus() {
-        Account account = accountOf(owner(1L), "11111111111111", "1".repeat(32));
-
-        assertThatThrownBy(() -> account.changeStatus(LedgerAccountStatus.CLOSED))
-                .isInstanceOf(UnsupportedAccountStatusException.class);
     }
 
     private static Customer owner(Long id) {

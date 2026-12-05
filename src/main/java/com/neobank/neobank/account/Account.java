@@ -96,17 +96,12 @@ public class Account extends BaseEntity {
         );
     }
 
-    // closing has its own endpoint, because it pays the money out first
-    public void changeStatus(LedgerAccountStatus targetStatus) {
-        if (targetStatus == null) {
-            throw new IllegalArgumentException("Target status cannot be null");
-        }
+    public void freeze() {
+        ledgerAccount.freeze();
+    }
 
-        switch (targetStatus) {
-            case ACTIVE -> ledgerAccount.unfreeze();
-            case FROZEN -> ledgerAccount.freeze();
-            case CLOSED -> throw new UnsupportedAccountStatusException("Accounts are closed through the close endpoint");
-        }
+    public void unfreeze() {
+        ledgerAccount.unfreeze();
     }
 
     // the Payout Account also takes whatever is owed to this account after it closes

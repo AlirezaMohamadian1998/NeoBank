@@ -4,7 +4,6 @@ import com.neobank.neobank.account.dto.AccountClosingRequest;
 import com.neobank.neobank.account.dto.AccountClosingResponse;
 import com.neobank.neobank.account.dto.AccountResponse;
 import com.neobank.neobank.account.dto.CreateAccountRequest;
-import com.neobank.neobank.ledger.LedgerAccountStatus;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -45,13 +44,14 @@ public class AccountController {
         return ResponseEntity.ok(accountService.getCurrentCustomerAccount(accountNumber, jwt.getSubject()));
     }
 
-    @PatchMapping("/{accountNumber}/status/{status}")
-    public ResponseEntity<AccountResponse> changeAccountStatus(
-            @PathVariable String accountNumber,
-            @PathVariable LedgerAccountStatus status,
-            @AuthenticationPrincipal Jwt jwt
-    ) {
-        return ResponseEntity.ok(accountService.changeAccountStatus(accountNumber, jwt.getSubject(), status));
+    @PostMapping("/{accountNumber}/freeze")
+    public ResponseEntity<AccountResponse> freeze(@PathVariable String accountNumber, @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(accountService.freeze(accountNumber, jwt.getSubject()));
+    }
+
+    @PostMapping("/{accountNumber}/unfreeze")
+    public ResponseEntity<AccountResponse> unfreeze(@PathVariable String accountNumber, @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(accountService.unfreeze(accountNumber, jwt.getSubject()));
     }
 
     @PostMapping("/{accountNumber}/close")

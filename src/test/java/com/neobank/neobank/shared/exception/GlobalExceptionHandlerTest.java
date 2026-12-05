@@ -41,7 +41,6 @@ import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
 import com.neobank.neobank.account.AccountNotClosableException;
 import com.neobank.neobank.account.InvalidAccountClosingException;
-import com.neobank.neobank.account.UnsupportedAccountStatusException;
 import com.neobank.neobank.ledger.AccountClosedException;
 import com.neobank.neobank.ledger.AccountFrozenException;
 import com.neobank.neobank.ledger.InsufficientFundsException;
@@ -146,7 +145,6 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new InvalidRepaymentAccountException("detail"), HttpStatus.BAD_REQUEST, "Invalid repayment account"),
                 Arguments.of(new InsufficientFundsException(), HttpStatus.CONFLICT, "Insufficient funds"),
                 Arguments.of(new AccountClosedException("detail"), HttpStatus.CONFLICT, "Account closed"),
-                Arguments.of(new UnsupportedAccountStatusException("detail"), HttpStatus.BAD_REQUEST, "Unsupported account status"),
                 Arguments.of(new AccountNotClosableException("detail"), HttpStatus.CONFLICT, "Account cannot be closed"),
                 Arguments.of(new InvalidAccountClosingException("detail"), HttpStatus.BAD_REQUEST, "Invalid account closing"),
                 Arguments.of(new AccountFrozenException(), HttpStatus.CONFLICT, "Account frozen"),

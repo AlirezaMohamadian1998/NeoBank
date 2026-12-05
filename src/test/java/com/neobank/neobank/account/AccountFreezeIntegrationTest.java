@@ -16,7 +16,7 @@ import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -107,15 +107,6 @@ class AccountFreezeIntegrationTest extends TransactionApiIntegrationTestSupport 
     }
 
     @Test
-    void closedCannotBeSetThroughTheStatusEndpoint() throws Exception {
-        changeStatus(account.getAccountNumber(), LedgerAccountStatus.CLOSED, customer.getEmail())
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.title").value("Unsupported account status"));
-
-        assertThat(statusOf(account)).isEqualTo(LedgerAccountStatus.ACTIVE);
-    }
-
-    @Test
     void anotherCustomersAccountIsNotFound() throws Exception {
         Customer stranger = customerRepository.save(Customer.createNew("stranger@example.com", "{bcrypt}encoded-password", "Grace Hopper"));
 
@@ -129,7 +120,9 @@ class AccountFreezeIntegrationTest extends TransactionApiIntegrationTestSupport 
     }
 
     private ResultActions changeStatus(String accountNumber, LedgerAccountStatus status, String email) throws Exception {
-        return mockMvc.perform(patch("/api/accounts/{accountNumber}/status/{status}", accountNumber, status.name())
+        String action = status == LedgerAccountStatus.FROZEN ? "freeze" : "unfreeze";
+
+        return mockMvc.perform(post("/api/accounts/{accountNumber}/{action}", accountNumber, action)
                 .with(jwt().jwt(jwt -> jwt.subject(email))));
     }
 
