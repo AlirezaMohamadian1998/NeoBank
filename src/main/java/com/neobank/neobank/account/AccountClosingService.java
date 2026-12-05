@@ -223,15 +223,15 @@ public class AccountClosingService {
             payout.addFxInfo(fxInfo);
         }
 
-        ledgerPostingService.post(payout, account.getLedgerAccount(), EntryDirection.DEBIT, amount);
+        BigDecimal creditedAmount = amount.multiply(fxInfo == null ? BigDecimal.ONE : fxInfo.getRate(CurrencyContext.DESTINATION))
+                .setScale(2, RoundingMode.HALF_EVEN);
 
-        ledgerPostingService.post(
-                payout,
-                payoutAccount.getLedgerAccount(),
-                EntryDirection.CREDIT,
-                amount.multiply(fxInfo == null ? BigDecimal.ONE : fxInfo.getRate(CurrencyContext.DESTINATION))
-                        .setScale(2, RoundingMode.HALF_EVEN)
-        );
+        if(creditedAmount.signum() == 0) {
+            throw new InvalidAccountClosingException("The balance is too small to convert into the payout account's currency");
+        }
+
+        ledgerPostingService.post(payout, account.getLedgerAccount(), EntryDirection.DEBIT, amount);
+        ledgerPostingService.post(payout, payoutAccount.getLedgerAccount(), EntryDirection.CREDIT, creditedAmount);
 
         payout.complete();
 

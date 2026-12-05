@@ -148,6 +148,22 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void balanceThatConvertsToNothingIsRejected() throws Exception {
+        Account usdAccount = accountRepository.save(
+                TestFixtures.currentAccount("12345678900989", "d".repeat(32), customer, CurrencyCode.USD));
+        credit(account, "0.01");
+        given(providerRateCache.getLatestRates()).willReturn(usdBasedRates("40.00"));
+        String lockId = fxRateService.createRateLock(CurrencyCode.TRY, customer.getEmail()).lockId();
+
+        close(account, usdAccount.getAccountNumber(), lockId, "1".repeat(32), customer.getEmail())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid account closing"));
+
+        assertThat(statusOf(account)).isEqualTo(LedgerAccountStatus.ACTIVE);
+        assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("0.01");
+    }
+
+    @Test
     void emptyAccountClosesWithoutAPayoutOrALockEvenInAnotherCurrency() throws Exception {
         Account usdAccount = accountRepository.save(
                 TestFixtures.currentAccount("12345678900989", "d".repeat(32), customer, CurrencyCode.USD));
