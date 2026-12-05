@@ -7,6 +7,7 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 - Customer registration and JWT-based authentication
 - Current and savings accounts in TRY, USD, EUR, and GBP
 - Savings accounts that earn tiered interest on each day's balance above a minimum, paid monthly by a daily scheduled job, with the accrued interest and its breakdown on the account and the bank's rates per currency
+- Freezing, unfreezing, and closing current and savings accounts. Closing pays the interest earned so far and the whole balance out to another of the customer's accounts
 - Deposits, withdrawals, and account-to-account transfers, including cross-currency operations
 - Short-lived, customer-scoped, single-use FX rate locks for cross-currency money movement
 - Debit and credit card issuance, retrieval, and lifecycle management (activate, freeze, block, close)
@@ -43,6 +44,7 @@ NeoBank is a Spring Boot monolith organized by feature.
 - A credit account owns an `ASSET` ledger account: the bank is owed what the customer spends. Its ledger account has no minimum, which is how a credit balance (a negative balance) is stored, and the credit limit is its maximum.
 - One spending check on the ledger account covers every card: how much it can still spend is the balance above the minimum for a current account, and the room below the maximum for a credit account. Going past it is `Insufficient funds` or `Credit limit exceeded`.
 - A hold is a reserved amount on the ledger account (`held_amount`), not a posting. What a ledger account can still spend leaves holds out, a debit can't use held money, and a ledger account with holds can't be closed. Money coming in, such as a credit card repayment, ignores holds.
+- A current or savings account has no status column: its status (`ACTIVE`, `FROZEN`, or `CLOSED`) is its ledger account's. A frozen ledger account rejects debits and new holds but still takes credits. Capturing a hold placed before the freeze still goes through, because the capture debits the money the hold reserved and releases that hold in one step.
 - A card authorization is its own row with a status: `AUTHORIZED`, `CAPTURED`, `RELEASED`, or `EXPIRED`. Authorizing places the hold. Capturing releases the whole hold and posts a `CARD_PURCHASE` transaction for the captured amount, so the rest becomes free in the same transaction. The captured amount is read from that purchase, and the held amount is worked out from the authorized amount and the FX rates stored at authorization, which the purchase reuses.
 - A scheduled job expires authorizations whose hold period has passed, each in its own transaction under a pessimistic lock, the same lock that capture and release take.
 - Card spending limits live on the card, while daily usage is a separate running total per card and day. That total uses `@Version` and the same retries as ledger accounts, so concurrent purchases can't exceed the daily limit.
@@ -53,6 +55,7 @@ NeoBank is a Spring Boot monolith organized by feature.
 - A late fee is a `CREDIT_CARD_LATE_FEE` transaction that debits the credit account and credits an internal fee income account, also `INCOME`. It is linked to the statement it was charged for, and a statement can hold only one link, so running the job again never charges twice.
 - A credit account is closed when its ledger account is closed; there is no separate status. A closed ledger account rejects every posting.
 - A close takes a pessimistic lock on the credit account as the first query of its transaction, so two closes of the same card run one after the other and the second sees the first one's result.
+- Closing a current or savings account locks it and its payout account in id order, so two closings paying out to each other can't deadlock, and the payout account can't close in between.
 - Payoff quotes are kept in a Caffeine cache, keyed by customer, card (or loan), and quote ID, and each entry expires at its own `expiresAt`. Credit cards and loans each have their own cache.
 - Audit timestamps come from the application's `Clock` bean, so tests can move time.
 - Every transaction list is a page of ledger entries mapped to the same row types, so a purchase, refund, or repayment looks the same whichever list it appears in. Card details and authorization times for purchase and refund rows, and the loan and installment for loan rows, are loaded with one query per page for each.
@@ -113,6 +116,7 @@ On Windows, use `mvnw.cmd` instead of `bash mvnw`.
 | Customers | `POST /api/customers`, `GET /api/customers/me` |
 | Authentication | `POST /api/auth/login` |
 | Accounts | `POST /api/accounts`, `GET /api/accounts`, `GET /api/accounts/{accountNumber}` |
+| Account lifecycle | `POST /api/accounts/{accountNumber}/freeze`, `POST .../unfreeze`, `POST .../close` |
 | Deposits | `POST /api/accounts/{accountNumber}/deposits` |
 | Withdrawals | `POST /api/accounts/{accountNumber}/withdrawals` |
 | Transfers | `POST /api/accounts/{accountNumber}/transfers` |
@@ -147,6 +151,23 @@ Every row in a transaction list includes the `transactionReference` of the movem
 - Account numbers are random 14-digit numbers, unique across current, savings, and credit accounts.
 - Account responses show the `balance` and the `availableBalance`, which is the balance minus money held for card payments. Held money can't be spent: withdrawals, transfers, card payments, loan collections, and loan payoffs only use the available balance.
 - Savings accounts earn interest and also show `savingsInterest`, see [Savings interest](#savings-interest). Cards, loans, and credit card repayments and payouts use current accounts only.
+- Account responses show the `status`: `ACTIVE`, `FROZEN`, or `CLOSED`.
+
+#### Freezing
+
+- `POST /api/accounts/{accountNumber}/freeze` and `POST .../unfreeze` let the owner stop money from leaving the account and allow it again. Both return `200 OK` with the account. Freezing a frozen account, unfreezing an active one, or either on a closed account is rejected with `409 Conflict`.
+- A frozen account rejects withdrawals, transfers out, card payments with its debit cards, credit card repayments from it, loan repayments and payoffs, and new debit cards, with `409 Conflict`. It can't take a new loan or become a loan's repayment account.
+- Money still comes in: deposits, incoming transfers, refunds, card sales, and savings interest. Card payments authorized before the freeze can still be captured, released, or expire.
+- Loan collection from a frozen repayment account is missed, so late fees and penalty interest apply as usual.
+
+#### Closing
+
+- `POST /api/accounts/{accountNumber}/close` with a `payoutAccountNumber` and an optional `lockId` closes the account for good. It needs an `Idempotency-Key`. The payout account is another of the customer's open accounts, current or savings, in any currency; a frozen one is fine.
+- In one transaction it pays a savings account the interest earned so far in the current period, pays the whole balance out to the payout account as an `ACCOUNT_CLOSING_PAYOUT` transaction, closes the account's debit cards, and closes the account.
+- A `lockId` (an FX rate lock whose base is the closing account's currency) is needed only when the currencies differ and there is money to pay out. A lock sent when nothing is converted is rejected with `400 Bad Request`.
+- It returns `200 OK` with the `accountNumber`, `closedAt`, the `payoutAccountNumber`, and the `payout`: its `transactionReference`, the amount taken and credited with their currencies, and the `fxRate` when converted. An empty account closes without a payout, and the response leaves `payout` out.
+- Closing is rejected with `409 Conflict` while the account is frozen or already closed, the payout account is closed, money is held for its card payments, card payments into it wait for capture, or an active loan repays from it. Paying out to the account itself is rejected with `400 Bad Request`, and another customer's account gives `404 Not Found`.
+- **After closing.** The account stays listed with status `CLOSED` and its `payoutAccountNumber`, and its transactions stay readable. Deposits, withdrawals, and transfers to or from it are rejected with `409 Conflict`. A refund of a purchase paid from it goes to its payout account, and on along the chain of payout accounts if that one has closed since. A closed savings account shows no `savingsInterest`, and the savings interest job skips it.
 
 ### Deposits and withdrawals
 
@@ -330,7 +351,7 @@ In the worked example, if the customer had paid nothing by Mar 12, then on Mar 1
 - While card payments are on hold, quotes and closing are rejected with `409 Conflict` (`Credit account has holds`). They work again once the holds are captured, released, or expired.
 - **Closing statement.** It covers the last statement date up to and including the closing day, with a closing balance and minimum payment of 0. Its lines add up like any statement's, ending with the interest and the payoff.
 - **After closing.** The card is `CLOSED`, and the credit account takes no more money movement: purchases, repayments, payouts, new quotes, and another close are rejected with `409 Conflict`. The card, its transactions, and its statements stay readable. The statement job skips closed accounts.
-- **Refunds after closing.** A merchant refund of a purchase made on a closed credit card goes to the payoff account, the way a bank returns a credit that arrives after closing. If that account is closed too, the refund is rejected with `409 Conflict`.
+- **Refunds after closing.** A merchant refund of a purchase made on a closed credit card goes to the payoff account, the way a bank returns a credit that arrives after closing. If that account is closed too, the refund goes on to that account's payout account, until it reaches an open account.
 - Closing only the card with `PATCH /api/credit-cards/{cardReference}/status/CLOSED` doesn't close the credit account: the debt stays and statements continue.
 
 ### Loans
@@ -340,7 +361,7 @@ A loan is a fixed amount paid out once and paid back in equal monthly installmen
 #### Applying
 
 - `POST /api/loans` with a `principal`, a `termMonths`, a `disbursementAccountNumber`, and a `repaymentAccountNumber`. The decision is instant: an approved loan is paid out at once and returned with `201 Created`.
-- Both accounts must be the customer's own current accounts in the same currency, which becomes the loan's currency. They can be the same account. There is no FX on loans; a customer with money in another currency transfers it first.
+- Both accounts must be the customer's own open, unfrozen current accounts in the same currency, which becomes the loan's currency. They can be the same account. There is no FX on loans; a customer with money in another currency transfers it first.
 - The principal must be within the currency's limits (`loan.currencies.<CCY>.min-principal` / `max-principal`, for example 500 to 50,000 USD) and the term between 6 and 60 months (`loan.min-term-months` / `max-term-months`). Otherwise the application is rejected with `400 Bad Request`.
 - The annual rate depends on the currency and the term, from `loan.currencies.<CCY>.rate-bands`: the first band whose `max-term-months` covers the term. For USD, EUR, and GBP: up to 12 months 9.99%, up to 36 months 12.99%, up to 60 months 14.99%. The rate is fixed for the life of the loan.
 - A customer can have at most 2 active loans (`loan.max-active-loans`), and can't take a new one while any installment is overdue. Both are rejected with `409 Conflict`. Paid-off loans don't count.
@@ -367,7 +388,7 @@ The customer pays 549.37 interest in total.
 
 #### Collection and statuses
 
-- A job runs every day at 00:30 UTC (`loan-collections.cron`) and takes every installment that is due today or earlier from the repayment account, oldest first, each together with its late fee and penalty interest. It takes whole installments only and stops at the first one the account can't cover. If the job missed days, it catches up in one run.
+- A job runs every day at 00:30 UTC (`loan-collections.cron`) and takes every installment that is due today or earlier from the repayment account, oldest first, each together with its late fee and penalty interest. It takes whole installments only and stops at the first one the account can't cover. A frozen repayment account pays nothing, so its installments are missed. If the job missed days, it catches up in one run.
 - An installment is `SCHEDULED` before its due date, `DUE` on its due date while unpaid, `OVERDUE` from the next day while unpaid, and `PAID` once collected. The status comes from the date, so an installment shows `DUE` from midnight until the job runs.
 - After the last installment is collected, the loan is `PAID_OFF`.
 - A failed collection gives no error, since there's no request to answer: the installment simply stays unpaid and becomes overdue. Customers see it in the loan's `overdue` flag and the schedule.
@@ -488,7 +509,7 @@ On February 15 the job pays the period Jan 15 – Feb 15:
 
 | Endpoint | Lists | Filters |
 |---|---|---|
-| `GET /api/transactions` | The customer's current and savings accounts, or one of them: deposits, withdrawals, transfers, debit card purchases and refunds, credit card repayments and payouts, loan payouts, repayments, and payoffs, and savings interest | `accountNumber`, `type`, `direction`, `requestedCurrency`, `dateFrom`/`dateTo`, `appliedMin`/`appliedMax` |
+| `GET /api/transactions` | The customer's current and savings accounts, or one of them: deposits, withdrawals, transfers, debit card purchases and refunds, credit card repayments and payouts, loan payouts, repayments, and payoffs, savings interest, and account closing payouts | `accountNumber`, `type`, `direction`, `requestedCurrency`, `dateFrom`/`dateTo`, `appliedMin`/`appliedMax` |
 | `GET /api/credit-cards/{cardReference}/transactions` | The whole credit account, for any period including the open cycle: purchases, refunds, repayments, payouts, and interest | `type`, `dateFrom`/`dateTo` |
 | `GET /api/cards/{cardReference}/transactions` | Purchases and refunds made with one card, debit or credit. Other cards on the same account and other movements are left out | `dateFrom`/`dateTo` |
 | `GET /api/credit-cards/{cardReference}/statements/{statementReference}/lines` | One closed statement, see [Credit card statements](#credit-card-statements) | none |
@@ -509,7 +530,7 @@ A row is one movement on one of the customer's accounts: its amount, currency, a
 | Card Sale | `CARD_PURCHASE`, the merchant account receiving | `authorizedAt`, `refunded` |
 | Card Refund | `CARD_REFUND`, the cardholder paid back | `merchantName`, `purchaseReference` |
 | Sale Refund | `CARD_REFUND`, the merchant account paying back | `purchaseReference` |
-| Transfer | `TRANSFER`, either side | `counterpartyName`, the owner of the other account. The recipient's row leaves out the requested amount and currency |
+| Transfer | `TRANSFER` or `ACCOUNT_CLOSING_PAYOUT`, either side | `counterpartyName`, the owner of the other account. The recipient's row leaves out the requested amount and currency |
 | Loan repayment | `LOAN_REPAYMENT` | `installmentNumber` |
 | Anything else | | nothing |
 
@@ -526,7 +547,7 @@ Each type adds its own fields:
 
 | Type | Adds |
 |---|---|
-| Transfer | `counterparty`: the other account's number and its owner's full name. For a transfer between own accounts, the sender sees the recipient account |
+| Transfer and account closing payout | `counterparty`: the other account's number and its owner's full name. For a transfer between own accounts, the sender sees the recipient account |
 | Card Purchase | `authorizedAt`, `merchantName`, `cardReference`, `cardLastFourDigits`, and `refundReference` once refunded |
 | Card Sale | `authorizedAt`, and `refundReference` once refunded. No card data |
 | Card Refund | `merchantName`, `cardReference`, `cardLastFourDigits`, `purchaseReference` |
