@@ -152,7 +152,9 @@ public class TransactionHistoryMapper {
             );
         }
 
-        if(entry.getBankTransaction().getTransactionType() == TransactionType.TRANSFER) {
+        // a closing payout moves money between two of the customer's accounts, so it shows like a transfer
+        if(entry.getBankTransaction().getTransactionType() == TransactionType.TRANSFER
+                || entry.getBankTransaction().getTransactionType() == TransactionType.ACCOUNT_CLOSING_PAYOUT) {
             String counterpartyName = counterpartyNamesByEntryId.get(entry.getId());
 
             if(counterpartyName == null) {

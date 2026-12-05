@@ -24,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -44,6 +45,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -241,6 +243,45 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
 
         assertThat(interestPeriodRepository.findIdsOfSavingsAccountsWithInterestDue(LocalDate.of(2027, 2, 14))).isEmpty();
         assertThat(interestPeriodRepository.findIdsOfSavingsAccountsWithInterestDue(LocalDate.of(2027, 2, 15))).containsExactly(savings.getId());
+    }
+
+    @Test
+    void closingPaysTheInterestEarnedSoFarBeforeThePayout() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+
+        closeAccount(savings, "2027-01-25T10:00:00Z")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payout.debitedAmount").value(36850.00));
+
+        InterestPeriod period = onlyPeriod();
+        assertThat(period.getPeriodEnd()).isEqualTo(LocalDate.of(2027, 1, 25));
+        assertThat(period.getAmount()).isEqualByComparingTo("350.00");
+        assertThat(ledgerBalance(account.getLedgerAccount())).isEqualByComparingTo("36850.00");
+    }
+
+    @Test
+    void closingOnTheOpeningDayPaysNoInterest() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+
+        closeAccount(savings, "2027-01-15T14:00:00Z")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payout.debitedAmount").value(36500.00));
+
+        assertThat(interestPeriodRepository.count()).isZero();
+    }
+
+    @Test
+    void closingOnAPaymentDayPaysOnlyTheFinishedPeriod() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+
+        closeAccount(savings, "2027-02-15T10:00:00Z")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payout.debitedAmount").value(37585.00));
+
+        assertThat(onlyPeriod().getPeriodEnd()).isEqualTo(LocalDate.of(2027, 2, 15));
     }
 
     @Test
@@ -446,6 +487,16 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
         Instant instant = Instant.parse(at);
         mutableClock.setInstant(instant);
         savingsInterestService.payDueInterest(savings.getId(), LocalDate.ofInstant(instant, ZoneOffset.UTC));
+    }
+
+    private ResultActions closeAccount(Account savings, String at) throws Exception {
+        mutableClock.setInstant(Instant.parse(at));
+
+        return mockMvc.perform(post("/api/accounts/{accountNumber}/close", savings.getAccountNumber())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"payoutAccountNumber\":\"" + account.getAccountNumber() + "\"}")
+                .header("Idempotency-Key", IDEMPOTENCY_KEY)
+                .with(jwt().jwt(token -> token.subject(customer.getEmail()))));
     }
 
     private ResultActions getAccount(Account target, String at) throws Exception {

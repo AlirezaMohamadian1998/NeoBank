@@ -7,7 +7,6 @@ import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.card.CardExpiredException;
 import com.neobank.neobank.card.CardNotFoundException;
 import com.neobank.neobank.card.InvalidCardStatusTransitionException;
-import com.neobank.neobank.account.UnsupportedAccountStatusException;
 import com.neobank.neobank.card.UnsupportedCardStatusException;
 import com.neobank.neobank.card.credit.CreditCardNotFoundException;
 import com.neobank.neobank.card.credit.InvalidCreditCardClosingException;
@@ -40,6 +39,9 @@ import com.neobank.neobank.idempotency.IdempotencyConflictException;
 import com.neobank.neobank.idempotency.IdempotencyKeyRaceException;
 import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
+import com.neobank.neobank.account.AccountNotClosableException;
+import com.neobank.neobank.account.InvalidAccountClosingException;
+import com.neobank.neobank.account.UnsupportedAccountStatusException;
 import com.neobank.neobank.ledger.AccountClosedException;
 import com.neobank.neobank.ledger.AccountFrozenException;
 import com.neobank.neobank.ledger.InsufficientFundsException;
@@ -105,7 +107,6 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new CardNotFoundException("detail"), HttpStatus.NOT_FOUND, "Card not found"),
                 Arguments.of(new InvalidCardStatusTransitionException("detail"), HttpStatus.CONFLICT, "Invalid card status transition"),
                 Arguments.of(new UnsupportedCardStatusException("detail"), HttpStatus.BAD_REQUEST, "Unsupported card status"),
-                Arguments.of(new UnsupportedAccountStatusException("detail"), HttpStatus.BAD_REQUEST, "Unsupported account status"),
                 Arguments.of(new CreditCardNotFoundException("detail"), HttpStatus.NOT_FOUND, "Credit card not found"),
                 Arguments.of(new InvalidCreditCardClosingException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit card closing"),
                 Arguments.of(new InvalidCreditCardPayoutException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit card payout"),
@@ -145,6 +146,9 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new InvalidRepaymentAccountException("detail"), HttpStatus.BAD_REQUEST, "Invalid repayment account"),
                 Arguments.of(new InsufficientFundsException(), HttpStatus.CONFLICT, "Insufficient funds"),
                 Arguments.of(new AccountClosedException("detail"), HttpStatus.CONFLICT, "Account closed"),
+                Arguments.of(new UnsupportedAccountStatusException("detail"), HttpStatus.BAD_REQUEST, "Unsupported account status"),
+                Arguments.of(new AccountNotClosableException("detail"), HttpStatus.CONFLICT, "Account cannot be closed"),
+                Arguments.of(new InvalidAccountClosingException("detail"), HttpStatus.BAD_REQUEST, "Invalid account closing"),
                 Arguments.of(new AccountFrozenException(), HttpStatus.CONFLICT, "Account frozen"),
                 Arguments.of(new InvalidAccountStatusTransitionException("detail"), HttpStatus.CONFLICT, "Invalid account status transition"),
                 Arguments.of(new InvalidDepositException("detail"), HttpStatus.BAD_REQUEST, "Invalid deposit"),

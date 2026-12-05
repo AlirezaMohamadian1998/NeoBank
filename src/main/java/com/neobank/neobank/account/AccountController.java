@@ -1,5 +1,7 @@
 package com.neobank.neobank.account;
 
+import com.neobank.neobank.account.dto.AccountClosingRequest;
+import com.neobank.neobank.account.dto.AccountClosingResponse;
 import com.neobank.neobank.account.dto.AccountResponse;
 import com.neobank.neobank.account.dto.CreateAccountRequest;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
@@ -19,6 +21,8 @@ import java.util.List;
 public class AccountController {
 
     private final AccountService accountService;
+
+    private final AccountClosingService accountClosingService;
 
     @PostMapping
     public ResponseEntity<AccountResponse> createAccount(
@@ -48,5 +52,15 @@ public class AccountController {
             @AuthenticationPrincipal Jwt jwt
     ) {
         return ResponseEntity.ok(accountService.changeAccountStatus(accountNumber, jwt.getSubject(), status));
+    }
+
+    @PostMapping("/{accountNumber}/close")
+    public ResponseEntity<AccountClosingResponse> close(
+            @PathVariable String accountNumber,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestBody @Valid AccountClosingRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return ResponseEntity.ok(accountClosingService.close(accountNumber, request, idempotencyKey, jwt.getSubject()));
     }
 }

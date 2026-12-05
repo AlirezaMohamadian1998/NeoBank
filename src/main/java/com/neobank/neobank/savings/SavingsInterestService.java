@@ -69,6 +69,20 @@ public class SavingsInterestService {
         }
     }
 
+    // a closing account is paid every finished period and then the days of the current one, so nothing earned is left behind
+    @Transactional
+    public void payInterestEarnedUpTo(Account account, LocalDate today) {
+        payDueInterest(account.getId(), today);
+
+        LocalDate openingDay = LocalDate.ofInstant(account.getCreatedAt(), ZoneOffset.UTC);
+        LocalDate periodStart = getNextPeriodStart(account, openingDay);
+
+        // closing on the opening day or a payment day leaves no days to pay
+        if(periodStart.isBefore(today)) {
+            payPeriod(account, periodStart, today);
+        }
+    }
+
     // the interest earned so far in the current period and when it will be paid; empty while no schedule is in force
     public Optional<SavingsInterestResponse> getSavingsInterest(Account account, LocalDate today) {
         if(!interestRateScheduleRepository.existsByCurrencyAndEffectiveDateLessThanEqual(account.getCurrency(), today)) {

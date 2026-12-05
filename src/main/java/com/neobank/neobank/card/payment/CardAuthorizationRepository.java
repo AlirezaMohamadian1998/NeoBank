@@ -1,5 +1,6 @@
 package com.neobank.neobank.card.payment;
 
+import com.neobank.neobank.ledger.LedgerAccount;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -17,6 +18,12 @@ import java.util.Optional;
 public interface CardAuthorizationRepository extends JpaRepository<CardAuthorization, Long> {
 
     Optional<CardAuthorization> findByReference(String reference);
+
+    boolean existsByMerchantLedgerAccountAndStatusAndExpiresAtAfter(
+            LedgerAccount merchantLedgerAccount,
+            CardAuthorizationStatus status,
+            Instant now
+    );
 
     Optional<CardAuthorization> findByPurchaseTransaction_Id(Long purchaseTransactionId);
 

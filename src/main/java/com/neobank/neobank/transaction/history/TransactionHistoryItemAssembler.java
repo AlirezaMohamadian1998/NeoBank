@@ -97,7 +97,8 @@ public class TransactionHistoryItemAssembler {
                         ));
 
         List<LedgerEntry> transferEntries = entries.stream()
-                .filter(entry -> entry.getBankTransaction().getTransactionType() == TransactionType.TRANSFER)
+                .filter(entry -> entry.getBankTransaction().getTransactionType() == TransactionType.TRANSFER
+                        || entry.getBankTransaction().getTransactionType() == TransactionType.ACCOUNT_CLOSING_PAYOUT)
                 .toList();
 
         List<TransferParty> transferParties = transferEntries.isEmpty()

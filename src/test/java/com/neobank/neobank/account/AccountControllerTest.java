@@ -42,6 +42,9 @@ class AccountControllerTest {
     private AccountService accountService;
 
     @MockitoBean
+    private AccountClosingService accountClosingService;
+
+    @MockitoBean
     private JwtDecoder jwtDecoder;
 
     @Test
