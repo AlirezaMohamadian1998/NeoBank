@@ -15,6 +15,7 @@ import com.neobank.neobank.fx.dto.FxRateLockResponse;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
 import com.neobank.neobank.idempotency.RequestHasher;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.LedgerPostingService;
@@ -163,6 +164,8 @@ class CreditCardBalanceServiceRepaymentTest {
 
     @Test
     void repayFromAnotherCurrencyDebitsConvertedAmountUsingTheLockedRate() {
+        FxClearingAccountFixtures.stubFxClearingAccounts(internalAccountRepository);
+
         CreditCard creditCard = createCreditCard(CurrencyCode.USD, "600.00");
         Account sourceAccount = createSourceAccount(AccountType.CURRENT, CurrencyCode.TRY, "20000.00");
 

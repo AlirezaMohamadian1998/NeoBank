@@ -10,6 +10,7 @@ import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.creditaccount.CreditStatementService;
 import com.neobank.neobank.fx.FxRateService;
 import com.neobank.neobank.fx.ProviderRateCache;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.TransactionType;
@@ -288,6 +289,13 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.creditedCurrency").value("USD"))
                 .andExpect(jsonPath("$.sourceAccountBalanceAfter").value(0.00))
                 .andExpect(jsonPath("$.creditCardBalanceAfter").value(0.00));
+
+        // the purchase and the repayment exchange the same amounts in opposite directions
+        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.USD))
+                .isEqualByComparingTo("0.00");
+
+        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.TRY))
+                .isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -406,6 +414,12 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.creditedCurrency").value("TRY"))
                 .andExpect(jsonPath("$.destinationAccountBalanceAfter").value(4000.00))
                 .andExpect(jsonPath("$.creditCardBalanceAfter").value(0.00));
+
+        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.USD))
+                .isEqualByComparingTo("100.00");
+
+        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.TRY))
+                .isEqualByComparingTo("-4000.00");
     }
 
     @Test
