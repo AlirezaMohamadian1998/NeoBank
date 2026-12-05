@@ -28,6 +28,12 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -311,6 +317,85 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
         close(merchantAccount, merchantPayout.getAccountNumber(), null, "5".repeat(32), MERCHANT_EMAIL)
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void aPaymentToAMerchantWhoseAccountIsClosingWaitsForTheClosingAndIsRejected() throws Exception {
+        credit(account, "1000.00");
+        savedActiveDebitCard(CARD_REFERENCE, TestCardLimits.generous());
+        Account merchantAccount = savedMerchantAccount(MERCHANT_EMAIL, MERCHANT_ACCOUNT_NUMBER, "3".repeat(32), CurrencyCode.TRY);
+        Account merchantPayout = merchantPayoutAccount(merchantAccount);
+
+        CountDownLatch merchantLocked = new CountDownLatch(1);
+        CountDownLatch paymentSent = new CountDownLatch(1);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+
+        try {
+            // closes the merchant the way the closing service does, and holds its lock while the payment arrives
+            Future<?> closing = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                Account locked = accountRepository.findAndLockById(merchantAccount.getId()).orElseThrow();
+                locked.close(accountRepository.findById(merchantPayout.getId()).orElseThrow());
+                accountRepository.flush();
+                merchantLocked.countDown();
+
+                try {
+                    assertThat(paymentSent.await(20, TimeUnit.SECONDS)).isTrue();
+                    Thread.sleep(1000);
+                } catch(InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+
+            assertThat(merchantLocked.await(20, TimeUnit.SECONDS)).isTrue();
+            paymentSent.countDown();
+
+            purchase(CARD_REFERENCE, MERCHANT_ACCOUNT_NUMBER, "100.00", CurrencyCode.TRY, "4".repeat(32))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.detail").value("Merchant's account is closed"));
+
+            closing.get(20, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(cardAuthorizationRepository.count()).isZero();
+        assertThat(ledgerAccountRepository.findById(account.getLedgerAccount().getId()).orElseThrow().getHeldAmount())
+                .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void twoAccountsClosingIntoEachOtherAtOnceCloseOnlyOne() throws Exception {
+        credit(account, "1000.00");
+        credit(payoutAccount, "500.00");
+
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        try {
+            Future<Integer> first = executor.submit(() -> {
+                start.await();
+                return close(account, payoutAccount.getAccountNumber(), null, "1".repeat(32), customer.getEmail())
+                        .andReturn().getResponse().getStatus();
+            });
+            Future<Integer> second = executor.submit(() -> {
+                start.await();
+                return close(payoutAccount, account.getAccountNumber(), null, "2".repeat(32), customer.getEmail())
+                        .andReturn().getResponse().getStatus();
+            });
+
+            start.countDown();
+
+            assertThat(List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 409);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        // whichever closed paid everything into the other, so no money was lost
+        assertThat(balanceOf(account.getAccountNumber()).add(balanceOf(payoutAccount.getAccountNumber())))
+                .isEqualByComparingTo("1500.00");
+        assertThat(List.of(statusOf(account), statusOf(payoutAccount)))
+                .containsExactlyInAnyOrder(LedgerAccountStatus.ACTIVE, LedgerAccountStatus.CLOSED);
     }
 
     @Test

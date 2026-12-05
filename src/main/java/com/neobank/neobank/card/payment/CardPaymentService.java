@@ -1,5 +1,6 @@
 package com.neobank.neobank.card.payment;
 
+import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.card.Card;
@@ -17,6 +18,7 @@ import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.AccountClosedException;
 import com.neobank.neobank.ledger.LedgerAccount;
+import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
@@ -53,6 +55,8 @@ public class CardPaymentService {
     private final CardRepository cardRepository;
 
     private final AccountRepository accountRepository;
+
+    private final LedgerAccountRepository ledgerAccountRepository;
 
     private final InternalAccountRepository internalAccountRepository;
 
@@ -101,9 +105,7 @@ public class CardPaymentService {
                         ? internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, request.currency())
                         .orElseThrow(() -> new IllegalStateException("Settlement account is not configured for " + request.currency()))
                         .getLedgerAccount()
-                        : accountRepository.findByAccountNumber(request.merchantAccountNumber())
-                        .orElseThrow(() -> new AccountNotFoundException("Merchant's account not found"))
-                        .getLedgerAccount();
+                        : findMerchantLedgerForShare(request.merchantAccountNumber());
 
         if(destinationLedgerAccount.getId().equals(card.getLinkedLedgerAccount().getId())) {
             throw new InvalidCardPaymentException("Merchant's account and the card's funding account cannot be same");
@@ -209,5 +211,14 @@ public class CardPaymentService {
         );
 
         return CardPaymentMapper.toCardAuthorizationResponse(authorization);
+    }
+
+    // closing locks the account row for update, so this shared lock makes a payment and a closing of the merchant wait for each other;
+    // the ledger is read with a lock too, so it shows a closing that committed while this transaction waited
+    private LedgerAccount findMerchantLedgerForShare(String merchantAccountNumber) {
+        Account merchantAccount = accountRepository.findForShareByAccountNumber(merchantAccountNumber)
+                .orElseThrow(() -> new AccountNotFoundException("Merchant's account not found"));
+
+        return ledgerAccountRepository.findForShareById(merchantAccount.getLedgerAccount().getId()).orElseThrow();
     }
 }
