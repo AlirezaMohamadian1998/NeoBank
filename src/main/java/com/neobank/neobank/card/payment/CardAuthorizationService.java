@@ -47,6 +47,8 @@ public class CardAuthorizationService {
 
     private final CardPurchaseDetailsRepository cardPurchaseDetailsRepository;
 
+    private final BankTransactionRepository bankTransactionRepository;
+
     private final AccountRepository accountRepository;
 
     private final CardRepository cardRepository;
@@ -211,6 +213,9 @@ public class CardAuthorizationService {
 
         authorization.capture(purchase, Instant.now(clock));
 
+        // saved before posting: postFxClearing's lookup flushes, and the authorization now points at this purchase
+        bankTransactionRepository.save(purchase);
+
         ledgerPostingService.postDebitFromHold(
                 purchase,
                 authorization.getCard().getLinkedLedgerAccount(),
@@ -226,6 +231,10 @@ public class CardAuthorizationService {
                 amount.multiply(fxInfo == null ? BigDecimal.ONE : fxInfo.getRate(CurrencyContext.DESTINATION))
                         .setScale(2, RoundingMode.HALF_EVEN)
         );
+
+        if(fxInfo != null) {
+            ledgerPostingService.postFxClearing(purchase);
+        }
 
         purchase.complete();
 

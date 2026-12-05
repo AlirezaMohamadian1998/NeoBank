@@ -19,6 +19,7 @@ import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
 import com.neobank.neobank.idempotency.RequestHasher;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
@@ -60,6 +61,9 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class CardPaymentServiceTest {
+
+    @Mock
+    private BankTransactionRepository bankTransactionRepository;
 
     @Mock
     private FxRateService fxRateService;
@@ -120,6 +124,7 @@ class CardPaymentServiceTest {
                 idempotencyService,
                 cardAuthorizationRepository,
                 cardPurchaseDetailsRepository,
+                bankTransactionRepository,
                 accountRepository,
                 cardRepository,
                 creditAccountRepository,
@@ -148,6 +153,8 @@ class CardPaymentServiceTest {
 
     @Test
     void crossCurrencyPurchaseConvertsBothSidesWhenMerchantAccountUsesAnotherCurrency() {
+        FxClearingAccountFixtures.stubFxClearingAccounts(internalAccountRepository);
+
         Customer customer = customer("customer@example.com");
         Customer merchantCustomer = customer("merchant@example.com");
 
@@ -221,11 +228,13 @@ class CardPaymentServiceTest {
         assertThat(merchantAccount.getBalance())
                 .isEqualByComparingTo("85.00");
 
-        verifyNoInteractions(internalAccountRepository);
+        verify(internalAccountRepository, never()).findByPurposeAndCurrency(eq(InternalAccountPurpose.SETTLEMENT), any());
     }
 
     @Test
     void purchaseUsesFxWhenOnlyMerchantAccountCurrencyDiffers() {
+        FxClearingAccountFixtures.stubFxClearingAccounts(internalAccountRepository);
+
         Customer customer = customer("customer@example.com");
         Customer merchantCustomer = customer("merchant@example.com");
 
@@ -303,6 +312,8 @@ class CardPaymentServiceTest {
 
     @Test
     void crossCurrencyPurchaseRoundsConvertedAmountHalfEvenToTwoDecimals() {
+        FxClearingAccountFixtures.stubFxClearingAccounts(internalAccountRepository);
+
         Customer customer = customer("customer@example.com");
 
         Account fundingAccount = createAccount("12".repeat(7), "3".repeat(32), CurrencyCode.TRY, customer, 1L);

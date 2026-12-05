@@ -11,6 +11,7 @@ import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
 import com.neobank.neobank.idempotency.RequestHasher;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.LedgerAccount;
@@ -110,6 +111,8 @@ class CardRefundServiceTest {
 
     @Test
     void crossCurrencyRefundUsesFreshRatesNotThePurchaseSnapshot() {
+        FxClearingAccountFixtures.stubFxClearingAccounts(internalAccountRepository);
+
         Account fundingAccount = createAccount("12".repeat(7), "3".repeat(32), CurrencyCode.TRY, customer("customer@example.com"), 1L);
         Account merchantAccount = createAccount(MERCHANT_ACCOUNT_NUMBER, "4".repeat(32), CurrencyCode.USD, merchantCustomer, 2L);
         fundingAccount.getLedgerAccount().credit(new BigDecimal("1000.00"));

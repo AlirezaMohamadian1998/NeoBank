@@ -7,6 +7,7 @@ import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.card.support.TestCardLimits;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.ProviderRateCache;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.TransactionStatus;
@@ -330,6 +331,13 @@ class CardRefundIntegrationTest extends CardIntegrationTestSupport {
 
         assertThat(balanceOf(MERCHANT_USD_ACCOUNT_NUMBER))
                 .isEqualByComparingTo("0.00");
+
+        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.USD))
+                .isEqualByComparingTo("0.00");
+
+        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.TRY))
+                .as("the refund paid out 25.00 TRY more than the purchase took in")
+                .isEqualByComparingTo("-25.00");
     }
 
     private String purchase(String merchantAccountNumber, String amount, CurrencyCode currency) throws Exception {

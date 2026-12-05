@@ -12,6 +12,7 @@ import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.FxProviderUnavailableException;
 import com.neobank.neobank.fx.ProviderRateCache;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -253,6 +254,12 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
         assertThat(internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.USD).orElseThrow().getBalance())
                 .isEqualByComparingTo("10000.00");
 
+        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.TRY))
+                .isEqualByComparingTo("4000.00");
+
+        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.USD))
+                .isEqualByComparingTo("-100.00");
+
         transactionTemplate.executeWithoutResult(status -> {
             CardAuthorization authorization = cardAuthorizationRepository.findByReference(response.authorizationReference())
                     .orElseThrow();
@@ -280,9 +287,11 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
 
             assertThat(savedTransaction.getEntries())
                     .extracting(LedgerEntry::getDirection, LedgerEntry::getCurrency, LedgerEntry::getAmount)
-                    .containsExactlyInAnyOrder(
+                    .containsExactly(
                             tuple(EntryDirection.DEBIT, CurrencyCode.TRY, new BigDecimal("4000.00")),
-                            tuple(EntryDirection.CREDIT, CurrencyCode.USD, new BigDecimal("100.00"))
+                            tuple(EntryDirection.CREDIT, CurrencyCode.USD, new BigDecimal("100.00")),
+                            tuple(EntryDirection.DEBIT, CurrencyCode.USD, new BigDecimal("100.00")),
+                            tuple(EntryDirection.CREDIT, CurrencyCode.TRY, new BigDecimal("4000.00"))
                     );
         });
     }
