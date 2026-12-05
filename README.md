@@ -21,7 +21,7 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 - Per-transaction and daily card spending limits, with bank defaults and maximums per currency that customers can adjust
 - Paginated and filterable transaction history for current accounts, credit cards, and single cards, plus the lines of each credit card statement and the repayment schedule of each loan
 - A detail view of every transaction from the viewer's side: the counterparty of a transfer, the card behind a purchase, the installment behind a loan repayment, the breakdown of a loan payoff, and the statement behind a credit card charge, and the period and per-tier breakdown of a savings interest payment
-- Double-entry ledger postings with internal settlement accounts
+- Double-entry ledger postings with internal settlement accounts, where every currency balances on its own: cross-currency movements go through a per-currency FX clearing account
 - Idempotent money-movement and card requests
 - Optimistic concurrency control with automatic retries and transactional rollback guarantees, plus pessimistic locks so a purchase can be refunded only once and an authorization captured, released, or expired only once
 - Database versioning with Flyway
@@ -33,14 +33,16 @@ NeoBank is a Spring Boot monolith organized by feature.
 
 - Operation-specific services coordinate deposits, withdrawals, transfers, card payments, captures and releases, card refunds, credit card repayments and payouts, and credit account closings.
 - `LedgerPostingService` is the central boundary for balance changes and ledger-entry creation.
-- A `BankTransaction` groups its ledger entries and can complete only when its postings are balanced.
+- A `BankTransaction` groups its ledger entries and can complete only when debits equal credits in every currency.
 - Internal settlement accounts provide the bank side of deposits, withdrawals, and external card purchases.
+- A cross-currency transaction posts four entries. The customer side is posted as before, one entry in each currency, and `LedgerPostingService.postFxClearing` then offsets each currency against the internal FX clearing account in that currency. A EUR to USD transfer of 100 EUR at 1.08 debits the source 100 EUR and credits the FX clearing account 100 EUR, then debits the FX clearing account 108 USD and credits the target 108 USD.
+- FX clearing accounts are `LIABILITY` ledger accounts with no minimum, so a clearing balance shows the bank's open position in that currency: positive when the bank took in more of it than it paid out, negative when it paid out more. Customer views and statements never show clearing entries.
 - Idempotency records store a hash of a canonical request and a reference to the original result, so retries replay instead of repeating.
 - Ledger accounts use `@Version`, and conflicting writes are retried with Spring's `@Retryable`.
 - Cross-currency transactions store an FX snapshot of the rates used.
 - A refund is a new transaction with its own ledger entries; the original purchase keeps its entries and only moves from `COMPLETED` to `REFUNDED`.
 - Debit and credit cards share a `Card` base class. Purchases and refunds work on any card through its linked ledger account: a debit card's funding account, or a credit card's credit account.
-- Every ledger account has an optional minimum and maximum balance. The minimum is enforced on every posting and by a database check; a current account, a loan, and the internal accounts have a minimum of 0. The maximum is a spending limit: only customer spending is checked against it, so bank charges such as interest and late fees can go over it.
+- Every ledger account has an optional minimum and maximum balance. The minimum is enforced on every posting and by a database check; a current account, a loan, and the internal accounts other than FX clearing have a minimum of 0. The maximum is a spending limit: only customer spending is checked against it, so bank charges such as interest and late fees can go over it.
 - A credit account owns an `ASSET` ledger account: the bank is owed what the customer spends. Its ledger account has no minimum, which is how a credit balance (a negative balance) is stored, and the credit limit is its maximum.
 - One spending check on the ledger account covers every card: how much it can still spend is the balance above the minimum for a current account, and the room below the maximum for a credit account. Going past it is `Insufficient funds` or `Credit limit exceeded`.
 - A hold is a reserved amount on the ledger account (`held_amount`), not a posting. What a ledger account can still spend leaves holds out, a debit can't use held money, and a ledger account with holds can't be closed. Money coming in, such as a credit card repayment, ignores holds.
@@ -593,6 +595,7 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 - A loan's rate depends only on its currency and term, not on the customer.
 - A failed loan collection isn't reported to the customer; there are no email or app notifications.
 - Savings interest is paid gross: no withholding tax.
+- The FX clearing balances are not revalued and no FX profit or loss is booked: rounding and rate changes, such as a refund at a worse rate than its purchase, simply stay in the clearing balances. Cross-currency transactions from before the clearing accounts existed keep their two entries.
 - Savings rates are per currency, not per customer or account, and time deposits aren't supported.
 - Cents lost when a savings interest line is rounded down aren't carried over.
 - A rate schedule can't be back-dated; the database doesn't check it, and the code relies on it.
