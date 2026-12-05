@@ -189,6 +189,10 @@ public class DepositService {
                         .setScale(2, RoundingMode.HALF_EVEN)
         );
 
+        if(fxInfo != null) {
+            ledgerPostingService.postFxClearing(bankTransaction);
+        }
+
         bankTransaction.complete();
         var savedTransaction = bankTransactionRepository.save(bankTransaction);
 

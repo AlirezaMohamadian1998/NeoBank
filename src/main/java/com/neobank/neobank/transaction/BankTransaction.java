@@ -13,7 +13,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 @Entity
 @Getter
@@ -44,6 +46,7 @@ public class BankTransaction extends BaseEntity {
     private String note;
 
     @OneToMany(mappedBy = "bankTransaction", fetch = FetchType.LAZY, cascade = CascadeType.PERSIST)
+    @OrderBy("id")
     private List<LedgerEntry> entries;
 
     @OneToOne(fetch = FetchType.LAZY, cascade = CascadeType.PERSIST)
@@ -222,6 +225,10 @@ public class BankTransaction extends BaseEntity {
             throw new IllegalStateException("Credit entry amount does not match the expected amount");
         }
 
+        if (getNetAmountsByCurrency().values().stream().anyMatch(netAmount -> netAmount.signum() != 0)) {
+            throw new IllegalStateException("Debits and credits must balance in every currency");
+        }
+
         status = TransactionStatus.COMPLETED;
     }
 
@@ -237,6 +244,21 @@ public class BankTransaction extends BaseEntity {
         status = TransactionStatus.REFUNDED;
     }
 
+    // Debits minus credits per currency, in CurrencyCode order; a balanced currency nets to zero.
+    public Map<CurrencyCode, BigDecimal> getNetAmountsByCurrency() {
+        Map<CurrencyCode, BigDecimal> netAmounts = new EnumMap<>(CurrencyCode.class);
+
+        for (LedgerEntry entry : entries) {
+            BigDecimal signedAmount = entry.getDirection() == EntryDirection.DEBIT
+                    ? entry.getAmount()
+                    : entry.getAmount().negate();
+
+            netAmounts.merge(entry.getCurrency(), signedAmount, BigDecimal::add);
+        }
+
+        return netAmounts;
+    }
+
     private FxRate getFxRate(FxInfo fxInfo, CurrencyContext currencyContext) {
         return fxInfo.getRates()
                 .stream()
@@ -245,6 +267,7 @@ public class BankTransaction extends BaseEntity {
                 .orElseThrow();
     }
 
+    // First match by id: customer and merchant legs are posted before the FX clearing legs.
     public LedgerEntry getEntry(EntryDirection direction) {
         return entries.stream()
                 .filter(entry -> entry.getDirection() == direction)

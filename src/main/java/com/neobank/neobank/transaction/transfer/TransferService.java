@@ -178,6 +178,10 @@ public class TransferService {
                         .setScale(2, RoundingMode.HALF_EVEN)
         );
 
+        if(isCrossCurrency) {
+            ledgerPostingService.postFxClearing(bankTransaction);
+        }
+
         bankTransaction.complete();
         var savedTransaction = bankTransactionRepository.save(bankTransaction);
 

@@ -1,5 +1,6 @@
 package com.neobank.neobank.transaction.history;
 
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccountType;
@@ -444,6 +445,7 @@ class LedgerEntrySpecificationsIntegrationTest {
         );
 
         withdrawalTransaction.addFxInfo(fxInfo);
+        FxClearingAccountFixtures.addFxClearingEntries(withdrawalTransaction, currency -> ledgerAccountRepository.save(FxClearingAccountFixtures.fxClearingLedger(currency)));
         withdrawalTransaction.complete();
 
         transactionRepository.saveAll(List.of(depositTransaction, withdrawalTransaction));

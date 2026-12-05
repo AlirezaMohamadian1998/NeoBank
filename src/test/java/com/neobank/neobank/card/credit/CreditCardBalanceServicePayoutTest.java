@@ -15,6 +15,8 @@ import com.neobank.neobank.fx.dto.FxRateLockResponse;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
 import com.neobank.neobank.idempotency.RequestHasher;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
+import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
@@ -42,6 +44,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class CreditCardBalanceServicePayoutTest {
+
+    @Mock
+    private InternalAccountRepository internalAccountRepository;
 
     private static final String EMAIL = "customer@example.com";
 
@@ -83,7 +88,7 @@ class CreditCardBalanceServicePayoutTest {
                 creditCardRepository,
                 accountRepository,
                 bankTransactionRepository,
-                new LedgerPostingService(referenceGenerator),
+                new LedgerPostingService(referenceGenerator, internalAccountRepository),
                 idempotencyService,
                 requestHasher,
                 referenceGenerator,
@@ -144,6 +149,8 @@ class CreditCardBalanceServicePayoutTest {
 
     @Test
     void payOutToAnotherCurrencyCreditsConvertedAmountUsingTheLockedRate() {
+        FxClearingAccountFixtures.stubFxClearingAccounts(internalAccountRepository);
+
         CreditCard creditCard = createCreditCardWithBalance(CurrencyCode.USD, "-100.00");
         Account destinationAccount = createDestinationAccount(AccountType.CURRENT, CurrencyCode.TRY, "1000.00");
 

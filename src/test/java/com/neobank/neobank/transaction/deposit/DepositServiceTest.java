@@ -11,6 +11,7 @@ import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
 import com.neobank.neobank.idempotency.RequestHasher;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
@@ -71,7 +72,7 @@ class DepositServiceTest {
 
     @BeforeEach
     void setUp() {
-        LedgerPostingService ledgerPostingService = new LedgerPostingService(referenceGenerator);
+        LedgerPostingService ledgerPostingService = new LedgerPostingService(referenceGenerator, internalAccountRepository);
         depositService = new DepositService(
                 accountRepository,
                 bankTransactionRepository,
@@ -197,6 +198,7 @@ class DepositServiceTest {
                 account.getLedgerAccount()
         );
 
+        FxClearingAccountFixtures.addFxClearingEntries(bankTransaction, FxClearingAccountFixtures::fxClearingLedger);
         bankTransaction.complete();
 
         IdempotencyRecord idempotencyRecord = IdempotencyRecord.createNew(

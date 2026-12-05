@@ -25,6 +25,7 @@ import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerRepository;
 import com.neobank.neobank.fx.FxProviderRates;
 import com.neobank.neobank.idempotency.IdempotencyRecordRepository;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
@@ -154,6 +155,8 @@ public abstract class CardIntegrationTestSupport {
         internalAccountRepository.deleteAll();
         ledgerAccountRepository.deleteAll();
         customerRepository.deleteAll();
+
+        FxClearingAccountFixtures.createFxClearingAccounts(internalAccountRepository);
 
         customer = customerRepository.save(
                 Customer.createNew(

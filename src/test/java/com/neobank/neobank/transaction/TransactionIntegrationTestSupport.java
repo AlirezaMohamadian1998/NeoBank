@@ -14,6 +14,7 @@ import com.neobank.neobank.creditaccount.CreditStatementRepository;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerRepository;
 import com.neobank.neobank.idempotency.IdempotencyRecordRepository;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
@@ -153,6 +154,8 @@ public abstract class TransactionIntegrationTestSupport {
                 InternalAccountPurpose.SETTLEMENT,
                 internalLedgerAccountUSD
         ));
+
+        FxClearingAccountFixtures.createFxClearingAccounts(internalAccountRepository);
     }
 
     protected void creditAndSave(Account account, BigDecimal amount) {

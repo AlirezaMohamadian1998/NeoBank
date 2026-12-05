@@ -238,6 +238,10 @@ public class CardRefundService {
                 ).setScale(2, RoundingMode.HALF_EVEN)
         );
 
+        if(isCrossCurrency) {
+            ledgerPostingService.postFxClearing(refundTransaction);
+        }
+
         refundTransaction.complete();
         purchaseTransaction.markRefunded();
 

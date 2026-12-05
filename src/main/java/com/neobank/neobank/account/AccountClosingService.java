@@ -233,6 +233,10 @@ public class AccountClosingService {
         ledgerPostingService.post(payout, account.getLedgerAccount(), EntryDirection.DEBIT, amount);
         ledgerPostingService.post(payout, payoutAccount.getLedgerAccount(), EntryDirection.CREDIT, creditedAmount);
 
+        if(fxInfo != null) {
+            ledgerPostingService.postFxClearing(payout);
+        }
+
         payout.complete();
 
         return bankTransactionRepository.save(payout);

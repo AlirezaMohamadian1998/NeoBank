@@ -7,6 +7,7 @@ import com.neobank.neobank.card.support.TestCardLimits;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.FxRateService;
 import com.neobank.neobank.fx.ProviderRateCache;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.loan.Loan;
 import com.neobank.neobank.shared.MutableClock;
@@ -131,6 +132,8 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.payout.fxRate").exists());
 
         assertThat(balanceOf(usdAccount.getAccountNumber())).isEqualByComparingTo("100.00");
+        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.TRY)).isEqualByComparingTo("4000.00");
+        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.USD)).isEqualByComparingTo("-100.00");
     }
 
     @Test
@@ -206,6 +209,28 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
         assertThat(replay).isEqualTo(first);
         assertThat(bankTransactionRepository.count()).isOne();
         assertThat(balanceOf(payoutAccount.getAccountNumber())).isEqualByComparingTo("1000.00");
+    }
+
+    @Test
+    void replayOfAPayoutInAnotherCurrencyReturnsTheCustomerLegsNotTheClearingLegs() throws Exception {
+        Account usdAccount = accountRepository.save(
+                TestFixtures.currentAccount("12345678900989", "d".repeat(32), customer, CurrencyCode.USD));
+        credit(account, "4000.00");
+        given(providerRateCache.getLatestRates()).willReturn(usdBasedRates("40.00"));
+        String lockId = fxRateService.createRateLock(CurrencyCode.TRY, customer.getEmail()).lockId();
+
+        String first = close(account, usdAccount.getAccountNumber(), lockId, "1".repeat(32), customer.getEmail())
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        close(account, usdAccount.getAccountNumber(), lockId, "1".repeat(32), customer.getEmail())
+                .andExpect(status().isOk())
+                .andExpect(content().json(first))
+                .andExpect(jsonPath("$.payout.debitedCurrency").value("TRY"))
+                .andExpect(jsonPath("$.payout.creditedCurrency").value("USD"));
+
+        assertThat(balanceOf(usdAccount.getAccountNumber())).isEqualByComparingTo("100.00");
+        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.TRY)).isEqualByComparingTo("4000.00");
     }
 
     @Test

@@ -12,6 +12,8 @@ import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
 import com.neobank.neobank.idempotency.RequestHasher;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
+import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -44,6 +46,9 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class TransferServiceTest {
+
+    @Mock
+    private InternalAccountRepository internalAccountRepository;
 
     private static final String SOURCE_LEDGER_REFERENCE = "1f3c8a21d9e64b5fa2c17e9084bd6a35";
     private static final String DESTINATION_LEDGER_REFERENCE = "2f3c8a21d9e64b5fa2c17e9084bd6a36";
@@ -78,7 +83,7 @@ class TransferServiceTest {
 
     @BeforeEach
     void setUp() {
-        LedgerPostingService ledgerPostingService = new LedgerPostingService(referenceGenerator);
+        LedgerPostingService ledgerPostingService = new LedgerPostingService(referenceGenerator, internalAccountRepository);
         transferService = new TransferService(
                 bankTransactionRepository,
                 referenceGenerator,
@@ -562,6 +567,7 @@ class TransferServiceTest {
                 destinationAccount.getLedgerAccount()
         );
 
+        FxClearingAccountFixtures.addFxClearingEntries(transaction, FxClearingAccountFixtures::fxClearingLedger);
         transaction.complete();
 
         ReflectionTestUtils.setField(sourceAccount.getLedgerAccount(), "id", 1L);

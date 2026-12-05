@@ -7,6 +7,7 @@ import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.FxProviderRates;
 import com.neobank.neobank.fx.dto.FxRateLockResponse;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.CurrencyContext;
@@ -285,7 +286,13 @@ class TransferApiIntegrationTest extends TransactionApiIntegrationTestSupport {
                 .isOne();
 
         assertThat(ledgerEntryRepository.count())
-                .isEqualTo(2);
+                .isEqualTo(4);
+
+        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.TRY))
+                .isEqualByComparingTo(new BigDecimal("20000.00"));
+
+        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.EUR))
+                .isEqualByComparingTo(new BigDecimal("-425.00"));
 
         TransferResponse response = objectMapper.readValue(mvcResult.getResponse().getContentAsString(), TransferResponse.class);
 
@@ -295,11 +302,13 @@ class TransferApiIntegrationTest extends TransactionApiIntegrationTestSupport {
 
         LedgerEntry sourceEntry = entries.stream()
                 .filter(entry -> entry.getDirection() == EntryDirection.DEBIT)
+                .filter(entry -> entry.getLedgerAccount().getId().equals(sourceAccount.getLedgerAccount().getId()))
                 .findFirst()
                 .orElseThrow();
 
         LedgerEntry targetEntry = entries.stream()
                 .filter(entry -> entry.getDirection() == EntryDirection.CREDIT)
+                .filter(entry -> entry.getLedgerAccount().getId().equals(targetAccount.getLedgerAccount().getId()))
                 .findFirst()
                 .orElseThrow();
 

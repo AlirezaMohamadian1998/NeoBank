@@ -11,6 +11,8 @@ import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
 import com.neobank.neobank.idempotency.RequestHasher;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
+import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerPostingService;
@@ -43,6 +45,9 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class CardRefundServiceTest {
+
+    @Mock
+    private InternalAccountRepository internalAccountRepository;
 
     private static final String IDEMPOTENCY_KEY = "1".repeat(32);
     private static final String PURCHASE_REFERENCE = "6".repeat(32);
@@ -88,7 +93,7 @@ class CardRefundServiceTest {
     @BeforeEach
     void setUp() {
         cardRefundService = new CardRefundService(
-                new LedgerPostingService(referenceGenerator),
+                new LedgerPostingService(referenceGenerator, internalAccountRepository),
                 fxRateService,
                 idempotencyService,
                 bankTransactionRepository,
@@ -106,6 +111,8 @@ class CardRefundServiceTest {
 
     @Test
     void crossCurrencyRefundUsesFreshRatesNotThePurchaseSnapshot() {
+        FxClearingAccountFixtures.stubFxClearingAccounts(internalAccountRepository);
+
         Account fundingAccount = createAccount("12".repeat(7), "3".repeat(32), CurrencyCode.TRY, customer("customer@example.com"), 1L);
         Account merchantAccount = createAccount(MERCHANT_ACCOUNT_NUMBER, "4".repeat(32), CurrencyCode.USD, merchantCustomer, 2L);
         fundingAccount.getLedgerAccount().credit(new BigDecimal("1000.00"));
@@ -372,6 +379,7 @@ class CardRefundServiceTest {
                 merchantLedgerAccount
         );
 
+        FxClearingAccountFixtures.addFxClearingEntries(transaction, FxClearingAccountFixtures::fxClearingLedger);
         transaction.complete();
 
         return CardPurchaseDetails.createNew(

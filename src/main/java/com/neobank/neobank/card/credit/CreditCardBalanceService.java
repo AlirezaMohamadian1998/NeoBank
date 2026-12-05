@@ -322,6 +322,10 @@ public class CreditCardBalanceService {
                 amount
         );
 
+        if(fxInfo != null) {
+            ledgerPostingService.postFxClearing(bankTransaction);
+        }
+
         bankTransaction.complete();
 
         return bankTransactionRepository.save(bankTransaction);
@@ -392,6 +396,10 @@ public class CreditCardBalanceService {
                                 : fxInfo.getRate(CurrencyContext.DESTINATION)
                 ).setScale(2, RoundingMode.HALF_EVEN)
         );
+
+        if(fxInfo != null) {
+            ledgerPostingService.postFxClearing(bankTransaction);
+        }
 
         bankTransaction.complete();
 

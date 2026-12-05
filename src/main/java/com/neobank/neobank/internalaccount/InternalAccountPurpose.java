@@ -10,7 +10,8 @@ public enum InternalAccountPurpose {
     SETTLEMENT(LedgerAccountType.ASSET),
     INTEREST_INCOME(LedgerAccountType.INCOME),
     FEE_INCOME(LedgerAccountType.INCOME),
-    INTEREST_EXPENSE(LedgerAccountType.EXPENSE);
+    INTEREST_EXPENSE(LedgerAccountType.EXPENSE),
+    FX_CLEARING(LedgerAccountType.LIABILITY);
 
     private final LedgerAccountType ledgerType;
 }
