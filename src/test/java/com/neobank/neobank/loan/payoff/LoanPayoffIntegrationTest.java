@@ -352,6 +352,18 @@ class LoanPayoffIntegrationTest extends TransactionApiIntegrationTestSupport {
     }
 
     @Test
+    void frozenAccountCannotPayOffTheLoanEvenWithTooLittleMoney() throws Exception {
+        today("2026-01-20T10:00:00Z");
+        freezeAndSave(reloaded(usdAccount).getLedgerAccount());
+
+        payOff(quoteId(), null, IDEMPOTENCY_KEY)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Account frozen"));
+
+        assertThat(loanLedgerStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
+    }
+
+    @Test
     void heldMoneyCannotPayOffTheLoan() throws Exception {
         today("2026-01-20T10:00:00Z");
         creditAndSave(reloaded(usdAccount), new BigDecimal("1000.00"));

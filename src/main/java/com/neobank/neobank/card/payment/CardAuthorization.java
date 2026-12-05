@@ -133,7 +133,7 @@ public class CardAuthorization extends BaseEntity {
                 .setScale(2, RoundingMode.HALF_EVEN);
     }
 
-    // The purchase is created for the captured amount and stays pending here: its entries are posted after the hold is released.
+    // The purchase is created for the captured amount and stays pending here: posting its debit releases the hold.
     public void capture(BankTransaction purchase, Instant now) {
         if(purchase == null
                 || purchase.getTransactionType() != TransactionType.CARD_PURCHASE
@@ -154,7 +154,6 @@ public class CardAuthorization extends BaseEntity {
             );
         }
 
-        card.getLinkedLedgerAccount().releaseHold(getHeldAmount());
         purchaseTransaction = purchase;
         status = CardAuthorizationStatus.CAPTURED;
     }

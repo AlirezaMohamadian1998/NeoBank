@@ -5,6 +5,7 @@ import com.neobank.neobank.idempotency.IdempotencyRecord;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.RequestHasher;
 import com.neobank.neobank.ledger.InsufficientFundsException;
+import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.loan.Loan;
 import com.neobank.neobank.loan.LoanInstallment;
@@ -68,7 +69,8 @@ public class LoanCollectionService {
         Loan loan = loanRepository.findAndLockById(loanId)
                 .orElseThrow(() -> new IllegalArgumentException("Loan not found"));
 
-        if(loan.getStatus() == LoanStatus.PAID_OFF) {
+        // a frozen repayment account counts as a missed collection, like a short balance
+        if(loan.getStatus() == LoanStatus.PAID_OFF || loan.getRepaymentAccount().getStatus() == LedgerAccountStatus.FROZEN) {
             return;
         }
 
@@ -128,6 +130,8 @@ public class LoanCollectionService {
         BigDecimal total = installmentsToPay.stream()
                 .map(installment -> getAmountToCollect(installment, today))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        loan.getRepaymentAccount().getLedgerAccount().ensureCanDebit();
 
         if(loan.getRepaymentAccount().getAvailableBalance().compareTo(total) < 0) {
             throw new InsufficientFundsException();

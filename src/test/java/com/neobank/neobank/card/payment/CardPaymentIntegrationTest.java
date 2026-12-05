@@ -1,6 +1,7 @@
 package com.neobank.neobank.card.payment;
 
 import com.neobank.neobank.account.Account;
+import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
@@ -8,6 +9,7 @@ import com.neobank.neobank.card.payment.dto.CardAuthorizationResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.card.support.TestCardLimits;
 import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.fx.FxProviderUnavailableException;
 import com.neobank.neobank.fx.ProviderRateCache;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
 import com.neobank.neobank.internalaccount.InternalAccount;
@@ -368,6 +370,54 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
 
         assertThat(idempotencyRecordRepository.count())
                 .isOne();
+    }
+
+    @Test
+    void replayAfterTheAccountIsFrozenReturnsTheOriginalPurchase() throws Exception {
+        CardPurchaseRequest request = new CardPurchaseRequest(null, CurrencyCode.TRY, new BigDecimal("250.00"), null, "Test merchant");
+
+        String firstBody = purchase("2".repeat(32), request, "1".repeat(32), customer.getEmail())
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        freezeAndSave(account.getLedgerAccount());
+
+        String replayBody = purchase("2".repeat(32), request, "1".repeat(32), customer.getEmail())
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(objectMapper.readValue(replayBody, CardAuthorizationResponse.class))
+                .isEqualTo(objectMapper.readValue(firstBody, CardAuthorizationResponse.class));
+        assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("9750.00");
+    }
+
+    @Test
+    void frozenAccountIsReportedEvenWhenTheFxProviderIsDown() throws Exception {
+        savedMerchantAccount("merchant@example.com", "98".repeat(7), "3".repeat(32), CurrencyCode.USD);
+        freezeAndSave(account.getLedgerAccount());
+
+        given(providerRateCache.getLatestRates())
+                .willThrow(new FxProviderUnavailableException("Provider is down"));
+
+        purchase("2".repeat(32), "98".repeat(7), "100.00", CurrencyCode.USD, "1".repeat(32))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Account frozen"));
+    }
+
+    @Test
+    void paymentToAClosedMerchantAccountIsRejectedBeforeAnythingIsHeld() throws Exception {
+        Account merchantAccount = savedMerchantAccount("merchant@example.com", "98".repeat(7), "3".repeat(32), CurrencyCode.TRY);
+        Account merchantPayoutAccount = accountRepository.save(
+                Account.createNew("97".repeat(7), "4".repeat(32), "merchant", AccountType.CURRENT, merchantAccount.getCustomer(), CurrencyCode.TRY));
+        closeAndSave(merchantAccount, merchantPayoutAccount);
+
+        purchase("2".repeat(32), "98".repeat(7), "100.00", CurrencyCode.TRY, "1".repeat(32))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Account closed"))
+                .andExpect(jsonPath("$.detail").value("Merchant's account is closed"));
+
+        assertThat(cardAuthorizationRepository.count()).isZero();
+        assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("10000.00");
     }
 
     @Test

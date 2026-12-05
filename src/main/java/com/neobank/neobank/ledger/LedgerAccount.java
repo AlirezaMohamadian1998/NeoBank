@@ -97,8 +97,9 @@ public class LedgerAccount extends BaseEntity {
         );
     }
 
+    // a frozen account still takes money in
     public BigDecimal credit(BigDecimal amount) {
-        ensureActive();
+        ensureNotClosed();
         amount = validateAndNormalizeAmount(amount);
 
         return switch (type) {
@@ -108,13 +109,9 @@ public class LedgerAccount extends BaseEntity {
     }
 
     public BigDecimal debit(BigDecimal amount) {
-        ensureActive();
-        amount = validateAndNormalizeAmount(amount);
+        ensureCanDebit();
 
-        return switch (type) {
-            case ASSET, EXPENSE -> increase(amount);
-            case LIABILITY, INCOME -> decrease(amount, heldAmount);
-        };
+        return applyDebit(validateAndNormalizeAmount(amount));
     }
 
     public Optional<BigDecimal> getAvailableToSpend() {
@@ -140,8 +137,14 @@ public class LedgerAccount extends BaseEntity {
         };
     }
 
+    // lets callers reject a debit before doing any work for it
+    public void ensureCanDebit() {
+        ensureNotClosed();
+        ensureNotFrozen();
+    }
+
     public void hold(BigDecimal amount) {
-        ensureActive();
+        ensureCanDebit();
         ensureCanSpend(amount);
 
         heldAmount = heldAmount.add(amount.setScale(2, RoundingMode.UNNECESSARY));
@@ -157,8 +160,44 @@ public class LedgerAccount extends BaseEntity {
         heldAmount = heldAmount.subtract(amount);
     }
 
+    // spends money a hold reserved, so the debit can never be larger than that hold;
+    // the money was reserved before any freeze, so a freeze does not stop it
+    public BigDecimal debitFromHold(BigDecimal heldAmount, BigDecimal debitAmount) {
+        ensureNotClosed();
+        heldAmount = validateAndNormalizeAmount(heldAmount);
+        debitAmount = validateAndNormalizeAmount(debitAmount);
+
+        if (debitAmount.compareTo(heldAmount) > 0) {
+            throw new IllegalArgumentException("Debit amount exceeds the held amount");
+        }
+
+        releaseHold(heldAmount);
+        return applyDebit(debitAmount);
+    }
+
+    public void freeze() {
+        ensureNotClosed();
+
+        if (status != LedgerAccountStatus.ACTIVE) {
+            throw new InvalidAccountStatusTransitionException("Only active accounts can be frozen");
+        }
+
+        status = LedgerAccountStatus.FROZEN;
+    }
+
+    public void unfreeze() {
+        ensureNotClosed();
+
+        if (status != LedgerAccountStatus.FROZEN) {
+            throw new InvalidAccountStatusTransitionException("Only frozen accounts can be unfrozen");
+        }
+
+        status = LedgerAccountStatus.ACTIVE;
+    }
+
     public void close() {
-        ensureActive();
+        ensureNotClosed();
+        ensureNotFrozen();
 
         if (balance.compareTo(BigDecimal.ZERO) != 0) {
             throw new IllegalStateException("Ledger account cannot be closed with a non-zero balance");
@@ -169,6 +208,13 @@ public class LedgerAccount extends BaseEntity {
         }
 
         status = LedgerAccountStatus.CLOSED;
+    }
+
+    private BigDecimal applyDebit(BigDecimal amount) {
+        return switch (type) {
+            case ASSET, EXPENSE -> increase(amount);
+            case LIABILITY, INCOME -> decrease(amount, heldAmount);
+        };
     }
 
     private BigDecimal increase(BigDecimal amount) {
@@ -186,9 +232,15 @@ public class LedgerAccount extends BaseEntity {
         return balance;
     }
 
-    private void ensureActive() {
-        if (status != LedgerAccountStatus.ACTIVE) {
-            throw new IllegalStateException("Ledger account is not active");
+    public void ensureNotClosed() {
+        if (status == LedgerAccountStatus.CLOSED) {
+            throw new AccountClosedException("Account is closed");
+        }
+    }
+
+    private void ensureNotFrozen() {
+        if (status == LedgerAccountStatus.FROZEN) {
+            throw new AccountFrozenException();
         }
     }
 

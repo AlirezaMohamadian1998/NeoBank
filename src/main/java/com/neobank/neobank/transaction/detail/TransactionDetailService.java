@@ -113,7 +113,7 @@ public class TransactionDetailService {
         TransactionSummary summary = TransactionDetailMapper.toSummary(transaction, entries);
 
         return switch(transaction.getTransactionType()) {
-            case TRANSFER -> {
+            case TRANSFER, ACCOUNT_CLOSING_PAYOUT -> {
                 LedgerEntry debitEntry = transaction.getEntry(EntryDirection.DEBIT);
 
                 // The sender (also on a transfer between own accounts) sees the recipient; the recipient sees the sender.

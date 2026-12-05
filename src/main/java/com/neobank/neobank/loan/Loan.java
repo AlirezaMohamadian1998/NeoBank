@@ -194,6 +194,8 @@ public class Loan extends BaseEntity {
         if(account.getCurrency() != getCurrency()) {
             throw new InvalidRepaymentAccountException("The repayment account must use the loan currency " + getCurrency());
         }
+
+        account.getLedgerAccount().ensureCanDebit();
     }
 
     public List<LoanInstallment> getInstallments() {

@@ -1,5 +1,6 @@
 package com.neobank.neobank.loan;
 
+import com.neobank.neobank.account.Account;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.transaction.BankTransaction;
@@ -49,6 +50,8 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
     Optional<Loan> findByPayoffTransaction(BankTransaction payoffTransaction);
 
     long countByCustomerAndLedgerAccount_Status(Customer customer, LedgerAccountStatus status);
+
+    boolean existsByRepaymentAccountAndLedgerAccount_Status(Account repaymentAccount, LedgerAccountStatus status);
 
     @Query("""
             select count(installment) > 0 from LoanInstallment installment

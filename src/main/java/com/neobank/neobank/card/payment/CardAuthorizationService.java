@@ -211,10 +211,10 @@ public class CardAuthorizationService {
 
         authorization.capture(purchase, Instant.now(clock));
 
-        ledgerPostingService.post(
+        ledgerPostingService.postDebitFromHold(
                 purchase,
                 authorization.getCard().getLinkedLedgerAccount(),
-                EntryDirection.DEBIT,
+                authorization.getHeldAmount(),
                 amount.multiply(fxInfo == null ? BigDecimal.ONE : fxInfo.getRate(CurrencyContext.SOURCE))
                         .setScale(2, RoundingMode.HALF_EVEN)
         );

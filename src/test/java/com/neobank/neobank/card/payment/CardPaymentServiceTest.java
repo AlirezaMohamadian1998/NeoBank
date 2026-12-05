@@ -22,6 +22,7 @@ import com.neobank.neobank.idempotency.RequestHasher;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
+import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.ledger.LedgerPostingService;
@@ -79,6 +80,9 @@ class CardPaymentServiceTest {
     private AccountRepository accountRepository;
 
     @Mock
+    private LedgerAccountRepository ledgerAccountRepository;
+
+    @Mock
     private InternalAccountRepository internalAccountRepository;
 
     @Mock
@@ -131,6 +135,7 @@ class CardPaymentServiceTest {
                 cardAuthorizationService,
                 cardRepository,
                 accountRepository,
+                ledgerAccountRepository,
                 internalAccountRepository,
                 requestHasher,
                 objectMapper,
@@ -171,8 +176,10 @@ class CardPaymentServiceTest {
         given(cardRepository.findByCardReference("2".repeat(32)))
                 .willReturn(Optional.of(debitCard));
 
-        given(accountRepository.findByAccountNumber("98".repeat(7)))
+        given(accountRepository.findForShareByAccountNumber("98".repeat(7)))
                 .willReturn(Optional.of(merchantAccount));
+        given(ledgerAccountRepository.findForShareById(merchantAccount.getLedgerAccount().getId()))
+                .willReturn(Optional.of(merchantAccount.getLedgerAccount()));
 
         given(idempotencyService.findAndValidateRecord("1".repeat(32), customer.getEmail(), requestHash))
                 .willReturn(Optional.empty());
@@ -247,8 +254,10 @@ class CardPaymentServiceTest {
         given(cardRepository.findByCardReference("2".repeat(32)))
                 .willReturn(Optional.of(debitCard));
 
-        given(accountRepository.findByAccountNumber("98".repeat(7)))
+        given(accountRepository.findForShareByAccountNumber("98".repeat(7)))
                 .willReturn(Optional.of(merchantAccount));
+        given(ledgerAccountRepository.findForShareById(merchantAccount.getLedgerAccount().getId()))
+                .willReturn(Optional.of(merchantAccount.getLedgerAccount()));
 
         given(idempotencyService.findAndValidateRecord("1".repeat(32), customer.getEmail(), requestHash))
                 .willReturn(Optional.empty());
@@ -399,7 +408,7 @@ class CardPaymentServiceTest {
         given(cardRepository.findByCardReference("2".repeat(32)))
                 .willReturn(Optional.of(debitCard));
 
-        given(accountRepository.findByAccountNumber("98".repeat(7)))
+        given(accountRepository.findForShareByAccountNumber("98".repeat(7)))
                 .willReturn(Optional.empty());
 
         assertThatThrownBy(() -> cardPaymentService.authorizePayment("2".repeat(32), request, "1".repeat(32), customer.getEmail()))
@@ -471,8 +480,10 @@ class CardPaymentServiceTest {
         given(cardRepository.findByCardReference("2".repeat(32)))
                 .willReturn(Optional.of(debitCard));
 
-        given(accountRepository.findByAccountNumber("12".repeat(7)))
+        given(accountRepository.findForShareByAccountNumber("12".repeat(7)))
                 .willReturn(Optional.of(fundingAccount));
+        given(ledgerAccountRepository.findForShareById(fundingAccount.getLedgerAccount().getId()))
+                .willReturn(Optional.of(fundingAccount.getLedgerAccount()));
 
         assertThatThrownBy(() -> cardPaymentService.authorizePayment("2".repeat(32), request, "1".repeat(32), customer.getEmail()))
                 .isInstanceOf(InvalidCardPaymentException.class)
@@ -515,8 +526,10 @@ class CardPaymentServiceTest {
         given(cardRepository.findByCardReference("2".repeat(32)))
                 .willReturn(Optional.of(debitCard));
 
-        given(accountRepository.findByAccountNumber("98".repeat(7)))
+        given(accountRepository.findForShareByAccountNumber("98".repeat(7)))
                 .willReturn(Optional.of(merchantAccount));
+        given(ledgerAccountRepository.findForShareById(merchantAccount.getLedgerAccount().getId()))
+                .willReturn(Optional.of(merchantAccount.getLedgerAccount()));
 
         given(idempotencyService.findAndValidateRecord("1".repeat(32), customer.getEmail(), requestHash))
                 .willReturn(Optional.empty());
@@ -559,8 +572,10 @@ class CardPaymentServiceTest {
         given(cardRepository.findByCardReference("2".repeat(32)))
                 .willReturn(Optional.of(debitCard));
 
-        given(accountRepository.findByAccountNumber("98".repeat(7)))
+        given(accountRepository.findForShareByAccountNumber("98".repeat(7)))
                 .willReturn(Optional.of(merchantAccount));
+        given(ledgerAccountRepository.findForShareById(merchantAccount.getLedgerAccount().getId()))
+                .willReturn(Optional.of(merchantAccount.getLedgerAccount()));
 
         given(idempotencyService.findAndValidateRecord("1".repeat(32), customer.getEmail(), requestHash))
                 .willReturn(Optional.empty());
@@ -609,8 +624,10 @@ class CardPaymentServiceTest {
         given(cardRepository.findByCardReference("2".repeat(32)))
                 .willReturn(Optional.of(debitCard));
 
-        given(accountRepository.findByAccountNumber("98".repeat(7)))
+        given(accountRepository.findForShareByAccountNumber("98".repeat(7)))
                 .willReturn(Optional.of(merchantAccount));
+        given(ledgerAccountRepository.findForShareById(merchantAccount.getLedgerAccount().getId()))
+                .willReturn(Optional.of(merchantAccount.getLedgerAccount()));
 
         given(idempotencyService.findAndValidateRecord("1".repeat(32), customer.getEmail(), requestHash))
                 .willReturn(Optional.of(idempotencyRecord));

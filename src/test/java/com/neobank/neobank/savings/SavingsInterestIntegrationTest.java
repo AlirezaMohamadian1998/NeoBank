@@ -1,7 +1,10 @@
 package com.neobank.neobank.savings;
 
+import com.jayway.jsonpath.JsonPath;
 import com.neobank.neobank.account.Account;
+import com.neobank.neobank.account.AccountClosingService;
 import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.account.dto.AccountClosingRequest;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.ledger.LedgerAccount;
@@ -12,11 +15,7 @@ import com.neobank.neobank.shared.MutableClockConfiguration;
 import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
-import com.neobank.neobank.transaction.BankTransaction;
-import com.neobank.neobank.transaction.EntryDirection;
-import com.neobank.neobank.transaction.TransactionIntegrationTestSupport;
-import com.neobank.neobank.transaction.TransactionStatus;
-import com.neobank.neobank.transaction.TransactionType;
+import com.neobank.neobank.transaction.*;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.TreeMap;
+import java.util.concurrent.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -44,6 +45,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -59,6 +61,9 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
 
     @Autowired
     private SavingsInterestJob savingsInterestJob;
+
+    @Autowired
+    private AccountClosingService accountClosingService;
 
     @Autowired
     private LedgerPostingService ledgerPostingService;
@@ -123,6 +128,18 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
 
         assertThat(ledgerBalance(savings.getLedgerAccount())).isEqualByComparingTo("37585.00");
         assertThat(ledgerBalance(interestExpenseAccount.getLedgerAccount())).isEqualByComparingTo("1085.00");
+    }
+
+    @Test
+    void aFrozenSavingsAccountIsStillPaidItsInterest() {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+        freezeAndSave(savings.getLedgerAccount());
+
+        payDueInterest(savings, "2027-02-15T01:00:00Z");
+
+        assertThat(onlyPeriod().getAmount()).isEqualByComparingTo("1085.00");
+        assertThat(ledgerBalance(savings.getLedgerAccount())).isEqualByComparingTo("37585.00");
     }
 
     @Test
@@ -229,6 +246,132 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
 
         assertThat(interestPeriodRepository.findIdsOfSavingsAccountsWithInterestDue(LocalDate.of(2027, 2, 14))).isEmpty();
         assertThat(interestPeriodRepository.findIdsOfSavingsAccountsWithInterestDue(LocalDate.of(2027, 2, 15))).containsExactly(savings.getId());
+    }
+
+    @Test
+    void closingPaysTheInterestEarnedSoFarBeforeThePayout() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+
+        closeAccount(savings, "2027-01-25T10:00:00Z")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payout.debitedAmount").value(36850.00));
+
+        InterestPeriod period = onlyPeriod();
+        assertThat(period.getPeriodEnd()).isEqualTo(LocalDate.of(2027, 1, 25));
+        assertThat(period.getAmount()).isEqualByComparingTo("350.00");
+        assertThat(ledgerBalance(account.getLedgerAccount())).isEqualByComparingTo("36850.00");
+    }
+
+    @Test
+    void closingAfterAMissedPaymentDayPaysTheFinishedPeriodOnceAndThenTheDaysSince() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+
+        String body = closeAccount(savings, "2027-02-20T10:00:00Z")
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        List<InterestPeriod> periods = periodsOldestFirst();
+
+        assertThat(periods).extracting(InterestPeriod::getPeriodStart, InterestPeriod::getPeriodEnd).containsExactly(
+                tuple(LocalDate.of(2027, 1, 15), LocalDate.of(2027, 2, 15)),
+                tuple(LocalDate.of(2027, 2, 15), LocalDate.of(2027, 2, 20))
+        );
+        assertThat(periods.getFirst().getAmount()).isEqualByComparingTo("1085.00");
+        assertThat(periods.getLast().getAmount()).isPositive();
+
+        BigDecimal paidOut = new BigDecimal("36500.00").add(periods.getFirst().getAmount()).add(periods.getLast().getAmount());
+        assertThat(new BigDecimal(JsonPath.read(body, "$.payout.debitedAmount").toString())).isEqualByComparingTo(paidOut);
+        assertThat(ledgerBalance(account.getLedgerAccount())).isEqualByComparingTo(paidOut);
+    }
+
+    @Test
+    void theJobRunningDuringAClosingWaitsAndPaysNothingTwice() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+        mutableClock.setInstant(Instant.parse("2027-02-15T10:00:00Z"));
+
+        CountDownLatch closingDone = new CountDownLatch(1);
+        CountDownLatch jobStarted = new CountDownLatch(1);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+
+        try {
+            // the closing pays the due period and keeps the account locked while the job runs
+            Future<?> closing = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                accountClosingService.close(
+                        savings.getAccountNumber(),
+                        new AccountClosingRequest(account.getAccountNumber(), null),
+                        IDEMPOTENCY_KEY,
+                        customer.getEmail()
+                );
+                closingDone.countDown();
+
+                try {
+                    assertThat(jobStarted.await(20, TimeUnit.SECONDS)).isTrue();
+                    Thread.sleep(1000);
+                } catch(InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+
+            assertThat(closingDone.await(20, TimeUnit.SECONDS)).isTrue();
+            jobStarted.countDown();
+            savingsInterestJob.payDueInterest();
+
+            closing.get(20, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(onlyPeriod().getAmount()).isEqualByComparingTo("1085.00");
+        assertThat(ledgerBalance(savings.getLedgerAccount())).isEqualByComparingTo("0.00");
+        assertThat(ledgerBalance(account.getLedgerAccount())).isEqualByComparingTo("37585.00");
+        assertThat(ledgerBalance(interestExpenseAccount.getLedgerAccount())).isEqualByComparingTo("1085.00");
+    }
+
+    @Test
+    void closingOnTheOpeningDayPaysNoInterest() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+
+        closeAccount(savings, "2027-01-15T14:00:00Z")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payout.debitedAmount").value(36500.00));
+
+        assertThat(interestPeriodRepository.count()).isZero();
+    }
+
+    @Test
+    void closingOnAPaymentDayPaysOnlyTheFinishedPeriod() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+
+        closeAccount(savings, "2027-02-15T10:00:00Z")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payout.debitedAmount").value(37585.00));
+
+        assertThat(onlyPeriod().getPeriodEnd()).isEqualTo(LocalDate.of(2027, 2, 15));
+    }
+
+    @Test
+    void aClosedSavingsAccountIsNotPickedByTheJob() {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        close(savings);
+
+        assertThat(interestPeriodRepository.findIdsOfSavingsAccountsWithInterestDue(LocalDate.of(2027, 1, 1))).isEmpty();
+    }
+
+    @Test
+    void aClosedSavingsAccountShowsItsPayoutAccountAndNoInterest() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        close(savings);
+
+        getAccount(savings, "2027-01-25T10:00:00Z")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.payoutAccountNumber").value(account.getAccountNumber()))
+                .andExpect(jsonPath("$.savingsInterest").doesNotExist());
     }
 
     @Test
@@ -404,10 +547,26 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
         });
     }
 
+    private void close(Account savings) {
+        transactionTemplate.executeWithoutResult(status ->
+                accountRepository.findById(savings.getId()).orElseThrow()
+                        .close(accountRepository.findById(account.getId()).orElseThrow()));
+    }
+
     private void payDueInterest(Account savings, String at) {
         Instant instant = Instant.parse(at);
         mutableClock.setInstant(instant);
         savingsInterestService.payDueInterest(savings.getId(), LocalDate.ofInstant(instant, ZoneOffset.UTC));
+    }
+
+    private ResultActions closeAccount(Account savings, String at) throws Exception {
+        mutableClock.setInstant(Instant.parse(at));
+
+        return mockMvc.perform(post("/api/accounts/{accountNumber}/close", savings.getAccountNumber())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"payoutAccountNumber\":\"" + account.getAccountNumber() + "\"}")
+                .header("Idempotency-Key", IDEMPOTENCY_KEY)
+                .with(jwt().jwt(token -> token.subject(customer.getEmail()))));
     }
 
     private ResultActions getAccount(Account target, String at) throws Exception {

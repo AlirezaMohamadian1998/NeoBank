@@ -4,7 +4,6 @@ import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.card.payment.dto.CardRefundResponse;
-import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
 import com.neobank.neobank.fx.FxRateService;
 import com.neobank.neobank.idempotency.*;
@@ -157,7 +156,7 @@ public class CardRefundService {
     /**
      * Moves the purchase's requested amount back from whichever ledger account the purchase credited
      * to the card's funding account, as a new transaction, converting with current FX rates.
-     * If the funding account is a closed credit account, the refund goes to the account that paid it off.
+     * If the funding account is closed, the refund goes to the account it named at closing, following the chain to an open one.
      * It does not check who is asking; callers authorize before calling it.
      */
     private CardRefundDetails reversePurchase(CardPurchaseDetails cardPurchaseDetails) {
@@ -166,13 +165,11 @@ public class CardRefundService {
         LedgerAccount sourceLedgerAccount = purchaseTransaction.getEntry(EntryDirection.CREDIT).getLedgerAccount();
         LedgerAccount fundingLedgerAccount = purchaseTransaction.getEntry(EntryDirection.DEBIT).getLedgerAccount();
 
-        LedgerAccount destinationLedgerAccount = creditAccountRepository.findByLedgerAccount(fundingLedgerAccount)
-                .filter(CreditAccount::isClosed)
-                .map(creditAccount -> creditAccount.getPayoffAccount().getLedgerAccount())
-                .orElse(fundingLedgerAccount);
+        // a closed account always names an open one to take its refunds, which may itself have closed since
+        LedgerAccount destinationLedgerAccount = fundingLedgerAccount;
 
-        if(destinationLedgerAccount.getStatus() != LedgerAccountStatus.ACTIVE) {
-            throw new CardPurchaseNotRefundableException("The account to refund to is closed");
+        while(destinationLedgerAccount.getStatus() == LedgerAccountStatus.CLOSED) {
+            destinationLedgerAccount = findPayoutLedgerOf(destinationLedgerAccount);
         }
 
         BigDecimal requestedAmount = purchaseTransaction.getRequestedAmount();
@@ -247,5 +244,13 @@ public class CardRefundService {
         return cardRefundDetailsRepository.save(
                 CardRefundDetails.createNew(refundTransaction, cardPurchaseDetails)
         );
+    }
+
+    private LedgerAccount findPayoutLedgerOf(LedgerAccount closedLedgerAccount) {
+        return creditAccountRepository.findByLedgerAccount(closedLedgerAccount)
+                .map(creditAccount -> creditAccount.getPayoffAccount().getLedgerAccount())
+                .or(() -> accountRepository.findByLedgerAccount_Id(closedLedgerAccount.getId())
+                        .map(account -> account.getPayoutAccount().getLedgerAccount()))
+                .orElseThrow(() -> new IllegalStateException("Closed ledger account " + closedLedgerAccount.getId() + " has no payout account"));
     }
 }

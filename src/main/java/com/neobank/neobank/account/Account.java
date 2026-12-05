@@ -2,6 +2,7 @@ package com.neobank.neobank.account;
 
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.LedgerAccount;
+import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.persistence.BaseEntity;
@@ -36,6 +37,10 @@ public class Account extends BaseEntity {
     @OneToOne(fetch = FetchType.LAZY, cascade = CascadeType.PERSIST, optional = false)
     @JoinColumn(name = "ledger_account_id", nullable = false, updatable = false, unique = true)
     private LedgerAccount ledgerAccount;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "payout_account_id")
+    private Account payoutAccount;
 
     public static Account createNew(
             String accountNumber,
@@ -86,8 +91,41 @@ public class Account extends BaseEntity {
                 normalizedName,
                 type,
                 customer,
-                ledgerAccount
+                ledgerAccount,
+                null
         );
+    }
+
+    public void freeze() {
+        ledgerAccount.freeze();
+    }
+
+    public void unfreeze() {
+        ledgerAccount.unfreeze();
+    }
+
+    // the Payout Account also takes whatever is owed to this account after it closes
+    public void close(Account payoutAccount) {
+        if (payoutAccount == null) {
+            throw new IllegalArgumentException("Payout account cannot be null");
+        }
+
+        if (payoutAccount == this) {
+            throw new IllegalArgumentException("An account cannot be its own payout account");
+        }
+
+        if (!payoutAccount.getCustomer().getId().equals(customer.getId())) {
+            throw new IllegalArgumentException("The payout account must belong to the same customer");
+        }
+
+        payoutAccount.getLedgerAccount().ensureNotClosed();
+        ledgerAccount.close();
+        this.payoutAccount = payoutAccount;
+    }
+
+    @Transient
+    public LedgerAccountStatus getStatus() {
+        return ledgerAccount.getStatus();
     }
 
     @Transient

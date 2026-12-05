@@ -1,5 +1,6 @@
 package com.neobank.neobank.transaction;
 
+import com.neobank.neobank.account.Account;
 import com.neobank.neobank.fx.FxRateService;
 import com.neobank.neobank.fx.ProviderRateCache;
 import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
@@ -65,6 +66,12 @@ public abstract class TransactionApiIntegrationTestSupport extends TransactionIn
                 .content(objectMapper.writeValueAsString(request))
                 .header("Idempotency-Key", idempotencyKey)
                 .with(jwt().jwt(jwt -> jwt.subject(email))));
+    }
+
+    protected void closeAndSave(Account target, Account payoutAccount) {
+        transactionTemplate.executeWithoutResult(status ->
+                accountRepository.findById(target.getId()).orElseThrow()
+                        .close(accountRepository.findById(payoutAccount.getId()).orElseThrow()));
     }
 
     protected ResultActions getAccount(String accountNumber, String email) throws Exception {

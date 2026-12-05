@@ -154,6 +154,18 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
     }
 
     @Test
+    void frozenRepaymentAccountMissesTheCollectionAndTheInstallmentGoesOverdue() {
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+        freezeAndSave(repaymentAccount.getLedgerAccount());
+
+        runJobAt("2026-02-15T00:30:00Z");
+        runJobAt("2026-02-16T00:30:00Z");
+
+        assertThat(statusOf(1, LocalDate.of(2026, 2, 16))).isEqualTo(LoanInstallmentStatus.OVERDUE);
+        assertThat(balanceOf(repaymentAccount)).isEqualByComparingTo("10000.00");
+    }
+
+    @Test
     void heldMoneyIsNotCollected() {
         creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
         holdAndSave(

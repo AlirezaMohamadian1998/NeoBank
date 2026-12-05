@@ -174,8 +174,8 @@ class LedgerAccountTest {
         ledgerAccount.close();
 
         assertThatThrownBy(() -> ledgerAccount.debit(new BigDecimal("10.00")))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Ledger account is not active");
+                .isInstanceOf(AccountClosedException.class)
+                .hasMessage("Account is closed");
 
         assertThat(ledgerAccount.getBalance())
                 .isEqualByComparingTo(new BigDecimal("0.00"));
@@ -186,8 +186,8 @@ class LedgerAccountTest {
         ledgerAccount.close();
 
         assertThatThrownBy(() -> ledgerAccount.credit(new BigDecimal("10.00")))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Ledger account is not active");
+                .isInstanceOf(AccountClosedException.class)
+                .hasMessage("Account is closed");
 
         assertThat(ledgerAccount.getBalance())
                 .isEqualByComparingTo(new BigDecimal("0.00"));
@@ -702,6 +702,41 @@ class LedgerAccountTest {
         assertThat(ledgerAccount.getHeldAmount()).isEqualByComparingTo(new BigDecimal("80.00"));
     }
 
+    @Test
+    void debitFromHoldReleasesTheWholeHoldAndDebitsOnlyTheDebitAmount() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+        ledgerAccount.hold(new BigDecimal("80.00"));
+
+        BigDecimal balanceAfter = ledgerAccount.debitFromHold(new BigDecimal("80.00"), new BigDecimal("60.00"));
+
+        assertThat(balanceAfter).isEqualByComparingTo(new BigDecimal("40.00"));
+        assertThat(ledgerAccount.getHeldAmount()).isEqualByComparingTo(new BigDecimal("0.00"));
+        assertThat(ledgerAccount.getAvailableToSpend()).contains(new BigDecimal("40.00"));
+    }
+
+    @Test
+    void debitFromHoldCanSpendTheWholeHoldWhenNothingElseIsLeft() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+        ledgerAccount.hold(new BigDecimal("100.00"));
+
+        ledgerAccount.debitFromHold(new BigDecimal("100.00"), new BigDecimal("100.00"));
+
+        assertThat(ledgerAccount.getBalance()).isEqualByComparingTo(new BigDecimal("0.00"));
+    }
+
+    @Test
+    void debitFromHoldOverTheHeldAmountIsRejectedAndKeepsTheHold() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+        ledgerAccount.hold(new BigDecimal("50.00"));
+
+        assertThatThrownBy(() -> ledgerAccount.debitFromHold(new BigDecimal("50.00"), new BigDecimal("50.01")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Debit amount exceeds the held amount");
+
+        assertThat(ledgerAccount.getBalance()).isEqualByComparingTo(new BigDecimal("100.00"));
+        assertThat(ledgerAccount.getHeldAmount()).isEqualByComparingTo(new BigDecimal("50.00"));
+    }
+
     @ParameterizedTest
     @CsvSource({
             ", Amount must not be null",
@@ -725,8 +760,8 @@ class LedgerAccountTest {
         ledgerAccount.close();
 
         assertThatThrownBy(() -> ledgerAccount.hold(new BigDecimal("10.00")))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Ledger account is not active");
+                .isInstanceOf(AccountClosedException.class)
+                .hasMessage("Account is closed");
     }
 
     @Test
@@ -745,5 +780,114 @@ class LedgerAccountTest {
                 .hasMessage("Ledger account cannot be closed with active holds");
 
         assertThat(loanLedger.getStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
+    }
+
+    @Test
+    void frozenAccountRejectsDebitAndHoldButStillTakesCredits() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+        ledgerAccount.freeze();
+
+        assertThatThrownBy(() -> ledgerAccount.debit(new BigDecimal("10.00")))
+                .isInstanceOf(AccountFrozenException.class);
+
+        assertThatThrownBy(() -> ledgerAccount.hold(new BigDecimal("10.00")))
+                .isInstanceOf(AccountFrozenException.class);
+
+        ledgerAccount.credit(new BigDecimal("50.00"));
+
+        assertThat(ledgerAccount.getStatus()).isEqualTo(LedgerAccountStatus.FROZEN);
+        assertThat(ledgerAccount.getBalance()).isEqualByComparingTo(new BigDecimal("150.00"));
+        assertThat(ledgerAccount.getHeldAmount()).isEqualByComparingTo(new BigDecimal("0.00"));
+    }
+
+    @Test
+    void debitCheckPassesOnlyForAnActiveAccount() {
+        ledgerAccount.ensureCanDebit();
+
+        ledgerAccount.freeze();
+        assertThatThrownBy(ledgerAccount::ensureCanDebit)
+                .isInstanceOf(AccountFrozenException.class);
+
+        ledgerAccount.unfreeze();
+        ledgerAccount.close();
+        assertThatThrownBy(ledgerAccount::ensureCanDebit)
+                .isInstanceOf(AccountClosedException.class)
+                .hasMessage("Account is closed");
+    }
+
+    @Test
+    void holdPlacedBeforeTheFreezeCanStillBeDebitedOrReleased() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+        ledgerAccount.hold(new BigDecimal("30.00"));
+        ledgerAccount.hold(new BigDecimal("20.00"));
+        ledgerAccount.freeze();
+
+        ledgerAccount.debitFromHold(new BigDecimal("30.00"), new BigDecimal("25.00"));
+        ledgerAccount.releaseHold(new BigDecimal("20.00"));
+
+        assertThat(ledgerAccount.getBalance()).isEqualByComparingTo(new BigDecimal("75.00"));
+        assertThat(ledgerAccount.getHeldAmount()).isEqualByComparingTo(new BigDecimal("0.00"));
+    }
+
+    @Test
+    void unfrozenAccountCanBeDebitedAgain() {
+        ledgerAccount.credit(new BigDecimal("100.00"));
+        ledgerAccount.freeze();
+
+        ledgerAccount.unfreeze();
+        ledgerAccount.debit(new BigDecimal("10.00"));
+
+        assertThat(ledgerAccount.getStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
+        assertThat(ledgerAccount.getBalance()).isEqualByComparingTo(new BigDecimal("90.00"));
+    }
+
+    @Test
+    void frozenAccountCannotBeFrozenAgain() {
+        ledgerAccount.freeze();
+
+        assertThatThrownBy(ledgerAccount::freeze)
+                .isInstanceOf(InvalidAccountStatusTransitionException.class)
+                .hasMessage("Only active accounts can be frozen");
+    }
+
+    @Test
+    void activeAccountCannotBeUnfrozen() {
+        assertThatThrownBy(ledgerAccount::unfreeze)
+                .isInstanceOf(InvalidAccountStatusTransitionException.class)
+                .hasMessage("Only frozen accounts can be unfrozen");
+    }
+
+    @Test
+    void closedAccountCannotBeFrozenOrUnfrozen() {
+        ledgerAccount.close();
+
+        assertThatThrownBy(ledgerAccount::freeze)
+                .isInstanceOf(AccountClosedException.class)
+                .hasMessage("Account is closed");
+
+        assertThatThrownBy(ledgerAccount::unfreeze)
+                .isInstanceOf(AccountClosedException.class)
+                .hasMessage("Account is closed");
+
+        assertThat(ledgerAccount.getStatus()).isEqualTo(LedgerAccountStatus.CLOSED);
+    }
+
+    @Test
+    void frozenAccountCannotClose() {
+        ledgerAccount.freeze();
+
+        assertThatThrownBy(ledgerAccount::close)
+                .isInstanceOf(AccountFrozenException.class);
+
+        assertThat(ledgerAccount.getStatus()).isEqualTo(LedgerAccountStatus.FROZEN);
+    }
+
+    @Test
+    void closedAccountRejectsDebitFromHoldBeforeLookingAtTheHold() {
+        ledgerAccount.close();
+
+        assertThatThrownBy(() -> ledgerAccount.debitFromHold(new BigDecimal("10.00"), new BigDecimal("10.00")))
+                .isInstanceOf(AccountClosedException.class)
+                .hasMessage("Account is closed");
     }
 }

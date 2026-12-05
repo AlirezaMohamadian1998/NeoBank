@@ -231,6 +231,9 @@ public class LoanService {
             throw new InvalidLoanApplicationException("Loans can only be paid out to and repaid from a current account");
         }
 
+        // a frozen account can't take a new loan, even as the account it's paid out to
+        account.getLedgerAccount().ensureCanDebit();
+
         return account;
     }
 }

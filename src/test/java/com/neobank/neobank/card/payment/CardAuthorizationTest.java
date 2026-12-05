@@ -80,7 +80,7 @@ class CardAuthorizationTest {
     }
 
     @Test
-    void partialCaptureReleasesTheWholeHoldAndLinksThePurchase() {
+    void partialCaptureLinksThePurchaseAndLeavesTheHoldForThePosting() {
         CardAuthorization authorization = authorize("80.00");
         BankTransaction purchase = purchase("60.00", CurrencyCode.TRY);
 
@@ -88,8 +88,7 @@ class CardAuthorizationTest {
 
         assertThat(authorization.getStatus()).isEqualTo(CardAuthorizationStatus.CAPTURED);
         assertThat(authorization.getPurchaseTransaction()).isSameAs(purchase);
-        assertThat(fundingAccount.getLedgerAccount().getHeldAmount()).isEqualByComparingTo("0.00");
-        assertThat(fundingAccount.getAvailableBalance()).isEqualByComparingTo("100.00");
+        assertThat(fundingAccount.getLedgerAccount().getHeldAmount()).isEqualByComparingTo("80.00");
     }
 
     @Test

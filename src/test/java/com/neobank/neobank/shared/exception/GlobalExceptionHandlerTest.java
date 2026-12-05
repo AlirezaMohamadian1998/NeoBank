@@ -39,7 +39,12 @@ import com.neobank.neobank.idempotency.IdempotencyConflictException;
 import com.neobank.neobank.idempotency.IdempotencyKeyRaceException;
 import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
+import com.neobank.neobank.account.AccountNotClosableException;
+import com.neobank.neobank.account.InvalidAccountClosingException;
+import com.neobank.neobank.ledger.AccountClosedException;
+import com.neobank.neobank.ledger.AccountFrozenException;
 import com.neobank.neobank.ledger.InsufficientFundsException;
+import com.neobank.neobank.ledger.InvalidAccountStatusTransitionException;
 import com.neobank.neobank.loan.InvalidLoanApplicationException;
 import com.neobank.neobank.loan.LoanLimitReachedException;
 import com.neobank.neobank.loan.LoanNotFoundException;
@@ -139,6 +144,11 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new NothingToRepayException("detail"), HttpStatus.CONFLICT, "Nothing to repay"),
                 Arguments.of(new InvalidRepaymentAccountException("detail"), HttpStatus.BAD_REQUEST, "Invalid repayment account"),
                 Arguments.of(new InsufficientFundsException(), HttpStatus.CONFLICT, "Insufficient funds"),
+                Arguments.of(new AccountClosedException("detail"), HttpStatus.CONFLICT, "Account closed"),
+                Arguments.of(new AccountNotClosableException("detail"), HttpStatus.CONFLICT, "Account cannot be closed"),
+                Arguments.of(new InvalidAccountClosingException("detail"), HttpStatus.BAD_REQUEST, "Invalid account closing"),
+                Arguments.of(new AccountFrozenException(), HttpStatus.CONFLICT, "Account frozen"),
+                Arguments.of(new InvalidAccountStatusTransitionException("detail"), HttpStatus.CONFLICT, "Invalid account status transition"),
                 Arguments.of(new InvalidDepositException("detail"), HttpStatus.BAD_REQUEST, "Invalid deposit"),
                 Arguments.of(new InvalidHistorySortException("detail"), HttpStatus.BAD_REQUEST, "Invalid history sort"),
                 Arguments.of(new TransactionNotFoundException("detail"), HttpStatus.NOT_FOUND, "Transaction not found"),

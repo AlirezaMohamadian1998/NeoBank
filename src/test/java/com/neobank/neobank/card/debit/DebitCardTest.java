@@ -5,6 +5,8 @@ import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.support.TestCardLimits;
 import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.ledger.AccountClosedException;
+import com.neobank.neobank.ledger.AccountFrozenException;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -70,10 +72,19 @@ class DebitCardTest {
                 .hasMessage(exceptionMessage);
     }
 
-    static Stream<Arguments> ineligibleFundingAccountsProvider() {
+    @Test
+    void frozenOrClosedFundingAccountIsRejectedWithItsStatus() {
+        Account frozenAccount = createAccount(AccountType.CURRENT);
+        frozenAccount.getLedgerAccount().freeze();
+
         Account closedAccount = createAccount(AccountType.CURRENT);
         closedAccount.getLedgerAccount().close();
 
+        assertThatThrownBy(() -> issueOn(frozenAccount)).isInstanceOf(AccountFrozenException.class);
+        assertThatThrownBy(() -> issueOn(closedAccount)).isInstanceOf(AccountClosedException.class);
+    }
+
+    static Stream<Arguments> ineligibleFundingAccountsProvider() {
         return Stream.of(
                 Arguments.of(
                         null,
@@ -82,11 +93,18 @@ class DebitCardTest {
                 Arguments.of(
                         createAccount(AccountType.SAVINGS),
                         "Account must be type current."
-                ),
-                Arguments.of(
-                        closedAccount,
-                        "Account must be active."
                 )
+        );
+    }
+
+    private static DebitCard issueOn(Account fundingAccount) {
+        return DebitCard.createNew(
+                "0123456789abcdef0123456789abcdef",
+                "1234",
+                YearMonth.of(2029, 9),
+                YearMonth.of(2026, 9),
+                fundingAccount,
+                TestCardLimits.generous()
         );
     }
 

@@ -48,11 +48,29 @@ _Avoid_: Spendable balance, free balance
 On a credit account, the credit limit minus the Ledger balance and active Holds.
 _Avoid_: Remaining limit, open-to-buy
 
+### Deposit accounts
+
+**Deposit Account**:
+A Current Account or Savings Account, which holds the customer's own money.
+_Avoid_: Account (alone), customer account
+
+**Freeze**:
+The owner stopping money from leaving a card or Deposit Account until they unfreeze it; a frozen Deposit Account still takes money in and its Accrued Interest keeps growing.
+_Avoid_: Block, lock, suspension
+
+**Closing**:
+The owner ending a Deposit Account for good, after its money is paid out to a Payout Account.
+_Avoid_: Closure, termination, deactivation
+
+**Payout Account**:
+The account a closed Deposit Account's money went to, which also receives anything owed to the closed account later.
+_Avoid_: Payoff account, target account
+
 ### Savings
 
 **Savings Account**:
 A customer's easy-access account that earns Savings Interest and can't fund cards or loans.
-_Avoid_: Deposit account, saving account
+_Avoid_: Saving account
 
 **Current Account**:
 A customer's everyday account for payments, cards and loans; it earns no interest.

@@ -8,7 +8,10 @@ import com.neobank.neobank.customer.CustomerRepository;
 import com.neobank.neobank.savings.SavingsInterestService;
 import com.neobank.neobank.savings.dto.SavingsInterestResponse;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
+import com.neobank.neobank.ledger.LedgerAccountStatus;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,8 +66,44 @@ public class AccountService {
                 .orElseThrow(() -> new AccountNotFoundException()));
     }
 
+    @Transactional
+    @Retryable(
+            maxRetries = 4,
+            delay = 200,
+            multiplier = 2,
+            maxDelay = 4000,
+            jitter = 50,
+            includes = ConcurrencyFailureException.class
+    )
+    public AccountResponse freeze(String accountNumber, String email) {
+        Account account = accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email)
+                .orElseThrow(AccountNotFoundException::new);
+
+        account.freeze();
+
+        return toResponse(account);
+    }
+
+    @Transactional
+    @Retryable(
+            maxRetries = 4,
+            delay = 200,
+            multiplier = 2,
+            maxDelay = 4000,
+            jitter = 50,
+            includes = ConcurrencyFailureException.class
+    )
+    public AccountResponse unfreeze(String accountNumber, String email) {
+        Account account = accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email)
+                .orElseThrow(AccountNotFoundException::new);
+
+        account.unfreeze();
+
+        return toResponse(account);
+    }
+
     private AccountResponse toResponse(Account account) {
-        SavingsInterestResponse savingsInterest = account.getAccountType() == AccountType.SAVINGS
+        SavingsInterestResponse savingsInterest = account.getAccountType() == AccountType.SAVINGS && account.getStatus() != LedgerAccountStatus.CLOSED
                 ? savingsInterestService.getSavingsInterest(account, LocalDate.now(clock)).orElse(null)
                 : null;
 
