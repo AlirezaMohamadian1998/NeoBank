@@ -1,5 +1,6 @@
 package com.neobank.neobank.transaction;
 
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -404,6 +405,22 @@ class BankTransactionTest {
                 usdLedgerAccount
         );
 
+        transaction.addEntry(
+                VALID_ENTRY_REFERENCE.replace("1", "3"),
+                new BigDecimal("2.50"),
+                new BigDecimal("-2.50"),
+                EntryDirection.DEBIT,
+                FxClearingAccountFixtures.fxClearingLedger(CurrencyCode.USD)
+        );
+
+        transaction.addEntry(
+                VALID_ENTRY_REFERENCE.replace("1", "4"),
+                new BigDecimal("100.00"),
+                new BigDecimal("100.00"),
+                EntryDirection.CREDIT,
+                FxClearingAccountFixtures.fxClearingLedger(CurrencyCode.TRY)
+        );
+
         transaction.complete();
 
         assertThat(transaction.getStatus())
@@ -411,6 +428,49 @@ class BankTransactionTest {
 
         assertThat(transaction.getFxInfo())
                 .isSameAs(fxInfo);
+    }
+
+    @Test
+    void extraEntryThatUnbalancesACurrencyCannotComplete() {
+        BankTransaction transaction = createTransaction();
+
+        transaction.addEntry(VALID_ENTRY_REFERENCE, new BigDecimal("100.00"), new BigDecimal("100.00"), EntryDirection.CREDIT, ledgerAccount);
+        transaction.addEntry(VALID_ENTRY_REFERENCE.replace("1", "2"), new BigDecimal("100.00"), new BigDecimal("0.00"), EntryDirection.DEBIT, ledgerAccount);
+        transaction.addEntry(VALID_ENTRY_REFERENCE.replace("1", "3"), new BigDecimal("5.00"), new BigDecimal("5.00"), EntryDirection.CREDIT, ledgerAccount);
+
+        assertThatThrownBy(transaction::complete)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Debits and credits must balance in every currency");
+    }
+
+    @Test
+    void crossCurrencyTransactionWithoutFxClearingEntriesCannotComplete() {
+        BankTransaction transaction = createTransaction();
+
+        LedgerAccount usdLedgerAccount = LedgerAccount.createNew(
+                "22222222222222222222222222222222",
+                LedgerAccountType.LIABILITY,
+                CurrencyCode.USD,
+                BigDecimal.ZERO,
+                null
+        );
+
+        transaction.addFxInfo(createFxInfo(
+                CurrencyCode.TRY,
+                BigDecimal.ONE,
+                CurrencyCode.USD,
+                new BigDecimal("0.025")
+        ));
+
+        transaction.addEntry(VALID_ENTRY_REFERENCE, new BigDecimal("100.00"), new BigDecimal("100.00"), EntryDirection.DEBIT, ledgerAccount);
+        transaction.addEntry(VALID_ENTRY_REFERENCE.replace("1", "2"), new BigDecimal("2.50"), new BigDecimal("2.50"), EntryDirection.CREDIT, usdLedgerAccount);
+
+        assertThatThrownBy(transaction::complete)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Debits and credits must balance in every currency");
+
+        assertThat(transaction.getStatus())
+                .isEqualTo(TransactionStatus.PENDING);
     }
 
     @Test

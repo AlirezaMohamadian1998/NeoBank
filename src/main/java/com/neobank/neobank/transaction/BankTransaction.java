@@ -225,6 +225,10 @@ public class BankTransaction extends BaseEntity {
             throw new IllegalStateException("Credit entry amount does not match the expected amount");
         }
 
+        if (getNetAmountsByCurrency().values().stream().anyMatch(netAmount -> netAmount.signum() != 0)) {
+            throw new IllegalStateException("Debits and credits must balance in every currency");
+        }
+
         status = TransactionStatus.COMPLETED;
     }
 

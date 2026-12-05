@@ -11,6 +11,7 @@ import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
 import com.neobank.neobank.idempotency.RequestHasher;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
@@ -246,6 +247,7 @@ class WithdrawalServiceTest {
                 internalLedgerAccount
         );
 
+        FxClearingAccountFixtures.addFxClearingEntries(transaction, FxClearingAccountFixtures::fxClearingLedger);
         transaction.complete();
 
         IdempotencyRecord idempotencyRecord = IdempotencyRecord.createNew(

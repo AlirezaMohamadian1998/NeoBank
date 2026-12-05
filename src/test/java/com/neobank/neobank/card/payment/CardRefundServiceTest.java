@@ -379,6 +379,7 @@ class CardRefundServiceTest {
                 merchantLedgerAccount
         );
 
+        FxClearingAccountFixtures.addFxClearingEntries(transaction, FxClearingAccountFixtures::fxClearingLedger);
         transaction.complete();
 
         return CardPurchaseDetails.createNew(

@@ -1,5 +1,7 @@
 package com.neobank.neobank.transaction;
 
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
+import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.Test;
@@ -69,6 +71,7 @@ class FxInfoPersistenceIntegrationTest extends TransactionIntegrationTestSupport
                 account.getLedgerAccount()
         );
 
+        FxClearingAccountFixtures.addFxClearingEntries(transaction, currency -> internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, currency).orElseThrow().getLedgerAccount());
         transaction.complete();
         BankTransaction savedTransaction = bankTransactionRepository.saveAndFlush(transaction);
 

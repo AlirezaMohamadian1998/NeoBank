@@ -12,6 +12,7 @@ import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
 import com.neobank.neobank.idempotency.RequestHasher;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.LedgerPostingService;
@@ -566,6 +567,7 @@ class TransferServiceTest {
                 destinationAccount.getLedgerAccount()
         );
 
+        FxClearingAccountFixtures.addFxClearingEntries(transaction, FxClearingAccountFixtures::fxClearingLedger);
         transaction.complete();
 
         ReflectionTestUtils.setField(sourceAccount.getLedgerAccount(), "id", 1L);
