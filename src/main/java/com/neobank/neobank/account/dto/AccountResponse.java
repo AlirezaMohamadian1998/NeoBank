@@ -19,6 +19,8 @@ public record AccountResponse(
         BigDecimal availableBalance,
         Instant createdAt,
         @JsonInclude(JsonInclude.Include.NON_NULL)
+        String payoutAccountNumber,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
         SavingsInterestResponse savingsInterest
 ) {
 }

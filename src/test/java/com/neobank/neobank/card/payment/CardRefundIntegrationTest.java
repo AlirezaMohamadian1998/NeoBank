@@ -124,6 +124,36 @@ class CardRefundIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void refundForAClosedAccountGoesToItsPayoutAccount() throws Exception {
+        String purchaseReference = purchase(MERCHANT_ACCOUNT_NUMBER, "1000.00", CurrencyCode.TRY);
+        Account payoutAccount = accountRepository.save(createAccount("11111111111111", "a".repeat(32), CurrencyCode.TRY, customer));
+        closeAndSave(account, payoutAccount);
+
+        refund(MERCHANT_ACCOUNT_NUMBER, purchaseReference, "a".repeat(32), MERCHANT_EMAIL)
+                .andExpect(status().isCreated());
+
+        assertThat(balanceOf(payoutAccount.getAccountNumber())).isEqualByComparingTo("1000.00");
+        assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void refundFollowsPayoutAccountsThatClosedLaterToTheOpenOne() throws Exception {
+        String purchaseReference = purchase(MERCHANT_ACCOUNT_NUMBER, "1000.00", CurrencyCode.TRY);
+        Account firstPayoutAccount = accountRepository.save(createAccount("11111111111111", "a".repeat(32), CurrencyCode.TRY, customer));
+        Account lastPayoutAccount = accountRepository.save(createAccount("22222222222222", "b".repeat(32), CurrencyCode.USD, customer));
+        closeAndSave(account, firstPayoutAccount);
+        closeAndSave(firstPayoutAccount, lastPayoutAccount);
+
+        given(providerRateCache.getLatestRates()).willReturn(usdBasedRates("40.00"));
+
+        refund(MERCHANT_ACCOUNT_NUMBER, purchaseReference, "a".repeat(32), MERCHANT_EMAIL)
+                .andExpect(status().isCreated());
+
+        assertThat(balanceOf(lastPayoutAccount.getAccountNumber())).isEqualByComparingTo("25.00");
+        assertThat(balanceOf(firstPayoutAccount.getAccountNumber())).isEqualByComparingTo("0.00");
+    }
+
+    @Test
     void replayWithSameIdempotencyKeyReturnsSameRefundWithoutMovingMoneyAgain() throws Exception {
         String purchaseReference = purchase(MERCHANT_ACCOUNT_NUMBER, "250.00", CurrencyCode.TRY);
 

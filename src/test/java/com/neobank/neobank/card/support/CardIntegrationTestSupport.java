@@ -375,4 +375,10 @@ public abstract class CardIntegrationTestSupport {
         current.freeze();
         ledgerAccountRepository.save(current);
     }
+
+    protected void closeAndSave(Account target, Account payoutAccount) {
+        transactionTemplate.executeWithoutResult(status ->
+                accountRepository.findById(target.getId()).orElseThrow()
+                        .close(accountRepository.findById(payoutAccount.getId()).orElseThrow()));
+    }
 }

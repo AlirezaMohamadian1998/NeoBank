@@ -247,37 +247,6 @@ class CardRefundServiceTest {
     }
 
     @Test
-    void refundPurchaseRejectsWhenTheAccountToRefundToIsClosed() {
-        Account fundingAccount = createAccount("12".repeat(7), "3".repeat(32), CurrencyCode.TRY, customer("customer@example.com"), 1L);
-        Account merchantAccount = createAccount(MERCHANT_ACCOUNT_NUMBER, "4".repeat(32), CurrencyCode.TRY, merchantCustomer, 2L);
-        fundingAccount.getLedgerAccount().credit(new BigDecimal("1000.00"));
-
-        CardPurchaseDetails purchase = createCompletedPurchase(
-                fundingAccount, merchantAccount, new BigDecimal("250.00"), CurrencyCode.TRY, BigDecimal.ONE, BigDecimal.ONE
-        );
-
-        fundingAccount.getLedgerAccount().debit(new BigDecimal("750.00"));
-        fundingAccount.getLedgerAccount().close();
-
-        stubUpToPurchaseLookup(merchantAccount, purchase);
-
-        assertThatThrownBy(() -> cardRefundService.refundPurchase(
-                MERCHANT_ACCOUNT_NUMBER, PURCHASE_REFERENCE, IDEMPOTENCY_KEY, MERCHANT_EMAIL
-        ))
-                .isInstanceOf(CardPurchaseNotRefundableException.class)
-                .hasMessage("The account to refund to is closed");
-
-        assertThat(purchase.getBankTransaction().getStatus())
-                .isSameAs(TransactionStatus.COMPLETED);
-
-        assertThat(merchantAccount.getBalance())
-                .isEqualByComparingTo("250.00");
-
-        verify(cardRefundDetailsRepository, never()).save(any());
-        verify(idempotencyService, never()).save(any());
-    }
-
-    @Test
     void refundPurchaseFailsWhenStoredIdempotencyResultIsMissing() {
         Account fundingAccount = createAccount("12".repeat(7), "3".repeat(32), CurrencyCode.TRY, customer("customer@example.com"), 1L);
         Account merchantAccount = createAccount(MERCHANT_ACCOUNT_NUMBER, "4".repeat(32), CurrencyCode.TRY, merchantCustomer, 2L);

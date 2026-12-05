@@ -61,6 +61,7 @@ class AccountControllerTest {
                 BigDecimal.ZERO.setScale(2),
                 BigDecimal.ZERO.setScale(2),
                 Instant.parse("2026-08-12T12:00:00Z"),
+                null,
                 null
         );
 
@@ -144,6 +145,7 @@ class AccountControllerTest {
                 BigDecimal.ZERO.setScale(2),
                 BigDecimal.ZERO.setScale(2),
                 Instant.parse("2026-08-12T12:00:00Z"),
+                null,
                 null
         );
 
@@ -156,6 +158,7 @@ class AccountControllerTest {
                 BigDecimal.ZERO.setScale(2),
                 BigDecimal.ZERO.setScale(2),
                 Instant.parse("2026-08-12T12:00:00Z"),
+                null,
                 null
         );
 
@@ -190,6 +193,7 @@ class AccountControllerTest {
                 BigDecimal.ZERO.setScale(2),
                 BigDecimal.ZERO.setScale(2),
                 Instant.parse("2026-08-12T12:00:00Z"),
+                null,
                 null
         );
 

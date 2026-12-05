@@ -174,8 +174,8 @@ class LedgerAccountTest {
         ledgerAccount.close();
 
         assertThatThrownBy(() -> ledgerAccount.debit(new BigDecimal("10.00")))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Ledger account is not active");
+                .isInstanceOf(AccountClosedException.class)
+                .hasMessage("Account is closed");
 
         assertThat(ledgerAccount.getBalance())
                 .isEqualByComparingTo(new BigDecimal("0.00"));
@@ -186,8 +186,8 @@ class LedgerAccountTest {
         ledgerAccount.close();
 
         assertThatThrownBy(() -> ledgerAccount.credit(new BigDecimal("10.00")))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Ledger account is not active");
+                .isInstanceOf(AccountClosedException.class)
+                .hasMessage("Account is closed");
 
         assertThat(ledgerAccount.getBalance())
                 .isEqualByComparingTo(new BigDecimal("0.00"));
@@ -760,8 +760,8 @@ class LedgerAccountTest {
         ledgerAccount.close();
 
         assertThatThrownBy(() -> ledgerAccount.hold(new BigDecimal("10.00")))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Ledger account is not active");
+                .isInstanceOf(AccountClosedException.class)
+                .hasMessage("Account is closed");
     }
 
     @Test
@@ -811,8 +811,8 @@ class LedgerAccountTest {
         ledgerAccount.unfreeze();
         ledgerAccount.close();
         assertThatThrownBy(ledgerAccount::ensureCanDebit)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Ledger account is not active");
+                .isInstanceOf(AccountClosedException.class)
+                .hasMessage("Account is closed");
     }
 
     @Test
@@ -862,12 +862,12 @@ class LedgerAccountTest {
         ledgerAccount.close();
 
         assertThatThrownBy(ledgerAccount::freeze)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Ledger account is not active");
+                .isInstanceOf(AccountClosedException.class)
+                .hasMessage("Account is closed");
 
         assertThatThrownBy(ledgerAccount::unfreeze)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Ledger account is not active");
+                .isInstanceOf(AccountClosedException.class)
+                .hasMessage("Account is closed");
 
         assertThat(ledgerAccount.getStatus()).isEqualTo(LedgerAccountStatus.CLOSED);
     }
@@ -887,7 +887,7 @@ class LedgerAccountTest {
         ledgerAccount.close();
 
         assertThatThrownBy(() -> ledgerAccount.debitFromHold(new BigDecimal("10.00"), new BigDecimal("10.00")))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Ledger account is not active");
+                .isInstanceOf(AccountClosedException.class)
+                .hasMessage("Account is closed");
     }
 }

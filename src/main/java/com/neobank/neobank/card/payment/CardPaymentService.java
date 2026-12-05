@@ -15,7 +15,9 @@ import com.neobank.neobank.fx.FxRateService;
 import com.neobank.neobank.idempotency.*;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
+import com.neobank.neobank.ledger.AccountClosedException;
 import com.neobank.neobank.ledger.LedgerAccount;
+import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
@@ -143,6 +145,11 @@ public class CardPaymentService {
         }
 
         card.getLinkedLedgerAccount().ensureCanDebit();
+
+        // a hold for a closed merchant account could never be captured
+        if(destinationLedgerAccount.getStatus() == LedgerAccountStatus.CLOSED) {
+            throw new AccountClosedException("Merchant's account is closed");
+        }
 
         FxInfo fxInfo = null;
 

@@ -1,6 +1,8 @@
 package com.neobank.neobank.account;
 
 import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.ledger.AccountClosedException;
+import com.neobank.neobank.ledger.AccountFrozenException;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -14,6 +16,7 @@ import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
 class AccountTest {
@@ -222,5 +225,99 @@ class AccountTest {
                 customer,
                 CurrencyCode.TRY
         );
+    }
+
+    @Test
+    void closingStoresThePayoutAccountAndClosesTheLedger() {
+        Account account = accountOf(owner(1L), "11111111111111", "1".repeat(32));
+        Account payoutAccount = accountOf(owner(1L), "22222222222222", "2".repeat(32));
+
+        account.close(payoutAccount);
+
+        assertThat(account.getStatus()).isEqualTo(LedgerAccountStatus.CLOSED);
+        assertThat(account.getPayoutAccount()).isSameAs(payoutAccount);
+    }
+
+    @Test
+    void frozenPayoutAccountCanTakeTheMoney() {
+        Account account = accountOf(owner(1L), "11111111111111", "1".repeat(32));
+        Account payoutAccount = accountOf(owner(1L), "22222222222222", "2".repeat(32));
+        payoutAccount.changeStatus(LedgerAccountStatus.FROZEN);
+
+        account.close(payoutAccount);
+
+        assertThat(account.getStatus()).isEqualTo(LedgerAccountStatus.CLOSED);
+    }
+
+    @Test
+    void accountWithMoneyLeftCannotClose() {
+        Account account = accountOf(owner(1L), "11111111111111", "1".repeat(32));
+        account.getLedgerAccount().credit(new BigDecimal("0.01"));
+
+        assertThatThrownBy(() -> account.close(accountOf(owner(1L), "22222222222222", "2".repeat(32))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Ledger account cannot be closed with a non-zero balance");
+
+        assertThat(account.getPayoutAccount()).isNull();
+    }
+
+    @Test
+    void frozenAccountCannotClose() {
+        Account account = accountOf(owner(1L), "11111111111111", "1".repeat(32));
+        account.changeStatus(LedgerAccountStatus.FROZEN);
+
+        assertThatThrownBy(() -> account.close(accountOf(owner(1L), "22222222222222", "2".repeat(32))))
+                .isInstanceOf(AccountFrozenException.class);
+    }
+
+    @Test
+    void accountCannotBeItsOwnPayoutAccount() {
+        Account account = accountOf(owner(1L), "11111111111111", "1".repeat(32));
+
+        assertThatThrownBy(() -> account.close(account))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("An account cannot be its own payout account");
+    }
+
+    @Test
+    void anotherCustomersAccountCannotBeThePayoutAccount() {
+        Account account = accountOf(owner(1L), "11111111111111", "1".repeat(32));
+
+        assertThatThrownBy(() -> account.close(accountOf(owner(2L), "22222222222222", "2".repeat(32))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("The payout account must belong to the same customer");
+
+        assertThat(account.getStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
+    }
+
+    @Test
+    void closedAccountCannotBeThePayoutAccount() {
+        Customer owner = owner(1L);
+        Account account = accountOf(owner, "11111111111111", "1".repeat(32));
+        Account closedAccount = accountOf(owner, "22222222222222", "2".repeat(32));
+        closedAccount.close(accountOf(owner, "33333333333333", "3".repeat(32)));
+
+        assertThatThrownBy(() -> account.close(closedAccount))
+                .isInstanceOf(AccountClosedException.class);
+
+        assertThat(account.getStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
+    }
+
+    @Test
+    void closedCannotBeSetAsAStatus() {
+        Account account = accountOf(owner(1L), "11111111111111", "1".repeat(32));
+
+        assertThatThrownBy(() -> account.changeStatus(LedgerAccountStatus.CLOSED))
+                .isInstanceOf(UnsupportedAccountStatusException.class);
+    }
+
+    private static Customer owner(Long id) {
+        Customer owner = mock(Customer.class);
+        given(owner.getId()).willReturn(id);
+        return owner;
+    }
+
+    private static Account accountOf(Customer owner, String accountNumber, String ledgerReference) {
+        return Account.createNew(accountNumber, ledgerReference, null, AccountType.CURRENT, owner, CurrencyCode.TRY);
     }
 }

@@ -232,9 +232,9 @@ public class LedgerAccount extends BaseEntity {
         return balance;
     }
 
-    private void ensureNotClosed() {
+    public void ensureNotClosed() {
         if (status == LedgerAccountStatus.CLOSED) {
-            throw new IllegalStateException("Ledger account is not active");
+            throw new AccountClosedException("Account is closed");
         }
     }
 

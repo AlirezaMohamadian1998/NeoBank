@@ -21,6 +21,7 @@ public interface InterestPeriodRepository extends JpaRepository<InterestPeriod, 
     @Query("""
             select a.id from Account a
             where a.accountType = com.neobank.neobank.account.AccountType.SAVINGS
+              and a.ledgerAccount.status <> com.neobank.neobank.ledger.LedgerAccountStatus.CLOSED
               and not exists (
                   select p.id from InterestPeriod p
                   where p.account = a and p.periodEnd > :aMonthAgo

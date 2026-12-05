@@ -83,6 +83,19 @@ class LoanRepaymentAccountIntegrationTest extends TransactionApiIntegrationTestS
     }
 
     @Test
+    void closedAccountIsRejected() throws Exception {
+        Account closedAccount = accountRepository.save(
+                TestFixtures.currentAccount("12345678900988", "c".repeat(32), customer, CurrencyCode.TRY));
+        Account payoutAccount = accountRepository.save(
+                TestFixtures.currentAccount("12345678900989", "d".repeat(32), customer, CurrencyCode.TRY));
+        closeAndSave(closedAccount, payoutAccount);
+
+        changeRepaymentAccount(loan.getLoanReference(), closedAccount.getAccountNumber(), customer.getEmail())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Account closed"));
+    }
+
+    @Test
     void accountInAnotherCurrencyIsRejected() throws Exception {
         Account dollarAccount = accountRepository.save(
                 TestFixtures.currentAccount("12345678900988", "c".repeat(32), customer, CurrencyCode.USD));

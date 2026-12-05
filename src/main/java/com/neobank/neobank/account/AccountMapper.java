@@ -43,6 +43,7 @@ public class AccountMapper {
                 account.getBalance(),
                 account.getAvailableBalance(),
                 account.getCreatedAt(),
+                account.getPayoutAccount() == null ? null : account.getPayoutAccount().getAccountNumber(),
                 savingsInterest
         );
     }

@@ -244,6 +244,26 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
     }
 
     @Test
+    void aClosedSavingsAccountIsNotPickedByTheJob() {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        close(savings);
+
+        assertThat(interestPeriodRepository.findIdsOfSavingsAccountsWithInterestDue(LocalDate.of(2027, 1, 1))).isEmpty();
+    }
+
+    @Test
+    void aClosedSavingsAccountShowsItsPayoutAccountAndNoInterest() throws Exception {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        close(savings);
+
+        getAccount(savings, "2027-01-25T10:00:00Z")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.payoutAccountNumber").value(account.getAccountNumber()))
+                .andExpect(jsonPath("$.savingsInterest").doesNotExist());
+    }
+
+    @Test
     void aSavingsAccountNotPaidYetIsAlwaysCheckedAndACurrentAccountNever() {
         Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
 
@@ -414,6 +434,12 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
             transaction.complete();
             bankTransactionRepository.save(transaction);
         });
+    }
+
+    private void close(Account savings) {
+        transactionTemplate.executeWithoutResult(status ->
+                accountRepository.findById(savings.getId()).orElseThrow()
+                        .close(accountRepository.findById(account.getId()).orElseThrow()));
     }
 
     private void payDueInterest(Account savings, String at) {

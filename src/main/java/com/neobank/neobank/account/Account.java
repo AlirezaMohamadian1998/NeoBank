@@ -38,6 +38,10 @@ public class Account extends BaseEntity {
     @JoinColumn(name = "ledger_account_id", nullable = false, updatable = false, unique = true)
     private LedgerAccount ledgerAccount;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "payout_account_id")
+    private Account payoutAccount;
+
     public static Account createNew(
             String accountNumber,
             String ledgerReference,
@@ -87,7 +91,8 @@ public class Account extends BaseEntity {
                 normalizedName,
                 type,
                 customer,
-                ledgerAccount
+                ledgerAccount,
+                null
         );
     }
 
@@ -102,6 +107,25 @@ public class Account extends BaseEntity {
             case FROZEN -> ledgerAccount.freeze();
             case CLOSED -> throw new UnsupportedAccountStatusException("Accounts are closed through the close endpoint");
         }
+    }
+
+    // the Payout Account also takes whatever is owed to this account after it closes
+    public void close(Account payoutAccount) {
+        if (payoutAccount == null) {
+            throw new IllegalArgumentException("Payout account cannot be null");
+        }
+
+        if (payoutAccount == this) {
+            throw new IllegalArgumentException("An account cannot be its own payout account");
+        }
+
+        if (!payoutAccount.getCustomer().getId().equals(customer.getId())) {
+            throw new IllegalArgumentException("The payout account must belong to the same customer");
+        }
+
+        payoutAccount.getLedgerAccount().ensureNotClosed();
+        ledgerAccount.close();
+        this.payoutAccount = payoutAccount;
     }
 
     @Transient

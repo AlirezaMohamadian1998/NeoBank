@@ -1,6 +1,7 @@
 package com.neobank.neobank.card.payment;
 
 import com.neobank.neobank.account.Account;
+import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
@@ -401,6 +402,22 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
         purchase("2".repeat(32), "98".repeat(7), "100.00", CurrencyCode.USD, "1".repeat(32))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Account frozen"));
+    }
+
+    @Test
+    void paymentToAClosedMerchantAccountIsRejectedBeforeAnythingIsHeld() throws Exception {
+        Account merchantAccount = savedMerchantAccount("merchant@example.com", "98".repeat(7), "3".repeat(32), CurrencyCode.TRY);
+        Account merchantPayoutAccount = accountRepository.save(
+                Account.createNew("97".repeat(7), "4".repeat(32), "merchant", AccountType.CURRENT, merchantAccount.getCustomer(), CurrencyCode.TRY));
+        closeAndSave(merchantAccount, merchantPayoutAccount);
+
+        purchase("2".repeat(32), "98".repeat(7), "100.00", CurrencyCode.TRY, "1".repeat(32))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Account closed"))
+                .andExpect(jsonPath("$.detail").value("Merchant's account is closed"));
+
+        assertThat(cardAuthorizationRepository.count()).isZero();
+        assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("10000.00");
     }
 
     @Test

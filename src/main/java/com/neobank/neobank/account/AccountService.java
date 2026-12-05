@@ -85,7 +85,7 @@ public class AccountService {
     }
 
     private AccountResponse toResponse(Account account) {
-        SavingsInterestResponse savingsInterest = account.getAccountType() == AccountType.SAVINGS
+        SavingsInterestResponse savingsInterest = account.getAccountType() == AccountType.SAVINGS && account.getStatus() != LedgerAccountStatus.CLOSED
                 ? savingsInterestService.getSavingsInterest(account, LocalDate.now(clock)).orElse(null)
                 : null;
 

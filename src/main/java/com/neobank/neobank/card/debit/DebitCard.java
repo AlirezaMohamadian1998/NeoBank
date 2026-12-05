@@ -6,7 +6,6 @@ import com.neobank.neobank.card.Card;
 import com.neobank.neobank.card.limit.CardSpendingLimits;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.LedgerAccount;
-import com.neobank.neobank.ledger.LedgerAccountStatus;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -69,9 +68,7 @@ public class DebitCard extends Card {
             throw new IllegalArgumentException("Account must be type current.");
         }
 
-        if(account.getLedgerAccount().getStatus() != LedgerAccountStatus.ACTIVE) {
-            throw new IllegalArgumentException("Account must be active.");
-        }
+        account.getLedgerAccount().ensureCanDebit();
 
         return new DebitCard(
                 reference,
