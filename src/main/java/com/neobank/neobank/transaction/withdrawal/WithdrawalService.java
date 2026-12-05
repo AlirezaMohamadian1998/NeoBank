@@ -172,6 +172,10 @@ public class WithdrawalService {
                 request.amount()
         );
 
+        if(isCrossCurrency) {
+            ledgerPostingService.postFxClearing(bankTransaction);
+        }
+
         bankTransaction.complete();
         var savedTransaction = bankTransactionRepository.save(bankTransaction);
 

@@ -70,11 +70,11 @@ class LedgerAccountPersistenceIntegrationTest extends TransactionIntegrationTest
     @Test
     void migrationGivesSeededInternalLedgersAZeroMinimumBalance() {
         Integer seeded = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM internal_accounts", Integer.class);
+                "SELECT COUNT(*) FROM internal_accounts WHERE internal_account_purpose <> 'FX_CLEARING'", Integer.class);
 
         Integer withZeroMinimum = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM internal_accounts ia JOIN ledger_accounts la ON la.id = ia.ledger_account_id "
-                        + "WHERE la.min_balance = 0 AND la.max_balance IS NULL",
+                        + "WHERE ia.internal_account_purpose <> 'FX_CLEARING' AND la.min_balance = 0 AND la.max_balance IS NULL",
                 Integer.class);
 
         assertThat(seeded).isPositive();

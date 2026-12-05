@@ -6,6 +6,7 @@ import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.FxProviderRates;
 import com.neobank.neobank.fx.dto.FxRateLockResponse;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
+import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -251,11 +252,17 @@ class DepositApiIntegrationTest extends TransactionApiIntegrationTestSupport {
         assertThat(internalAccount.getBalance())
                 .isEqualByComparingTo(new BigDecimal("11000"));
 
+        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.USD))
+                .isEqualByComparingTo(new BigDecimal("1000.00"));
+
+        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.TRY))
+                .isEqualByComparingTo(new BigDecimal("-40000.00"));
+
         assertThat(bankTransactionRepository.count())
                 .isOne();
 
         assertThat(ledgerEntryRepository.count())
-                .isEqualTo(2);
+                .isEqualTo(4);
 
         BankTransaction savedTransaction = bankTransactionRepository.findAll().getFirst();
 
@@ -263,6 +270,7 @@ class DepositApiIntegrationTest extends TransactionApiIntegrationTestSupport {
                 .findAll()
                 .stream()
                 .filter(entry -> entry.getDirection() == EntryDirection.CREDIT)
+                .filter(entry -> entry.getLedgerAccount().getId().equals(savedAccount.getLedgerAccount().getId()))
                 .findFirst()
                 .orElseThrow();
 
