@@ -142,6 +142,8 @@ public class CardPaymentService {
             throw new CardNotActiveException("Card must be active for purchase");
         }
 
+        card.getLinkedLedgerAccount().ensureCanDebit();
+
         FxInfo fxInfo = null;
 
         if(isCrossCurrency) {

@@ -72,6 +72,17 @@ class LoanRepaymentAccountIntegrationTest extends TransactionApiIntegrationTestS
     }
 
     @Test
+    void frozenAccountIsRejected() throws Exception {
+        Account frozenAccount = accountRepository.save(
+                TestFixtures.currentAccount("12345678900988", "c".repeat(32), customer, CurrencyCode.TRY));
+        freezeAndSave(frozenAccount.getLedgerAccount());
+
+        changeRepaymentAccount(loan.getLoanReference(), frozenAccount.getAccountNumber(), customer.getEmail())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Account frozen"));
+    }
+
+    @Test
     void accountInAnotherCurrencyIsRejected() throws Exception {
         Account dollarAccount = accountRepository.save(
                 TestFixtures.currentAccount("12345678900988", "c".repeat(32), customer, CurrencyCode.USD));

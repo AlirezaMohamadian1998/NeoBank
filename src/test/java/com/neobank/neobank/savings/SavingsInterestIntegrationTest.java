@@ -126,6 +126,18 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
     }
 
     @Test
+    void aFrozenSavingsAccountIsStillPaidItsInterest() {
+        Account savings = openSavingsAccount("2027-01-15T10:00:00Z");
+        deposit(savings, "36500.00", "2027-01-15T12:00:00Z");
+        freezeAndSave(savings.getLedgerAccount());
+
+        payDueInterest(savings, "2027-02-15T01:00:00Z");
+
+        assertThat(onlyPeriod().getAmount()).isEqualByComparingTo("1085.00");
+        assertThat(ledgerBalance(savings.getLedgerAccount())).isEqualByComparingTo("37585.00");
+    }
+
+    @Test
     void anAccountOpenedOnThe30thIsFirstPaidOnThe28thOfFebruary() {
         Account savings = openSavingsAccount("2027-01-30T10:00:00Z");
         deposit(savings, "36500.00", "2027-01-30T12:00:00Z");

@@ -190,6 +190,19 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void frozenAccountCannotRepayTheCreditCard() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        transactionReferenceOf(purchase(issued.cardReference(), account.getAccountNumber(), "1000.00", CurrencyCode.TRY, "2".repeat(32)));
+        freezeAndSave(account.getLedgerAccount());
+
+        repay(issued.cardReference(), "500.00", null, "3".repeat(32))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Account frozen"));
+
+        assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("1000.00");
+    }
+
+    @Test
     void repayingTwiceWithSameIdempotencyKeyRepaysOnce() throws Exception {
         CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
 

@@ -1,6 +1,7 @@
 package com.neobank.neobank.account;
 
 import com.neobank.neobank.account.dto.AccountResponse;
+import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.account.dto.CreateAccountRequest;
 import com.neobank.neobank.auth.SecurityConfig;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -55,6 +56,7 @@ class AccountControllerTest {
                 "12345678900987",
                 request.name().trim(),
                 request.accountType(),
+                LedgerAccountStatus.ACTIVE,
                 request.currency(),
                 BigDecimal.ZERO.setScale(2),
                 BigDecimal.ZERO.setScale(2),
@@ -137,6 +139,7 @@ class AccountControllerTest {
                 "12345678900987",
                 "Private Account",
                 AccountType.CURRENT,
+                LedgerAccountStatus.ACTIVE,
                 CurrencyCode.TRY,
                 BigDecimal.ZERO.setScale(2),
                 BigDecimal.ZERO.setScale(2),
@@ -148,6 +151,7 @@ class AccountControllerTest {
                 "98765432101234",
                 "Saving Account",
                 AccountType.SAVINGS,
+                LedgerAccountStatus.ACTIVE,
                 CurrencyCode.USD,
                 BigDecimal.ZERO.setScale(2),
                 BigDecimal.ZERO.setScale(2),
@@ -181,6 +185,7 @@ class AccountControllerTest {
                 "12345678900987",
                 "Private Account",
                 AccountType.CURRENT,
+                LedgerAccountStatus.ACTIVE,
                 CurrencyCode.TRY,
                 BigDecimal.ZERO.setScale(2),
                 BigDecimal.ZERO.setScale(2),

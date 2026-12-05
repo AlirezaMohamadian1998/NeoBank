@@ -369,4 +369,10 @@ public abstract class CardIntegrationTestSupport {
         current.hold(amount);
         ledgerAccountRepository.save(current);
     }
+
+    protected void freezeAndSave(LedgerAccount ledgerAccount) {
+        LedgerAccount current = ledgerAccountRepository.findById(ledgerAccount.getId()).orElseThrow();
+        current.freeze();
+        ledgerAccountRepository.save(current);
+    }
 }

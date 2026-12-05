@@ -210,6 +210,18 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
     }
 
     @Test
+    void frozenRepaymentAccountCannotPayInstallmentsEvenWithTooLittleMoney() throws Exception {
+        today("2026-03-20T10:00:00Z");
+        freezeAndSave(repaymentAccount.getLedgerAccount());
+
+        pay(LoanRepaymentScope.DUE_AND_OVERDUE, IDEMPOTENCY_KEY)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Account frozen"));
+
+        assertThat(isPaid(1)).isFalse();
+    }
+
+    @Test
     void heldMoneyCannotPayInstallments() throws Exception {
         today("2026-03-20T10:00:00Z");
         creditAndSave(repaymentAccount, new BigDecimal("30000.00"));

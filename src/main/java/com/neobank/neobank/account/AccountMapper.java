@@ -38,6 +38,7 @@ public class AccountMapper {
                 account.getAccountNumber(),
                 account.getName(),
                 account.getAccountType(),
+                account.getStatus(),
                 account.getCurrency(),
                 account.getBalance(),
                 account.getAvailableBalance(),

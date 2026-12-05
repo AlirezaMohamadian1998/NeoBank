@@ -2,6 +2,7 @@ package com.neobank.neobank.account;
 
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.LedgerAccount;
+import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.persistence.BaseEntity;
@@ -88,6 +89,24 @@ public class Account extends BaseEntity {
                 customer,
                 ledgerAccount
         );
+    }
+
+    // closing has its own endpoint, because it pays the money out first
+    public void changeStatus(LedgerAccountStatus targetStatus) {
+        if (targetStatus == null) {
+            throw new IllegalArgumentException("Target status cannot be null");
+        }
+
+        switch (targetStatus) {
+            case ACTIVE -> ledgerAccount.unfreeze();
+            case FROZEN -> ledgerAccount.freeze();
+            case CLOSED -> throw new UnsupportedAccountStatusException("Accounts are closed through the close endpoint");
+        }
+    }
+
+    @Transient
+    public LedgerAccountStatus getStatus() {
+        return ledgerAccount.getStatus();
     }
 
     @Transient

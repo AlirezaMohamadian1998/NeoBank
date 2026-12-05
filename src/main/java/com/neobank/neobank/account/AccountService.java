@@ -8,7 +8,10 @@ import com.neobank.neobank.customer.CustomerRepository;
 import com.neobank.neobank.savings.SavingsInterestService;
 import com.neobank.neobank.savings.dto.SavingsInterestResponse;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
+import com.neobank.neobank.ledger.LedgerAccountStatus;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -61,6 +64,24 @@ public class AccountService {
     public AccountResponse getCurrentCustomerAccount(String accountNumber, String email) {
         return toResponse(accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email)
                 .orElseThrow(() -> new AccountNotFoundException()));
+    }
+
+    @Transactional
+    @Retryable(
+            maxRetries = 4,
+            delay = 200,
+            multiplier = 2,
+            maxDelay = 4000,
+            jitter = 50,
+            includes = ConcurrencyFailureException.class
+    )
+    public AccountResponse changeAccountStatus(String accountNumber, String email, LedgerAccountStatus targetStatus) {
+        Account account = accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, email)
+                .orElseThrow(AccountNotFoundException::new);
+
+        account.changeStatus(targetStatus);
+
+        return toResponse(account);
     }
 
     private AccountResponse toResponse(Account account) {

@@ -7,6 +7,7 @@ import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.card.CardExpiredException;
 import com.neobank.neobank.card.CardNotFoundException;
 import com.neobank.neobank.card.InvalidCardStatusTransitionException;
+import com.neobank.neobank.account.UnsupportedAccountStatusException;
 import com.neobank.neobank.card.UnsupportedCardStatusException;
 import com.neobank.neobank.card.credit.CreditCardNotFoundException;
 import com.neobank.neobank.card.credit.InvalidCreditCardClosingException;
@@ -103,6 +104,7 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new CardNotFoundException("detail"), HttpStatus.NOT_FOUND, "Card not found"),
                 Arguments.of(new InvalidCardStatusTransitionException("detail"), HttpStatus.CONFLICT, "Invalid card status transition"),
                 Arguments.of(new UnsupportedCardStatusException("detail"), HttpStatus.BAD_REQUEST, "Unsupported card status"),
+                Arguments.of(new UnsupportedAccountStatusException("detail"), HttpStatus.BAD_REQUEST, "Unsupported account status"),
                 Arguments.of(new CreditCardNotFoundException("detail"), HttpStatus.NOT_FOUND, "Credit card not found"),
                 Arguments.of(new InvalidCreditCardClosingException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit card closing"),
                 Arguments.of(new InvalidCreditCardPayoutException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit card payout"),

@@ -175,6 +175,31 @@ class CardCaptureIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void captureStillGoesThroughAfterTheFundingAccountIsFrozen() throws Exception {
+        freezeAndSave(account.getLedgerAccount());
+
+        capture(MERCHANT_ACCOUNT_NUMBER, authorizationReference, "600.00", "a".repeat(32), MERCHANT_EMAIL)
+                .andExpect(status().isCreated());
+
+        assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("400.00");
+        assertThat(balanceOf(MERCHANT_ACCOUNT_NUMBER)).isEqualByComparingTo("600.00");
+        assertThat(heldOnCardAccount()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void frozenFundingAccountRejectsANewPurchaseAndKeepsTheEarlierHold() throws Exception {
+        freezeAndSave(account.getLedgerAccount());
+
+        purchase(CARD_REFERENCE, MERCHANT_ACCOUNT_NUMBER, "100.00", CurrencyCode.TRY, "c".repeat(32))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Account frozen"))
+                .andExpect(jsonPath("$.detail").value("Account is frozen"));
+
+        assertThat(heldOnCardAccount()).isEqualByComparingTo("800.00");
+        assertThat(cardAuthorizationRepository.count()).isOne();
+    }
+
+    @Test
     void anotherMerchantCannotCaptureTheAuthorization() throws Exception {
         savedMerchantAccount("other@example.com", "76".repeat(7), "4".repeat(32), CurrencyCode.TRY);
 

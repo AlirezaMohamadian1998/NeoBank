@@ -172,6 +172,23 @@ class LoanApplicationIntegrationTest extends TransactionApiIntegrationTestSuppor
     }
 
     @Test
+    void frozenAccountCannotTakeANewLoan() throws Exception {
+        Account frozenAccount = accountRepository.save(
+                TestFixtures.currentAccount("12345678900988", "c".repeat(32), customer, CurrencyCode.TRY));
+        freezeAndSave(frozenAccount.getLedgerAccount());
+
+        apply(request("20000.00", 12, frozenAccount, account), IDEMPOTENCY_KEY)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Account frozen"));
+
+        apply(request("20000.00", 12, account, frozenAccount), IDEMPOTENCY_KEY)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Account frozen"));
+
+        assertThat(loanRepository.count()).isZero();
+    }
+
+    @Test
     void accountsInDifferentCurrenciesAreRejected() throws Exception {
         Account dollarAccount = accountRepository.save(
                 TestFixtures.currentAccount("12345678900988", "c".repeat(32), customer, CurrencyCode.USD));

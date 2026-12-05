@@ -2,6 +2,7 @@ package com.neobank.neobank.account;
 
 import com.neobank.neobank.account.dto.AccountResponse;
 import com.neobank.neobank.account.dto.CreateAccountRequest;
+import com.neobank.neobank.ledger.LedgerAccountStatus;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -38,5 +39,14 @@ public class AccountController {
             @AuthenticationPrincipal Jwt jwt
     ) {
         return ResponseEntity.ok(accountService.getCurrentCustomerAccount(accountNumber, jwt.getSubject()));
+    }
+
+    @PatchMapping("/{accountNumber}/status/{status}")
+    public ResponseEntity<AccountResponse> changeAccountStatus(
+            @PathVariable String accountNumber,
+            @PathVariable LedgerAccountStatus status,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return ResponseEntity.ok(accountService.changeAccountStatus(accountNumber, jwt.getSubject(), status));
     }
 }

@@ -112,6 +112,18 @@ class CardRefundIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void refundStillReachesAFrozenAccount() throws Exception {
+        String purchaseReference = purchase(MERCHANT_ACCOUNT_NUMBER, "250.00", CurrencyCode.TRY);
+        freezeAndSave(account.getLedgerAccount());
+
+        refund(MERCHANT_ACCOUNT_NUMBER, purchaseReference, "a".repeat(32), MERCHANT_EMAIL)
+                .andExpect(status().isCreated());
+
+        assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("1000.00");
+        assertThat(balanceOf(MERCHANT_ACCOUNT_NUMBER)).isEqualByComparingTo("0.00");
+    }
+
+    @Test
     void replayWithSameIdempotencyKeyReturnsSameRefundWithoutMovingMoneyAgain() throws Exception {
         String purchaseReference = purchase(MERCHANT_ACCOUNT_NUMBER, "250.00", CurrencyCode.TRY);
 
