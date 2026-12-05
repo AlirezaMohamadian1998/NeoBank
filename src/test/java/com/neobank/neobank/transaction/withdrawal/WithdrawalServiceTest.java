@@ -71,7 +71,7 @@ class WithdrawalServiceTest {
 
     @BeforeEach
     void setUp() {
-        LedgerPostingService ledgerPostingService = new LedgerPostingService(referenceGenerator);
+        LedgerPostingService ledgerPostingService = new LedgerPostingService(referenceGenerator, internalAccountRepository);
         withdrawalService = new WithdrawalService(
                 bankTransactionRepository,
                 accountRepository,

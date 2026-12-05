@@ -116,7 +116,7 @@ class CardPaymentServiceTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         cardAuthorizationService = new CardAuthorizationService(
-                new LedgerPostingService(referenceGenerator),
+                new LedgerPostingService(referenceGenerator, internalAccountRepository),
                 idempotencyService,
                 cardAuthorizationRepository,
                 cardPurchaseDetailsRepository,

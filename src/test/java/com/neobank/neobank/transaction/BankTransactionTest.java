@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -561,6 +562,41 @@ class BankTransactionTest {
 
         assertThat(transaction.getStatus())
                 .isEqualTo(TransactionStatus.COMPLETED);
+    }
+
+    @Test
+    void netAmountsAreDebitsMinusCreditsPerCurrencyInCurrencyOrder() {
+        BankTransaction transaction = createTransaction();
+
+        LedgerAccount usdLedgerAccount = LedgerAccount.createNew(
+                "22222222222222222222222222222222",
+                LedgerAccountType.LIABILITY,
+                CurrencyCode.USD,
+                BigDecimal.ZERO,
+                null
+        );
+
+        transaction.addEntry(VALID_ENTRY_REFERENCE, new BigDecimal("100.00"), new BigDecimal("100.00"), EntryDirection.DEBIT, ledgerAccount);
+        transaction.addEntry(VALID_ENTRY_REFERENCE, new BigDecimal("40.00"), new BigDecimal("60.00"), EntryDirection.CREDIT, ledgerAccount);
+        transaction.addEntry(VALID_ENTRY_REFERENCE, new BigDecimal("2.50"), new BigDecimal("2.50"), EntryDirection.CREDIT, usdLedgerAccount);
+
+        Map<CurrencyCode, BigDecimal> netAmounts = transaction.getNetAmountsByCurrency();
+
+        assertThat(netAmounts.keySet()).containsExactly(CurrencyCode.USD, CurrencyCode.TRY);
+        assertThat(netAmounts.get(CurrencyCode.USD)).isEqualByComparingTo(new BigDecimal("-2.50"));
+        assertThat(netAmounts.get(CurrencyCode.TRY)).isEqualByComparingTo(new BigDecimal("60.00"));
+    }
+
+    @Test
+    void balancedCurrencyNetsToZero() {
+        BankTransaction transaction = createTransaction();
+
+        transaction.addEntry(VALID_ENTRY_REFERENCE, new BigDecimal("100.00"), new BigDecimal("100.00"), EntryDirection.CREDIT, ledgerAccount);
+        transaction.addEntry(VALID_ENTRY_REFERENCE, new BigDecimal("100.00"), new BigDecimal("0.00"), EntryDirection.DEBIT, ledgerAccount);
+
+        assertThat(transaction.getNetAmountsByCurrency())
+                .containsOnlyKeys(CurrencyCode.TRY)
+                .hasEntrySatisfying(CurrencyCode.TRY, netAmount -> assertThat(netAmount).isEqualByComparingTo(BigDecimal.ZERO));
     }
 
     private BankTransaction createTransaction() {

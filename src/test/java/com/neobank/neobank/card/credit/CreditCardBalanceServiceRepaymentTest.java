@@ -15,6 +15,7 @@ import com.neobank.neobank.fx.dto.FxRateLockResponse;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
 import com.neobank.neobank.idempotency.RequestHasher;
+import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -45,6 +46,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class CreditCardBalanceServiceRepaymentTest {
+
+    @Mock
+    private InternalAccountRepository internalAccountRepository;
 
     private static final String EMAIL = "customer@example.com";
 
@@ -86,7 +90,7 @@ class CreditCardBalanceServiceRepaymentTest {
                 creditCardRepository,
                 accountRepository,
                 bankTransactionRepository,
-                new LedgerPostingService(referenceGenerator),
+                new LedgerPostingService(referenceGenerator, internalAccountRepository),
                 idempotencyService,
                 requestHasher,
                 referenceGenerator,

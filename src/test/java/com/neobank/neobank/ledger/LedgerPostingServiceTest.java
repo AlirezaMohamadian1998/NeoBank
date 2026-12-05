@@ -1,5 +1,8 @@
 package com.neobank.neobank.ledger;
 
+import com.neobank.neobank.internalaccount.InternalAccount;
+import com.neobank.neobank.internalaccount.InternalAccountPurpose;
+import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
@@ -7,17 +10,21 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 class LedgerPostingServiceTest {
 
     private LedgerPostingService postingService;
     private BankTransaction transaction;
     private LedgerAccount liabilityAccount;
+    private InternalAccountRepository internalAccountRepository;
 
     @BeforeEach
     void setUp() {
@@ -29,7 +36,9 @@ class LedgerPostingServiceTest {
                 "33333333333333333333333333333333"
         );
 
-        postingService = new LedgerPostingService(referenceGenerator);
+        internalAccountRepository = mock(InternalAccountRepository.class);
+
+        postingService = new LedgerPostingService(referenceGenerator, internalAccountRepository);
 
         transaction = BankTransaction.createNew(
                 new BigDecimal("100.00"),
@@ -289,5 +298,103 @@ class LedgerPostingServiceTest {
 
         assertThat(liabilityAccount.getBalance())
                 .isEqualByComparingTo(new BigDecimal("90.00"));
+    }
+
+    @Test
+    void fxClearingBalancesEachCurrencyAgainstItsClearingAccountInCurrencyOrder() {
+        LedgerAccount tryCustomer = LedgerAccount.createNew("a0000000000000000000000000000001", LedgerAccountType.LIABILITY, CurrencyCode.TRY, null, null);
+        LedgerAccount usdCustomer = LedgerAccount.createNew("a0000000000000000000000000000002", LedgerAccountType.LIABILITY, CurrencyCode.USD, null, null);
+        LedgerAccount tryClearing = clearingAccount("c0000000000000000000000000000001", CurrencyCode.TRY);
+        LedgerAccount usdClearing = clearingAccount("c0000000000000000000000000000002", CurrencyCode.USD);
+
+        postingService.post(transaction, tryCustomer, EntryDirection.DEBIT, new BigDecimal("100.00"));
+        postingService.post(transaction, usdCustomer, EntryDirection.CREDIT, new BigDecimal("2.50"));
+
+        postingService.postFxClearing(transaction);
+
+        List<LedgerEntry> entries = transaction.getEntries();
+
+        assertThat(entries).hasSize(4);
+
+        assertThat(entries.get(2).getLedgerAccount()).isSameAs(usdClearing);
+        assertThat(entries.get(2).getDirection()).isEqualTo(EntryDirection.DEBIT);
+        assertThat(entries.get(2).getAmount()).isEqualByComparingTo(new BigDecimal("2.50"));
+
+        assertThat(entries.get(3).getLedgerAccount()).isSameAs(tryClearing);
+        assertThat(entries.get(3).getDirection()).isEqualTo(EntryDirection.CREDIT);
+        assertThat(entries.get(3).getAmount()).isEqualByComparingTo(new BigDecimal("100.00"));
+
+        assertThat(tryClearing.getBalance()).isEqualByComparingTo(new BigDecimal("100.00"));
+        assertThat(usdClearing.getBalance()).isEqualByComparingTo(new BigDecimal("-2.50"));
+
+        assertThat(transaction.getNetAmountsByCurrency().values())
+                .allSatisfy(netAmount -> assertThat(netAmount).isEqualByComparingTo(BigDecimal.ZERO));
+    }
+
+    @Test
+    void fxClearingForADebitFromHoldUsesTheDebitedAmountNotTheHeldAmount() {
+        LedgerAccount tryCustomer = LedgerAccount.createNew("a0000000000000000000000000000001", LedgerAccountType.LIABILITY, CurrencyCode.TRY, null, null);
+        LedgerAccount usdMerchant = LedgerAccount.createNew("a0000000000000000000000000000002", LedgerAccountType.LIABILITY, CurrencyCode.USD, null, null);
+        LedgerAccount tryClearing = clearingAccount("c0000000000000000000000000000001", CurrencyCode.TRY);
+        clearingAccount("c0000000000000000000000000000002", CurrencyCode.USD);
+
+        BankTransaction funding = BankTransaction.createNew(
+                new BigDecimal("100.00"),
+                CurrencyCode.TRY,
+                TransactionType.DEPOSIT,
+                "fedcba9876543210fedcba9876543210",
+                null
+        );
+        postingService.post(funding, tryCustomer, EntryDirection.CREDIT, new BigDecimal("100.00"));
+        tryCustomer.hold(new BigDecimal("80.00"));
+
+        postingService.postDebitFromHold(transaction, tryCustomer, new BigDecimal("80.00"), new BigDecimal("60.00"));
+        postingService.post(transaction, usdMerchant, EntryDirection.CREDIT, new BigDecimal("1.50"));
+
+        postingService.postFxClearing(transaction);
+
+        assertThat(tryClearing.getBalance()).isEqualByComparingTo(new BigDecimal("60.00"));
+        assertThat(transaction.getEntries().getLast().getAmount()).isEqualByComparingTo(new BigDecimal("60.00"));
+    }
+
+    @Test
+    void fxClearingPostsNothingWhenEveryCurrencyAlreadyBalances() {
+        LedgerAccount assetAccount = LedgerAccount.createNew(
+                "44444444444444444444444444444444",
+                LedgerAccountType.ASSET,
+                CurrencyCode.TRY,
+                null,
+                null
+        );
+
+        postingService.post(transaction, assetAccount, EntryDirection.DEBIT, new BigDecimal("100.00"));
+        postingService.post(transaction, liabilityAccount, EntryDirection.CREDIT, new BigDecimal("100.00"));
+
+        postingService.postFxClearing(transaction);
+
+        assertThat(transaction.getEntries()).hasSize(2);
+        verifyNoInteractions(internalAccountRepository);
+    }
+
+    @Test
+    void fxClearingWithoutAClearingAccountForTheCurrencyIsRejected() {
+        LedgerAccount tryCustomer = LedgerAccount.createNew("a0000000000000000000000000000001", LedgerAccountType.LIABILITY, CurrencyCode.TRY, null, null);
+        given(internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, CurrencyCode.TRY))
+                .willReturn(Optional.empty());
+
+        postingService.post(transaction, tryCustomer, EntryDirection.DEBIT, new BigDecimal("100.00"));
+
+        assertThatThrownBy(() -> postingService.postFxClearing(transaction))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("FX clearing account not found for TRY");
+    }
+
+    private LedgerAccount clearingAccount(String reference, CurrencyCode currency) {
+        LedgerAccount ledgerAccount = LedgerAccount.createNew(reference, LedgerAccountType.LIABILITY, currency, null, null);
+
+        given(internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, currency))
+                .willReturn(Optional.of(InternalAccount.createNew(InternalAccountPurpose.FX_CLEARING, ledgerAccount)));
+
+        return ledgerAccount;
     }
 }

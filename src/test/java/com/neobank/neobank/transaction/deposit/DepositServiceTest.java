@@ -71,7 +71,7 @@ class DepositServiceTest {
 
     @BeforeEach
     void setUp() {
-        LedgerPostingService ledgerPostingService = new LedgerPostingService(referenceGenerator);
+        LedgerPostingService ledgerPostingService = new LedgerPostingService(referenceGenerator, internalAccountRepository);
         depositService = new DepositService(
                 accountRepository,
                 bankTransactionRepository,
