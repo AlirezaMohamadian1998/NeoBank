@@ -11,6 +11,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 
@@ -36,6 +37,9 @@ class AuthServiceTest {
 
     @Mock
     JwtProperties jwtProperties;
+
+    @Mock
+    LoginLockoutService loginLockoutService;
 
     @InjectMocks
     AuthService authService;
@@ -96,5 +100,18 @@ class AuthServiceTest {
 
         verifyNoInteractions(tokenService);
         verifyNoInteractions(jwtProperties);
+    }
+
+    @Test
+    void lockedAccountIsRejectedWithoutCheckingThePassword() {
+        LoginRequest request = new LoginRequest("customer@example.com", "raw-password");
+
+        given(loginLockoutService.isLocked("customer@example.com"))
+                .willReturn(true);
+
+        assertThatThrownBy(() -> authService.authenticate(request))
+                .isInstanceOf(LockedException.class);
+
+        verifyNoInteractions(authenticationManager);
     }
 }
