@@ -24,9 +24,9 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+
+import java.security.Principal;
 
 @RestController
 @RequestMapping("/api/credit-cards")
@@ -41,12 +41,12 @@ public class CreditCardController {
 
     @PostMapping
     public ResponseEntity<CreditCardIssueResponse> issueCreditCard(
-            @AuthenticationPrincipal Jwt jwt,
+            Principal principal,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestBody @Valid CreditCardIssueRequest request
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(creditCardService.issueCreditCard(jwt.getSubject(), request, idempotencyKey));
+                .body(creditCardService.issueCreditCard(principal.getName(), request, idempotencyKey));
     }
 
     @GetMapping("/{cardReference}")
@@ -54,17 +54,17 @@ public class CreditCardController {
             @PathVariable
             @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
             String cardReference,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
-        return ResponseEntity.ok(creditCardService.getCreditCard(cardReference, jwt.getSubject()));
+        return ResponseEntity.ok(creditCardService.getCreditCard(cardReference, principal.getName()));
     }
 
     @GetMapping
     public ResponseEntity<PagedModel<CreditCardRetrieveResponse>> getCreditCards(
-            @AuthenticationPrincipal Jwt jwt,
+            Principal principal,
             Pageable pageable
     ) {
-        return ResponseEntity.ok(new PagedModel<>(creditCardService.getCreditCards(jwt.getSubject(), pageable)));
+        return ResponseEntity.ok(new PagedModel<>(creditCardService.getCreditCards(principal.getName(), pageable)));
     }
 
     @PatchMapping("/{cardReference}/status/{status}")
@@ -73,9 +73,9 @@ public class CreditCardController {
             @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
             String cardReference,
             @PathVariable CardStatus status,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
-        return ResponseEntity.ok(creditCardService.changeCardStatus(cardReference, jwt.getSubject(), status));
+        return ResponseEntity.ok(creditCardService.changeCardStatus(cardReference, principal.getName(), status));
     }
 
     @PutMapping("/{cardReference}/spending-limits")
@@ -84,9 +84,9 @@ public class CreditCardController {
             @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
             String cardReference,
             @RequestBody @Valid CardSpendingLimitsUpdateRequest request,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
-        return ResponseEntity.ok(creditCardService.updateSpendingLimits(cardReference, jwt.getSubject(), request));
+        return ResponseEntity.ok(creditCardService.updateSpendingLimits(cardReference, principal.getName(), request));
     }
 
     @PostMapping("/{cardReference}/repayments")
@@ -96,10 +96,10 @@ public class CreditCardController {
             String cardReference,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestBody @Valid CreditCardRepaymentRequest request,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(creditCardBalanceService.repay(cardReference, request, idempotencyKey, jwt.getSubject()));
+                .body(creditCardBalanceService.repay(cardReference, request, idempotencyKey, principal.getName()));
     }
 
     @PostMapping("/{cardReference}/payouts")
@@ -109,10 +109,10 @@ public class CreditCardController {
             String cardReference,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestBody @Valid CreditCardPayoutRequest request,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(creditCardBalanceService.payOut(cardReference, request, idempotencyKey, jwt.getSubject()));
+                .body(creditCardBalanceService.payOut(cardReference, request, idempotencyKey, principal.getName()));
     }
 
     @PostMapping("/{cardReference}/payoff-quotes")
@@ -120,10 +120,10 @@ public class CreditCardController {
             @PathVariable
             @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
             String cardReference,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(creditCardClosingService.quotePayoff(cardReference, jwt.getSubject()));
+                .body(creditCardClosingService.quotePayoff(cardReference, principal.getName()));
     }
 
     @PostMapping("/{cardReference}/close")
@@ -133,9 +133,9 @@ public class CreditCardController {
             String cardReference,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestBody @Valid CreditCardClosingRequest request,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
-        return ResponseEntity.ok(creditCardClosingService.close(cardReference, request, idempotencyKey, jwt.getSubject()));
+        return ResponseEntity.ok(creditCardClosingService.close(cardReference, request, idempotencyKey, principal.getName()));
     }
 
     @GetMapping("/{cardReference}/transactions")
@@ -144,11 +144,11 @@ public class CreditCardController {
             @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
             String cardReference,
             @Valid @ModelAttribute CreditCardTransactionFilter filter,
-            @AuthenticationPrincipal Jwt jwt,
+            Principal principal,
             @PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
         return ResponseEntity.ok(new PagedModel<>(
-                creditCardService.getTransactions(cardReference, filter, jwt.getSubject(), pageable)));
+                creditCardService.getTransactions(cardReference, filter, principal.getName(), pageable)));
     }
 
     @GetMapping("/{cardReference}/statements")
@@ -156,10 +156,10 @@ public class CreditCardController {
             @PathVariable
             @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
             String cardReference,
-            @AuthenticationPrincipal Jwt jwt,
+            Principal principal,
             Pageable pageable
     ) {
-        return ResponseEntity.ok(new PagedModel<>(creditCardService.getStatements(cardReference, jwt.getSubject(), pageable)));
+        return ResponseEntity.ok(new PagedModel<>(creditCardService.getStatements(cardReference, principal.getName(), pageable)));
     }
 
     @GetMapping("/{cardReference}/statements/{statementReference}")
@@ -170,9 +170,9 @@ public class CreditCardController {
             @PathVariable
             @Pattern(regexp = "[a-f0-9]{32}", message = "Statement reference must be 32 hexadecimal characters")
             String statementReference,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
-        return ResponseEntity.ok(creditCardService.getStatement(cardReference, statementReference, jwt.getSubject()));
+        return ResponseEntity.ok(creditCardService.getStatement(cardReference, statementReference, principal.getName()));
     }
 
     @GetMapping("/{cardReference}/statements/{statementReference}/lines")
@@ -183,10 +183,10 @@ public class CreditCardController {
             @PathVariable
             @Pattern(regexp = "[a-f0-9]{32}", message = "Statement reference must be 32 hexadecimal characters")
             String statementReference,
-            @AuthenticationPrincipal Jwt jwt,
+            Principal principal,
             @PageableDefault(sort = "createdAt", direction = Sort.Direction.ASC) Pageable pageable
     ) {
         return ResponseEntity.ok(new PagedModel<>(
-                creditCardService.getStatementLines(cardReference, statementReference, jwt.getSubject(), pageable)));
+                creditCardService.getStatementLines(cardReference, statementReference, principal.getName(), pageable)));
     }
 }

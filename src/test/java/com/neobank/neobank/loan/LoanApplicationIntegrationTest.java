@@ -38,7 +38,8 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -335,7 +336,7 @@ class LoanApplicationIntegrationTest extends TransactionApiIntegrationTestSuppor
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request))
                 .header("Idempotency-Key", idempotencyKey)
-                .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))));
+                .with(user(customer.getEmail())).with(csrf()));
     }
 
     private static LoanApplicationRequest request(String principal, int termMonths, Account disbursementAccount, Account repaymentAccount) {

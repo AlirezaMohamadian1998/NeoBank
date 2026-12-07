@@ -15,7 +15,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.time.YearMonth;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -27,7 +28,7 @@ class DebitCardIssuanceIntegrationTest extends CardIntegrationTestSupport {
 
         MvcResult mvcResult = mockMvc.perform(post("/api/debit-cards/{accountNumber}", account.getAccountNumber())
                         .header("Idempotency-Key", idempotencyKey)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isCreated())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").isNotEmpty())
@@ -129,7 +130,7 @@ class DebitCardIssuanceIntegrationTest extends CardIntegrationTestSupport {
 
         mockMvc.perform(post("/api/debit-cards/{accountNumber}", account.getAccountNumber())
                         .header("Idempotency-Key", idempotencyKey)
-                        .with(jwt().jwt(jwt -> jwt.subject(secondCustomer.getEmail()))))
+                        .with(user(secondCustomer.getEmail())).with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Account not found"))
@@ -153,7 +154,7 @@ class DebitCardIssuanceIntegrationTest extends CardIntegrationTestSupport {
 
         MvcResult firstMvcResult = mockMvc.perform(post("/api/debit-cards/{accountNumber}", account.getAccountNumber())
                         .header("Idempotency-Key", idempotencyKey)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isCreated())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").isNotEmpty())
@@ -177,7 +178,7 @@ class DebitCardIssuanceIntegrationTest extends CardIntegrationTestSupport {
 
         MvcResult secondMvcResult = mockMvc.perform(post("/api/debit-cards/{accountNumber}", account.getAccountNumber())
                         .header("Idempotency-Key", idempotencyKey)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isCreated())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").isNotEmpty())
@@ -209,7 +210,7 @@ class DebitCardIssuanceIntegrationTest extends CardIntegrationTestSupport {
 
         MvcResult result = mockMvc.perform(post("/api/debit-cards/{accountNumber}", account.getAccountNumber())
                         .header("Idempotency-Key", idempotencyKey)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isCreated())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andReturn();
@@ -227,7 +228,7 @@ class DebitCardIssuanceIntegrationTest extends CardIntegrationTestSupport {
 
         mockMvc.perform(post("/api/debit-cards/{accountNumber}", secondAccount.getAccountNumber())
                         .header("Idempotency-Key", idempotencyKey)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isConflict())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.detail").value("request hash mismatch"))

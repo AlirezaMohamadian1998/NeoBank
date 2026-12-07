@@ -32,7 +32,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.*;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -70,7 +71,7 @@ class DebitCardControllerTest {
 
         mockMvc.perform(post("/api/debit-cards/{accountNumber}", accountNumber)
                         .header("Idempotency-Key", idempotencyKey)
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)).with(csrf()))
                 .andExpect(status().isCreated())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(response.cardReference()))
@@ -89,7 +90,7 @@ class DebitCardControllerTest {
 
         mockMvc.perform(post("/api/debit-cards/{accountNumber}", accountNumber)
                         .header("Idempotency-Key", idempotencyKey)
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Validation failed"))
@@ -107,7 +108,7 @@ class DebitCardControllerTest {
         String accountNumber = "12345678900987";
 
         mockMvc.perform(post("/api/debit-cards/{accountNumber}", accountNumber)
-                        .header("Idempotency-Key", idempotencyKey))
+                        .header("Idempotency-Key", idempotencyKey).with(csrf()))
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(debitCardService);
@@ -119,7 +120,7 @@ class DebitCardControllerTest {
         String accountNumber = "12345678900987";
 
         mockMvc.perform(post("/api/debit-cards/{accountNumber}", accountNumber)
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
 
@@ -143,7 +144,7 @@ class DebitCardControllerTest {
                 .willReturn(response);
 
         mockMvc.perform(get("/api/debit-cards/{cardReference}", response.cardReference())
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(response.cardReference()))
@@ -161,7 +162,7 @@ class DebitCardControllerTest {
         String invalidCardReference = "zzzz11111111zzzzzz111111111zzzz";
 
         mockMvc.perform(get("/api/debit-cards/{cardReference}", invalidCardReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Validation failed"))
@@ -206,7 +207,7 @@ class DebitCardControllerTest {
                 .willReturn(responses);
 
         mockMvc.perform(get("/api/debit-cards")
-                        .with(jwt().jwt(jwt -> jwt.subject(email)))
+                        .with(user(email))
                         .param("page", "0")
                         .param("size", "10"))
                 .andExpect(status().isOk())
@@ -258,7 +259,7 @@ class DebitCardControllerTest {
         mockMvc.perform(get("/api/debit-cards")
                         .param("page", "1")
                         .param("size", "2")
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON));
 
@@ -291,7 +292,7 @@ class DebitCardControllerTest {
                 .willReturn(response);
 
         mockMvc.perform(patch("/api/debit-cards/{cardReference}/status/{status}", response.cardReference(), CardStatus.ACTIVE)
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(response.cardReference()))
@@ -312,7 +313,7 @@ class DebitCardControllerTest {
         String invalidCardReference = "11zzz1111yy11xx1kkk111ggg11zzz11";
 
         mockMvc.perform(patch("/api/debit-cards/{cardReference}/status/{status}", invalidCardReference, CardStatus.ACTIVE)
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.detail").value("Validation failed for one or more parameters"))
@@ -332,7 +333,7 @@ class DebitCardControllerTest {
         String unknownStatus = "OPENED";
 
         mockMvc.perform(patch("/api/debit-cards/{cardReference}/status/{status}", cardReference, unknownStatus)
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
 
@@ -365,7 +366,7 @@ class DebitCardControllerTest {
         mockMvc.perform(put("/api/debit-cards/{cardReference}/spending-limits", cardReference)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request))
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(cardReference))
@@ -385,7 +386,7 @@ class DebitCardControllerTest {
         mockMvc.perform(put("/api/debit-cards/{cardReference}/spending-limits", cardReference)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"dailyLimit\": 10.001}")
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Validation failed"))
@@ -403,7 +404,7 @@ class DebitCardControllerTest {
         mockMvc.perform(put("/api/debit-cards/{cardReference}/spending-limits", cardReference)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CardSpendingLimitsUpdateRequest(new BigDecimal("-1.00"), BigDecimal.ZERO)))
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.perTransactionLimit").value("Per-transaction limit must be a positive number"))
                 .andExpect(jsonPath("$.errors.dailyLimit").value("Daily limit must be a positive number"));
@@ -418,7 +419,7 @@ class DebitCardControllerTest {
         mockMvc.perform(put("/api/debit-cards/{cardReference}/spending-limits", invalidCardReference)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CardSpendingLimitsUpdateRequest(new BigDecimal("100.00"), new BigDecimal("200.00"))))
-                        .with(jwt().jwt(jwt -> jwt.subject("customer@example.com"))))
+                        .with(user("customer@example.com")).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.cardReference").value("Card reference must be 32 hexadecimal characters"));
 

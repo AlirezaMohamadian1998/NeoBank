@@ -24,7 +24,8 @@ import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -56,7 +57,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
         CreditCardIssueResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
         mockMvc.perform(patch("/api/credit-cards/{cardReference}/status/{status}", issued.cardReference(), "ACTIVE")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACTIVE"));
 
@@ -74,7 +75,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(status().isCreated());
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}", issued.cardReference())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(0.00))
                 .andExpect(jsonPath("$.availableCredit").value(0.00))
@@ -89,7 +90,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
         CreditCardIssueResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}", issued.cardReference())
-                        .with(jwt().jwt(jwt -> jwt.subject("other@example.com"))))
+                        .with(user("other@example.com")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Credit card not found"));
     }
@@ -99,7 +100,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
         CreditCardIssueResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}/statements", issued.cardReference())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(0));
 
@@ -107,13 +108,13 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
         String statementReference = creditStatementRepository.findAll().getFirst().getStatementReference();
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}/statements", issued.cardReference())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].statementReference").value(statementReference));
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}", issued.cardReference(), statementReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.statementDate").value(creditAccount.getNextStatementDate().toString()))
                 .andExpect(jsonPath("$.closingBalance").value(0.00))
@@ -129,12 +130,12 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
         String statementReference = creditStatementRepository.findAll().getFirst().getStatementReference();
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}/statements", issued.cardReference())
-                        .with(jwt().jwt(jwt -> jwt.subject("other@example.com"))))
+                        .with(user("other@example.com")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Credit card not found"));
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}", issued.cardReference(), statementReference)
-                        .with(jwt().jwt(jwt -> jwt.subject("other@example.com"))))
+                        .with(user("other@example.com")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Credit card not found"));
     }
@@ -147,7 +148,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
         String statementReference = creditStatementRepository.findAll().getFirst().getStatementReference();
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}", second.cardReference(), statementReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Credit statement not found"));
     }
@@ -174,14 +175,14 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.creditCardBalanceAfter").value(100000.00));
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}", issued.cardReference())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(100000.00))
                 .andExpect(jsonPath("$.availableCredit").value(50000.00));
 
         mockMvc.perform(get("/api/transactions")
                         .param("type", "CREDIT_CARD_REPAYMENT")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].accountNumber").value(account.getAccountNumber()))
@@ -261,7 +262,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(status().isCreated());
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}", issued.cardReference())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(-1000.00))
                 .andExpect(jsonPath("$.availableCredit").value(151000.00));
@@ -332,7 +333,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
                 .isEqualByComparingTo("250.00");
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}", issued.cardReference())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(0.00));
     }
@@ -453,7 +454,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
                         new CreditCardPayoutRequest(account.getAccountNumber(), lockId)
                 ))
                 .header("Idempotency-Key", idempotencyKey)
-                .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))));
+                .with(user(customer.getEmail())).with(csrf()));
     }
 
     private CreditAccount generateFirstStatement(String cardReference) {

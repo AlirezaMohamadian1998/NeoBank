@@ -22,7 +22,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -68,7 +68,7 @@ class LoanHistoryIntegrationTest extends TransactionApiIntegrationTestSupport {
 
         mockMvc.perform(get("/api/transactions")
                         .param("accountNumber", account.getAccountNumber())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(2))
                 .andExpect(jsonPath("$.content[0].transactionType").value("LOAN_PAYOFF"))
@@ -96,7 +96,7 @@ class LoanHistoryIntegrationTest extends TransactionApiIntegrationTestSupport {
 
         mockMvc.perform(get("/api/transactions")
                         .param("accountNumber", account.getAccountNumber())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(2))
                 .andExpect(jsonPath("$.content[0].transactionType").value("LOAN_REPAYMENT"))
@@ -139,7 +139,7 @@ class LoanHistoryIntegrationTest extends TransactionApiIntegrationTestSupport {
 
         mockMvc.perform(get("/api/transactions")
                         .param("accountNumber", account.getAccountNumber())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(2))
                 .andExpect(jsonPath("$.content[0].transactionType").value("LOAN_REPAYMENT"))

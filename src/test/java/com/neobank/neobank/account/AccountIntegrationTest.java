@@ -40,6 +40,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.hamcrest.Matchers.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -252,8 +253,7 @@ class AccountIntegrationTest {
                         .header("Authorization", "Bearer " + customer2AccessToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
-                .andExpect(jsonPath("$").isEmpty())
-                .andExpect(cookie().doesNotExist("JSESSIONID"));
+                .andExpect(jsonPath("$").isEmpty());
 
         mockMvc.perform(get("/api/accounts/{accountNumber}", accountNumber)
                         .header("Authorization", "Bearer " + customer2AccessToken))
@@ -298,7 +298,7 @@ class AccountIntegrationTest {
                 CurrencyCode.TRY
         ));
 
-        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoginRequest("Customer@Example.COM", "raw-password-123"))))
                 .andExpect(status().isOk())
@@ -321,7 +321,7 @@ class AccountIntegrationTest {
 
         mockMvc.perform(post("/api/customers")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(registerRequest)))
+                        .content(objectMapper.writeValueAsString(registerRequest)).with(csrf()))
                 .andExpect(status().isCreated())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.email").value(registerRequest.email()))
@@ -336,7 +336,7 @@ class AccountIntegrationTest {
                 registerRequest.password()
         );
 
-        MvcResult mvcLoginResult = mockMvc.perform(post("/api/auth/login")
+        MvcResult mvcLoginResult = mockMvc.perform(post("/api/auth/token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(loginRequest)))
                 .andExpect(status().isOk())

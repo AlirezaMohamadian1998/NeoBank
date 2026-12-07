@@ -18,9 +18,9 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+
+import java.security.Principal;
 
 @RestController
 @RequestMapping("/api/loans")
@@ -35,20 +35,20 @@ public class LoanController {
 
     @PostMapping
     public ResponseEntity<LoanResponse> applyForLoan(
-            @AuthenticationPrincipal Jwt jwt,
+            Principal principal,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestBody @Valid LoanApplicationRequest request
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(loanService.applyForLoan(request, jwt.getSubject(), idempotencyKey));
+                .body(loanService.applyForLoan(request, principal.getName(), idempotencyKey));
     }
 
     @GetMapping
     public ResponseEntity<PagedModel<LoanSummaryResponse>> getLoans(
-            @AuthenticationPrincipal Jwt jwt,
+            Principal principal,
             Pageable pageable
     ) {
-        return ResponseEntity.ok(new PagedModel<>(loanService.getLoans(jwt.getSubject(), pageable)));
+        return ResponseEntity.ok(new PagedModel<>(loanService.getLoans(principal.getName(), pageable)));
     }
 
     @GetMapping("/{loanReference}")
@@ -56,9 +56,9 @@ public class LoanController {
             @PathVariable
             @Pattern(regexp = "[a-f0-9]{32}", message = "Loan reference must be 32 hexadecimal characters")
             String loanReference,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
-        return ResponseEntity.ok(loanService.getLoan(loanReference, jwt.getSubject()));
+        return ResponseEntity.ok(loanService.getLoan(loanReference, principal.getName()));
     }
 
     @PostMapping("/{loanReference}/repayments")
@@ -68,10 +68,10 @@ public class LoanController {
             String loanReference,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestBody @Valid LoanRepaymentRequest request,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(loanCollectionService.repay(loanReference, request, jwt.getSubject(), idempotencyKey));
+                .body(loanCollectionService.repay(loanReference, request, principal.getName(), idempotencyKey));
     }
 
     @PostMapping("/{loanReference}/payoff-quotes")
@@ -79,10 +79,10 @@ public class LoanController {
             @PathVariable
             @Pattern(regexp = "[a-f0-9]{32}", message = "Loan reference must be 32 hexadecimal characters")
             String loanReference,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(loanPayoffService.quotePayoff(loanReference, jwt.getSubject()));
+                .body(loanPayoffService.quotePayoff(loanReference, principal.getName()));
     }
 
     @PostMapping("/{loanReference}/payoff")
@@ -92,10 +92,10 @@ public class LoanController {
             String loanReference,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestBody @Valid LoanPayoffRequest request,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(loanPayoffService.payOff(loanReference, request, jwt.getSubject(), idempotencyKey));
+                .body(loanPayoffService.payOff(loanReference, request, principal.getName(), idempotencyKey));
     }
 
     @PutMapping("/{loanReference}/repayment-account")
@@ -104,9 +104,9 @@ public class LoanController {
             @Pattern(regexp = "[a-f0-9]{32}", message = "Loan reference must be 32 hexadecimal characters")
             String loanReference,
             @RequestBody @Valid LoanRepaymentAccountChangeRequest request,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
-        return ResponseEntity.ok(loanService.changeRepaymentAccount(loanReference, request, jwt.getSubject()));
+        return ResponseEntity.ok(loanService.changeRepaymentAccount(loanReference, request, principal.getName()));
     }
 
     @GetMapping("/{loanReference}/installments")
@@ -114,9 +114,9 @@ public class LoanController {
             @PathVariable
             @Pattern(regexp = "[a-f0-9]{32}", message = "Loan reference must be 32 hexadecimal characters")
             String loanReference,
-            @AuthenticationPrincipal Jwt jwt,
+            Principal principal,
             @PageableDefault(size = 12) Pageable pageable
     ) {
-        return ResponseEntity.ok(new PagedModel<>(loanService.getInstallments(loanReference, jwt.getSubject(), pageable)));
+        return ResponseEntity.ok(new PagedModel<>(loanService.getInstallments(loanReference, principal.getName(), pageable)));
     }
 }

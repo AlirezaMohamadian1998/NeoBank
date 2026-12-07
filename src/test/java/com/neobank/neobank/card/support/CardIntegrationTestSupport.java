@@ -57,7 +57,8 @@ import java.time.YearMonth;
 import java.util.Map;
 import java.util.UUID;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -183,7 +184,7 @@ public abstract class CardIntegrationTestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreditCardIssueRequest(currency)))
                         .header("Idempotency-Key", idempotencyKey)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse()
@@ -196,7 +197,7 @@ public abstract class CardIntegrationTestSupport {
         CreditCardIssueResponse issued = issueCreditCard(currency, idempotencyKey);
 
         mockMvc.perform(patch("/api/credit-cards/{cardReference}/status/{status}", issued.cardReference(), "ACTIVE")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isOk());
 
         return issued;
@@ -234,7 +235,7 @@ public abstract class CardIntegrationTestSupport {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request))
                 .header("Idempotency-Key", idempotencyKey)
-                .with(jwt().jwt(jwt -> jwt.subject(email))));
+                .with(user(email)).with(csrf()));
     }
 
     // Captures an internal merchant's authorization in full, as its owner, so the purchase is completed.
@@ -291,7 +292,7 @@ public abstract class CardIntegrationTestSupport {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(new CardCaptureRequest(new BigDecimal(amount))))
                 .header("Idempotency-Key", idempotencyKey)
-                .with(jwt().jwt(jwt -> jwt.subject(email))));
+                .with(user(email)).with(csrf()));
     }
 
     protected ResultActions refund(
@@ -302,7 +303,7 @@ public abstract class CardIntegrationTestSupport {
     ) throws Exception {
         return mockMvc.perform(post("/api/accounts/{merchantAccountNumber}/card-refunds/{purchaseReference}", merchantAccountNumber, purchaseReference)
                 .header("Idempotency-Key", idempotencyKey)
-                .with(jwt().jwt(jwt -> jwt.subject(email))));
+                .with(user(email)).with(csrf()));
     }
 
     protected ResultActions repay(String cardReference, String amount, String lockId, String idempotencyKey) throws Exception {
@@ -312,7 +313,7 @@ public abstract class CardIntegrationTestSupport {
                         new CreditCardRepaymentRequest(account.getAccountNumber(), new BigDecimal(amount), lockId)
                 ))
                 .header("Idempotency-Key", idempotencyKey)
-                .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))));
+                .with(user(customer.getEmail())).with(csrf()));
     }
 
     protected void giveCreditBalance(String cardReference, String amount) {

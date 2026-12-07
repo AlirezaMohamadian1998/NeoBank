@@ -20,7 +20,8 @@ import static org.hamcrest.Matchers.not;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -45,7 +46,7 @@ class CustomerControllerTest {
     private JwtDecoder jwtDecoder;
 
     @Test
-    void registerReturnsCreatedCustomerForValidRequestWithoutAuthenticationOrCsrf() throws Exception {
+    void registerReturnsCreatedCustomerForValidRequestWithoutAuthentication() throws Exception {
         RegisterCustomerRequest request = new RegisterCustomerRequest(
                 "customer@example.com",
                 "raw-password-123",
@@ -61,15 +62,14 @@ class CustomerControllerTest {
 
         mockMvc.perform(post(REGISTRATION_ENDPOINT)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content(objectMapper.writeValueAsString(request)).with(csrf()))
                 .andExpect(status().isCreated())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.email").value(response.email()))
                 .andExpect(jsonPath("$.fullName").value(response.fullName()))
                 .andExpect(jsonPath("$.createdAt").value(response.createdAt().toString()))
                 .andExpect(jsonPath("$.password").doesNotExist())
-                .andExpect(jsonPath("$.passwordHash").doesNotExist())
-                .andExpect(cookie().doesNotExist("JSESSIONID"));
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
 
         verify(customerService).register(request);
     }
@@ -85,7 +85,7 @@ class CustomerControllerTest {
 
         mockMvc.perform(post(REGISTRATION_ENDPOINT)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content(objectMapper.writeValueAsString(request)).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Validation failed"))
@@ -122,7 +122,7 @@ class CustomerControllerTest {
                 .willReturn(response);
 
         mockMvc.perform(get(CURRENT_CUSTOMER_ENDPOINT)
-                        .with(jwt().jwt(jwt -> jwt.subject(email)))
+                        .with(user(email))
         )
                 .andExpect(status().is(200))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
@@ -130,8 +130,7 @@ class CustomerControllerTest {
                 .andExpect(jsonPath("$.fullName").value("Ada Lovelace"))
                 .andExpect(jsonPath("$.createdAt").value(response.createdAt().toString()))
                 .andExpect(jsonPath("$.password").doesNotExist())
-                .andExpect(jsonPath("$.passwordHash").doesNotExist())
-                .andExpect(cookie().doesNotExist("JSESSIONID"));
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
 
         verify(customerService).getCurrentCustomer(email);
     }

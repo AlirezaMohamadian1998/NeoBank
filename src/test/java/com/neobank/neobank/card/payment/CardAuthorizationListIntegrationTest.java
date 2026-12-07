@@ -20,7 +20,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -230,7 +230,7 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
     void requestedSortIsIgnoredAndTheListStaysNewestFirst() throws Exception {
         mockMvc.perform(get("/api/card-authorizations")
                         .param("sort", "amount,desc")
-                        .with(jwt().jwt(jwt -> jwt.subject(MERCHANT_EMAIL))))
+                        .with(user(MERCHANT_EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].authorizationReference").value(authorized));
     }
@@ -252,11 +252,11 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
     private ResultActions listForAccount(String email, String accountNumber) throws Exception {
         return mockMvc.perform(get("/api/card-authorizations")
                 .param("accountNumber", accountNumber)
-                .with(jwt().jwt(jwt -> jwt.subject(email))));
+                .with(user(email)));
     }
 
     private ResultActions list(String email, String direction, String status) throws Exception {
-        var request = get("/api/card-authorizations").with(jwt().jwt(jwt -> jwt.subject(email)));
+        var request = get("/api/card-authorizations").with(user(email));
 
         if(direction != null) {
             request.param("direction", direction);

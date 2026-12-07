@@ -16,11 +16,19 @@ spring:
     web:
       pageable:
         max-page-size: 100
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      repositories:
+        enabled: false
 
 server:
   servlet:
     session:
+      timeout: 15m
       cookie:
+        name: NEOBANK_SESSION
         same-site: lax
         secure: true
         http-only: true
@@ -30,6 +38,9 @@ security:
     issuer: neo-bank
     secret: ${JWT_SECRET}
     access-token-ttl: 15m
+  lockout:
+    max-failed-attempts: 5
+    lock-duration: 15m
 fx:
   provider:
     app-id: ${OPEN_EXCHANGE_RATES_APP_ID}

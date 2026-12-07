@@ -22,7 +22,7 @@ import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -248,7 +248,7 @@ class CardRefundIntegrationTest extends CardIntegrationTestSupport {
         // The merchant finds the reference to refund in their own history.
         mockMvc.perform(get("/api/transactions")
                         .param("type", "CARD_PURCHASE")
-                        .with(jwt().jwt(jwt -> jwt.subject(MERCHANT_EMAIL))))
+                        .with(user(MERCHANT_EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].accountNumber").value(MERCHANT_ACCOUNT_NUMBER))
@@ -263,7 +263,7 @@ class CardRefundIntegrationTest extends CardIntegrationTestSupport {
         // Cardholder: the purchase row and the refund row share the purchase reference.
         mockMvc.perform(get("/api/transactions")
                         .param("type", "CARD_PURCHASE")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].transactionReference").value(purchaseReference))
@@ -271,7 +271,7 @@ class CardRefundIntegrationTest extends CardIntegrationTestSupport {
 
         mockMvc.perform(get("/api/transactions")
                         .param("type", "CARD_REFUND")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].accountNumber").value(account.getAccountNumber()))
@@ -288,13 +288,13 @@ class CardRefundIntegrationTest extends CardIntegrationTestSupport {
         // Merchant: the sale is marked refunded and the refund row links back to it.
         mockMvc.perform(get("/api/transactions")
                         .param("type", "CARD_PURCHASE")
-                        .with(jwt().jwt(jwt -> jwt.subject(MERCHANT_EMAIL))))
+                        .with(user(MERCHANT_EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].refunded").value(true));
 
         mockMvc.perform(get("/api/transactions")
                         .param("type", "CARD_REFUND")
-                        .with(jwt().jwt(jwt -> jwt.subject(MERCHANT_EMAIL))))
+                        .with(user(MERCHANT_EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].accountNumber").value(MERCHANT_ACCOUNT_NUMBER))

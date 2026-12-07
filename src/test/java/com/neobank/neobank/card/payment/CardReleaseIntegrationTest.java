@@ -19,7 +19,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -162,7 +163,7 @@ class CardReleaseIntegrationTest extends CardIntegrationTestSupport {
     private ResultActions release(String merchantAccountNumber, String reference, String email) throws Exception {
         return mockMvc.perform(post("/api/accounts/{merchantAccountNumber}/card-authorizations/{authorizationReference}/release",
                         merchantAccountNumber, reference)
-                .with(jwt().jwt(jwt -> jwt.subject(email))));
+                .with(user(email)).with(csrf()));
     }
 
     private BigDecimal heldOnCardAccount() {

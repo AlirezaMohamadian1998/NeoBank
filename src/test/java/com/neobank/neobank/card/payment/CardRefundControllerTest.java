@@ -17,7 +17,8 @@ import java.time.Instant;
 
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -61,7 +62,7 @@ class CardRefundControllerTest {
 
         mockMvc.perform(post(URL, MERCHANT_ACCOUNT_NUMBER, PURCHASE_REFERENCE)
                         .header("Idempotency-Key", IDEMPOTENCY_KEY)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)).with(csrf()))
                 .andExpect(status().isCreated())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.refundReference").value("a".repeat(32)))
@@ -83,7 +84,7 @@ class CardRefundControllerTest {
     void refundCardPurchaseReturnsValidationProblemForInvalidPathVariables() throws Exception {
         mockMvc.perform(post(URL, "123", "NOT-A-REFERENCE")
                         .header("Idempotency-Key", IDEMPOTENCY_KEY)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Validation failed"))
@@ -96,7 +97,7 @@ class CardRefundControllerTest {
     @Test
     void refundCardPurchaseReturnsUnauthorizedWithoutAuthentication() throws Exception {
         mockMvc.perform(post(URL, MERCHANT_ACCOUNT_NUMBER, PURCHASE_REFERENCE)
-                        .header("Idempotency-Key", IDEMPOTENCY_KEY))
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY).with(csrf()))
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(cardRefundService);
@@ -105,7 +106,7 @@ class CardRefundControllerTest {
     @Test
     void refundCardPurchaseReturnsBadRequestWhenIdempotencyKeyHeaderIsMissing() throws Exception {
         mockMvc.perform(post(URL, MERCHANT_ACCOUNT_NUMBER, PURCHASE_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)).with(csrf()))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(cardRefundService);

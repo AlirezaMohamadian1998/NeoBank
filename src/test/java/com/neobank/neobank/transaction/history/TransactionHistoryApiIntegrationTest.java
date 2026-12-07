@@ -24,7 +24,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -121,7 +121,7 @@ class TransactionHistoryApiIntegrationTest extends TransactionApiIntegrationTest
                         .param("page", "0")
                         .param("size", "25")
                         .param("sort", "appliedAmount,asc")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.content").isArray())
@@ -343,7 +343,7 @@ class TransactionHistoryApiIntegrationTest extends TransactionApiIntegrationTest
                         .param("page", "0")
                         .param("size", "1")
                         .param("sort", "createdAt,desc")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.content").isArray())
@@ -414,7 +414,7 @@ class TransactionHistoryApiIntegrationTest extends TransactionApiIntegrationTest
                         .param("page", "1")
                         .param("size", "1")
                         .param("sort", "createdAt,desc")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.content").isArray())
@@ -516,7 +516,7 @@ class TransactionHistoryApiIntegrationTest extends TransactionApiIntegrationTest
 
         mockMvc.perform(get("/api/transactions")
                         .param("type", "TRANSFER")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].direction").value("DEBIT"))
@@ -525,7 +525,7 @@ class TransactionHistoryApiIntegrationTest extends TransactionApiIntegrationTest
 
         mockMvc.perform(get("/api/transactions")
                         .param("type", "TRANSFER")
-                        .with(jwt().jwt(jwt -> jwt.subject(recipient.getEmail()))))
+                        .with(user(recipient.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
@@ -612,7 +612,7 @@ class TransactionHistoryApiIntegrationTest extends TransactionApiIntegrationTest
                         .param("page", "0")
                         .param("size", "10")
                         .param("sort", "createdAt,desc")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.detail").value("Account not found"))

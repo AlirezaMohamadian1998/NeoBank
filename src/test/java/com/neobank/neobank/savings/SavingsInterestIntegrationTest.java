@@ -43,7 +43,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -440,7 +441,7 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.savingsInterest").doesNotExist());
 
-        mockMvc.perform(get("/api/accounts").with(jwt().jwt(token -> token.subject(customer.getEmail()))))
+        mockMvc.perform(get("/api/accounts").with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.accountNumber == '%s')].savingsInterest".formatted(account.getAccountNumber())).doesNotExist())
                 .andExpect(jsonPath("$[?(@.accountNumber == '%s')].savingsInterest.nextPaymentDate".formatted(savings.getAccountNumber()), contains("2027-02-15")));
@@ -455,7 +456,7 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
         mockMvc.perform(get("/api/transactions")
                         .param("accountNumber", savings.getAccountNumber())
                         .param("type", "SAVINGS_INTEREST")
-                        .with(jwt().jwt(token -> token.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].transactionType").value("SAVINGS_INTEREST"))
@@ -566,21 +567,21 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"payoutAccountNumber\":\"" + account.getAccountNumber() + "\"}")
                 .header("Idempotency-Key", IDEMPOTENCY_KEY)
-                .with(jwt().jwt(token -> token.subject(customer.getEmail()))));
+                .with(user(customer.getEmail())).with(csrf()));
     }
 
     private ResultActions getAccount(Account target, String at) throws Exception {
         mutableClock.setInstant(Instant.parse(at));
 
         return mockMvc.perform(get("/api/accounts/{accountNumber}", target.getAccountNumber())
-                .with(jwt().jwt(token -> token.subject(customer.getEmail()))));
+                .with(user(customer.getEmail())));
     }
 
     private ResultActions getTransaction(InterestPeriod period, String customerEmail) throws Exception {
         String reference = bankTransactionRepository.findById(period.getTransaction().getId()).orElseThrow().getReference();
 
         return mockMvc.perform(get("/api/transactions/{transactionReference}", reference)
-                .with(jwt().jwt(token -> token.subject(customerEmail))));
+                .with(user(customerEmail)));
     }
 
     private InterestPeriod onlyPeriod() {

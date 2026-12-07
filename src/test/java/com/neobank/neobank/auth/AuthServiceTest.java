@@ -11,6 +11,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 
@@ -22,6 +23,7 @@ import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -37,6 +39,9 @@ class AuthServiceTest {
     @Mock
     JwtProperties jwtProperties;
 
+    @Mock
+    LoginLockoutService loginLockoutService;
+
     @InjectMocks
     AuthService authService;
 
@@ -44,10 +49,13 @@ class AuthServiceTest {
     ArgumentCaptor<Authentication> authenticationCaptor;
 
     @Test
-    void loginAuthenticatesTrimmedEmailAndReturnsBearerToken() {
+    void issueTokenAuthenticatesTrimmedEmailAndReturnsBearerToken() {
         LoginRequest request = new LoginRequest(" customer@example.com  ", "  raw-password  ");
 
         Authentication authentication = new UsernamePasswordAuthenticationToken(request.email(), null, new ArrayList<>());
+        given(loginLockoutService.tryReserveAttempt("customer@example.com"))
+                .willReturn(true);
+
         given(authenticationManager.authenticate(any(Authentication.class)))
                 .willReturn(authentication);
 
@@ -57,7 +65,7 @@ class AuthServiceTest {
         given(jwtProperties.accessTokenTtl())
                 .willReturn(Duration.ofMinutes(15));
 
-        LoginResponse response = authService.login(request);
+        LoginResponse response = authService.issueToken(request);
 
         assertThat(response.accessToken())
                 .isEqualTo("signed-jwt");
@@ -82,19 +90,37 @@ class AuthServiceTest {
                 .isFalse();
 
         verify(tokenService).generateAccessToken(same(authentication));
+        verify(loginLockoutService).clearAttempts("customer@example.com");
     }
 
     @Test
-    void loginDoesNotGenerateTokenWhenCredentialsAreInvalid() {
+    void issueTokenDoesNotGenerateTokenWhenCredentialsAreInvalid() {
         LoginRequest request = new LoginRequest(" customer@example.com  ", "  raw-password  ");
+
+        given(loginLockoutService.tryReserveAttempt("customer@example.com"))
+                .willReturn(true);
 
         given(authenticationManager.authenticate(any(Authentication.class)))
                 .willThrow(BadCredentialsException.class);
 
-        assertThatThrownBy(() -> authService.login(request))
+        assertThatThrownBy(() -> authService.issueToken(request))
                 .isInstanceOf(BadCredentialsException.class);
 
         verifyNoInteractions(tokenService);
         verifyNoInteractions(jwtProperties);
+        verify(loginLockoutService, never()).clearAttempts(any());
+    }
+
+    @Test
+    void lockedAccountIsRejectedWithoutCheckingThePassword() {
+        LoginRequest request = new LoginRequest("customer@example.com", "raw-password");
+
+        given(loginLockoutService.tryReserveAttempt("customer@example.com"))
+                .willReturn(false);
+
+        assertThatThrownBy(() -> authService.authenticate(request))
+                .isInstanceOf(LockedException.class);
+
+        verifyNoInteractions(authenticationManager);
     }
 }

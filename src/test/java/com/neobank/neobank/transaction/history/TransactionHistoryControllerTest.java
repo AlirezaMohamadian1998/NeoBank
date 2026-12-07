@@ -36,7 +36,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -82,7 +82,7 @@ class TransactionHistoryControllerTest {
         PagedModel<TransactionHistoryItem> expected = new PagedModel<>(page);
 
         mockMvc.perform(get("/api/transactions")
-                        .with(jwt().jwt(jwt -> jwt.subject("customer@example.com"))))
+                        .with(user("customer@example.com")))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(content().json(objectMapper.writeValueAsString(expected)));
@@ -130,7 +130,7 @@ class TransactionHistoryControllerTest {
                 .willReturn(page);
 
         mockMvc.perform(get("/api/transactions")
-                        .with(jwt().jwt(jwt -> jwt.subject("customer@example.com"))))
+                        .with(user("customer@example.com")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].transactionType").value("CARD_PURCHASE"))
                 .andExpect(jsonPath("$.content[0].merchantName").value("Test merchant"))
@@ -153,7 +153,7 @@ class TransactionHistoryControllerTest {
         mockMvc.perform(get("/api/transactions")
                         .param("accountNumber", "12345678900987")
                         .param("size", "1000")
-                        .with(jwt().jwt(jwt -> jwt.subject("customer@example.com"))))
+                        .with(user("customer@example.com")))
                 .andExpect(status().isOk());
 
         verify(transactionHistoryService)
@@ -183,7 +183,7 @@ class TransactionHistoryControllerTest {
                         .param("page", "2")
                         .param("size", "25")
                         .param("sort", "appliedAmount,asc")
-                        .with(jwt().jwt(jwt -> jwt.subject("customer@example.com"))))
+                        .with(user("customer@example.com")))
                 .andExpect(status().isOk());
 
         verify(transactionHistoryService)
@@ -241,7 +241,7 @@ class TransactionHistoryControllerTest {
     void historyRejectsInvalidFilters() throws Exception {
         mockMvc.perform(get("/api/transactions")
                         .param("accountNumber", "123")
-                        .with(jwt().jwt(jwt -> jwt.subject("customer@example.com"))))
+                        .with(user("customer@example.com")))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(transactionHistoryService);
@@ -252,7 +252,7 @@ class TransactionHistoryControllerTest {
     void historyRejectsMalformedQueryParameters(Map<String, String> params) throws Exception {
 
         MockHttpServletRequestBuilder request = get("/api/transactions")
-                .with(jwt().jwt(jwt -> jwt.subject("customer@example.com")));
+                .with(user("customer@example.com"));
 
         params.forEach((name, value) -> request.param(name, value));
 
@@ -268,7 +268,7 @@ class TransactionHistoryControllerTest {
                 .willReturn(Page.empty());
 
         mockMvc.perform(get("/api/transactions")
-                        .with(jwt().jwt(jwt -> jwt.subject("customer@example.com"))))
+                        .with(user("customer@example.com")))
                 .andExpect(status().isOk());
 
         verify(transactionHistoryService).getHistoryByAccount(

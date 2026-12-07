@@ -12,7 +12,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.time.YearMonth;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -35,7 +36,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
         );
 
         MvcResult firstMvcResult = mockMvc.perform(patch("/api/debit-cards/{cardReference}/status/{status}", cardReference, CardStatus.ACTIVE.name())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").isNotEmpty())
@@ -67,7 +68,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
                 .isEqualTo(debitCard.getFundingAccount().getAccountNumber());
 
         mockMvc.perform(get("/api/debit-cards/{cardReference}", cardReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(cardReference))
@@ -75,7 +76,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.fundingAccountNumber").value(debitCard.getFundingAccount().getAccountNumber()));
 
         mockMvc.perform(patch("/api/debit-cards/{cardReference}/status/{status}", cardReference, CardStatus.FROZEN.name())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(cardReference))
@@ -83,7 +84,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.status").value(CardStatus.FROZEN.name()));
 
         mockMvc.perform(get("/api/debit-cards/{cardReference}", cardReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(cardReference))
@@ -91,7 +92,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.fundingAccountNumber").value(debitCard.getFundingAccount().getAccountNumber()));
 
         mockMvc.perform(patch("/api/debit-cards/{cardReference}/status/{status}", cardReference, CardStatus.ACTIVE.name())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(cardReference))
@@ -99,7 +100,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.status").value(CardStatus.ACTIVE.name()));
 
         mockMvc.perform(get("/api/debit-cards/{cardReference}", cardReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(cardReference))
@@ -107,7 +108,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.fundingAccountNumber").value(debitCard.getFundingAccount().getAccountNumber()));
 
         mockMvc.perform(patch("/api/debit-cards/{cardReference}/status/{status}", cardReference, CardStatus.BLOCKED.name())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(cardReference))
@@ -115,7 +116,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.status").value(CardStatus.BLOCKED.name()));
 
         mockMvc.perform(get("/api/debit-cards/{cardReference}", cardReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(cardReference))
@@ -123,7 +124,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.fundingAccountNumber").value(debitCard.getFundingAccount().getAccountNumber()));
 
         mockMvc.perform(patch("/api/debit-cards/{cardReference}/status/{status}", cardReference, CardStatus.CLOSED.name())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(cardReference))
@@ -131,7 +132,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.status").value(CardStatus.CLOSED.name()));
 
         mockMvc.perform(get("/api/debit-cards/{cardReference}", cardReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(cardReference))
@@ -163,7 +164,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
         );
 
         mockMvc.perform(patch("/api/debit-cards/{cardReference}/status/{status}", cardReference, CardStatus.ACTIVE.name())
-                        .with(jwt().jwt(jwt -> jwt.subject(secondCustomer.getEmail()))))
+                        .with(user(secondCustomer.getEmail())).with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Debit card not found"))
@@ -173,7 +174,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.status").value(404));
 
         mockMvc.perform(get("/api/debit-cards/{cardReference}", cardReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cardReference").value(cardReference))
                 .andExpect(jsonPath("$.status").value(CardStatus.INACTIVE.name()));
@@ -197,7 +198,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
         );
 
         mockMvc.perform(patch("/api/debit-cards/{cardReference}/status/{status}", cardReference, CardStatus.FROZEN.name())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isConflict())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Invalid card status transition"))
@@ -205,7 +206,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.status").value(409));
 
         mockMvc.perform(get("/api/debit-cards/{cardReference}", cardReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(cardReference))
@@ -232,7 +233,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
         debitCardRepository.save(debitCard);
 
         mockMvc.perform(patch("/api/debit-cards/{cardReference}/status/{status}", cardReference, CardStatus.INACTIVE.name())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Unsupported card status"))
@@ -240,7 +241,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.status").value(400));
 
         mockMvc.perform(get("/api/debit-cards/{cardReference}", cardReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(cardReference))
@@ -264,7 +265,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
         debitCardRepository.save(debitCard);
 
         mockMvc.perform(patch("/api/debit-cards/{cardReference}/status/{status}", cardReference, CardStatus.ACTIVE.name())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isConflict())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Card expired"))
@@ -272,7 +273,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.status").value(409));
 
         mockMvc.perform(get("/api/debit-cards/{cardReference}", cardReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(cardReference))
@@ -295,7 +296,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
         );
 
         mockMvc.perform(patch("/api/debit-cards/{cardReference}/status/{status}", cardReference, CardStatus.CLOSED.name())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(cardReference))
@@ -303,7 +304,7 @@ class DebitCardLifecycleIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.status").value(CardStatus.CLOSED.name()));
 
         mockMvc.perform(get("/api/debit-cards/{cardReference}", cardReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").value(cardReference))

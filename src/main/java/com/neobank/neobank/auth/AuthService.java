@@ -4,6 +4,7 @@ import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -18,16 +19,25 @@ public class AuthService {
 
     private final JwtProperties jwtProperties;
 
-    public LoginResponse login(LoginRequest request) {
+    private final LoginLockoutService loginLockoutService;
+
+    public Authentication authenticate(LoginRequest request) {
         String email = request.email().trim();
         String password = request.password();
 
-        Authentication authentication =
-                authenticationManager.authenticate(
-                        new UsernamePasswordAuthenticationToken(email, password)
-                );
+        if (!loginLockoutService.tryReserveAttempt(email)) {
+            throw new LockedException("Account is temporarily locked");
+        }
 
-        String jwtToken = tokenService.generateAccessToken(authentication);
+        Authentication authentication = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(email, password)
+        );
+        loginLockoutService.clearAttempts(email);
+        return authentication;
+    }
+
+    public LoginResponse issueToken(LoginRequest request) {
+        String jwtToken = tokenService.generateAccessToken(authenticate(request));
 
         return new LoginResponse(jwtToken, "Bearer", jwtProperties.accessTokenTtl().toSeconds());
     }

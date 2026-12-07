@@ -8,10 +8,9 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
 import java.util.List;
 
 @RestController
@@ -26,32 +25,32 @@ public class AccountController {
     @PostMapping
     public ResponseEntity<AccountResponse> createAccount(
             @RequestBody @Valid CreateAccountRequest request,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(accountService.createAccount(request, jwt.getSubject()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(accountService.createAccount(request, principal.getName()));
     }
 
     @GetMapping
-    public ResponseEntity<List<AccountResponse>> getCurrentCustomerAccounts(@AuthenticationPrincipal Jwt jwt) {
-        return ResponseEntity.ok(accountService.getCurrentCustomerAccounts(jwt.getSubject()));
+    public ResponseEntity<List<AccountResponse>> getCurrentCustomerAccounts(Principal principal) {
+        return ResponseEntity.ok(accountService.getCurrentCustomerAccounts(principal.getName()));
     }
 
     @GetMapping("/{accountNumber}")
     public ResponseEntity<AccountResponse> getCurrentCustomerAccount(
             @PathVariable String accountNumber,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
-        return ResponseEntity.ok(accountService.getCurrentCustomerAccount(accountNumber, jwt.getSubject()));
+        return ResponseEntity.ok(accountService.getCurrentCustomerAccount(accountNumber, principal.getName()));
     }
 
     @PostMapping("/{accountNumber}/freeze")
-    public ResponseEntity<AccountResponse> freeze(@PathVariable String accountNumber, @AuthenticationPrincipal Jwt jwt) {
-        return ResponseEntity.ok(accountService.freeze(accountNumber, jwt.getSubject()));
+    public ResponseEntity<AccountResponse> freeze(@PathVariable String accountNumber, Principal principal) {
+        return ResponseEntity.ok(accountService.freeze(accountNumber, principal.getName()));
     }
 
     @PostMapping("/{accountNumber}/unfreeze")
-    public ResponseEntity<AccountResponse> unfreeze(@PathVariable String accountNumber, @AuthenticationPrincipal Jwt jwt) {
-        return ResponseEntity.ok(accountService.unfreeze(accountNumber, jwt.getSubject()));
+    public ResponseEntity<AccountResponse> unfreeze(@PathVariable String accountNumber, Principal principal) {
+        return ResponseEntity.ok(accountService.unfreeze(accountNumber, principal.getName()));
     }
 
     @PostMapping("/{accountNumber}/close")
@@ -59,8 +58,8 @@ public class AccountController {
             @PathVariable String accountNumber,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestBody @Valid AccountClosingRequest request,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
-        return ResponseEntity.ok(accountClosingService.close(accountNumber, request, idempotencyKey, jwt.getSubject()));
+        return ResponseEntity.ok(accountClosingService.close(accountNumber, request, idempotencyKey, principal.getName()));
     }
 }

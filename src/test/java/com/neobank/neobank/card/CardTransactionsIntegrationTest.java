@@ -20,7 +20,7 @@ import java.time.Instant;
 import java.time.YearMonth;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -126,7 +126,7 @@ class CardTransactionsIntegrationTest extends CardIntegrationTestSupport {
     @Test
     void customerCannotSeeAnotherCustomersCardTransactions() throws Exception {
         mockMvc.perform(get("/api/cards/{cardReference}/transactions", CARD_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(MERCHANT_EMAIL))))
+                        .with(user(MERCHANT_EMAIL)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Card not found"));
     }
@@ -151,7 +151,7 @@ class CardTransactionsIntegrationTest extends CardIntegrationTestSupport {
 
     private JsonNode transactions(String cardReference, String query) throws Exception {
         String body = mockMvc.perform(get("/api/cards/" + cardReference + "/transactions" + query)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()

@@ -12,7 +12,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import java.math.BigDecimal;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -139,6 +139,6 @@ class TransactionDetailCardIntegrationTest extends CardIntegrationTestSupport {
 
     private ResultActions getTransaction(String transactionReference, String email) throws Exception {
         return mockMvc.perform(get("/api/transactions/{transactionReference}", transactionReference)
-                .with(jwt().jwt(jwt -> jwt.subject(email))));
+                .with(user(email)));
     }
 }

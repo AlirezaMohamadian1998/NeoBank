@@ -16,7 +16,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -141,6 +142,6 @@ class LoanRepaymentAccountIntegrationTest extends TransactionApiIntegrationTestS
         return mockMvc.perform(put("/api/loans/{loanReference}/repayment-account", loanReference)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(new LoanRepaymentAccountChangeRequest(accountNumber)))
-                .with(jwt().jwt(jwt -> jwt.subject(email))));
+                .with(user(email)).with(csrf()));
     }
 }

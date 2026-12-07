@@ -25,7 +25,7 @@ import java.time.YearMonth;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -59,7 +59,7 @@ class DebitCardQueryIntegrationTest extends CardIntegrationTestSupport {
     @Test
     void customerCanRetrieveOwnedDebitCard() throws Exception {
         MvcResult result = mockMvc.perform(get("/api/debit-cards/{cardReference}", debitCard.getCardReference())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.cardReference").isNotEmpty())
@@ -105,7 +105,7 @@ class DebitCardQueryIntegrationTest extends CardIntegrationTestSupport {
         );
 
         mockMvc.perform(get("/api/debit-cards/{cardReference}", debitCard.getCardReference())
-                        .with(jwt().jwt(jwt -> jwt.subject(secondCustomer.getEmail()))))
+                        .with(user(secondCustomer.getEmail())))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Debit card not found"))
@@ -184,7 +184,7 @@ class DebitCardQueryIntegrationTest extends CardIntegrationTestSupport {
         MvcResult firstResult = mockMvc.perform(get("/api/debit-cards")
                         .param("page", "0")
                         .param("size", "1")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.content").isArray())
@@ -225,7 +225,7 @@ class DebitCardQueryIntegrationTest extends CardIntegrationTestSupport {
         MvcResult secondResult = mockMvc.perform(get("/api/debit-cards")
                         .param("page", "1")
                         .param("size", "1")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andReturn();
@@ -285,7 +285,7 @@ class DebitCardQueryIntegrationTest extends CardIntegrationTestSupport {
         MvcResult result = mockMvc.perform(get("/api/debit-cards")
                         .param("page", "0")
                         .param("size", "10")
-                        .with(jwt().jwt(jwt -> jwt.subject(secondCustomer.getEmail()))))
+                        .with(user(secondCustomer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.content").isArray())

@@ -21,7 +21,7 @@ The spring-boot-template plugin's rules don't apply where they contradict this l
 - **Auditing is timestamps only**, from the `Clock` bean. No `createdBy`/`updatedBy` or `AuditorAware`.
 - **POST returns 201 without a `Location` header** (an FX rate lock returns 200).
 - **Indexes are prefixed `idx_`**, not `ix_`.
-- **Auth is stateless JWT** without refresh tokens, CSRF, CORS or `@PreAuthorize`; ownership is checked in queries by the JWT subject. Moving to cookie sessions is separate, deferred work.
+- **Auth has two filter chains:** cookie sessions in Redis with SPA-style CSRF for the web app, and a stateless bearer JWT for requests with an `Authorization: Bearer` header (issued by `POST /api/auth/token`). No refresh tokens, CORS or `@PreAuthorize`. Controllers take the customer email from `Principal`, and ownership is checked in queries by that email.
 - **`@Version` is internal.** Responses don't return it and requests don't send it. Version conflicts are retried with `@Retryable`, not returned to the client as 409.
 - **Test methods are camelCase sentences** (`repaymentOverTheOutstandingBalanceIsRejected`), not `method_condition_expected`.
 - **Entities use the default identity `equals`/`hashCode`.** Don't add id-based or natural-key equality unless a real bug needs it.

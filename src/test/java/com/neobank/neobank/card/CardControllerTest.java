@@ -31,7 +31,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.*;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -224,7 +225,7 @@ class CardControllerTest {
         mockMvc.perform(post("/api/cards/{cardReference}/payments", cardReference)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request))
-                        .header("Idempotency-Key", idempotencyKey))
+                        .header("Idempotency-Key", idempotencyKey).with(csrf()))
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(cardPaymentService);
@@ -246,7 +247,7 @@ class CardControllerTest {
         mockMvc.perform(post("/api/cards/{cardReference}/payments", cardReference)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request))
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
 
@@ -264,7 +265,7 @@ class CardControllerTest {
         mockMvc.perform(get("/api/cards/{cardReference}/transactions", cardReference)
                         .param("dateFrom", "2026-08-01T00:00:00Z")
                         .param("dateTo", "2026-09-01T00:00:00Z")
-                        .with(jwt().jwt(jwt -> jwt.subject("customer@example.com"))))
+                        .with(user("customer@example.com")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(0));
 
@@ -280,7 +281,7 @@ class CardControllerTest {
         mockMvc.perform(get("/api/cards/{cardReference}/transactions", "2".repeat(32))
                         .param("dateFrom", "2026-09-01T00:00:00Z")
                         .param("dateTo", "2026-08-01T00:00:00Z")
-                        .with(jwt().jwt(jwt -> jwt.subject("customer@example.com"))))
+                        .with(user("customer@example.com")))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(cardTransactionService);
@@ -289,7 +290,7 @@ class CardControllerTest {
     @Test
     void getTransactionsRejectsInvalidCardReference() throws Exception {
         mockMvc.perform(get("/api/cards/{cardReference}/transactions", "Z".repeat(32))
-                        .with(jwt().jwt(jwt -> jwt.subject("customer@example.com"))))
+                        .with(user("customer@example.com")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.cardReference").value("Card reference must be 32 hexadecimal characters"));
 
@@ -301,6 +302,6 @@ class CardControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request))
                 .header("Idempotency-Key", idempotencyKey)
-                .with(jwt().jwt(jwt -> jwt.subject(email))));
+                .with(user(email)).with(csrf()));
     }
 }
