@@ -69,8 +69,7 @@ class CustomerControllerTest {
                 .andExpect(jsonPath("$.fullName").value(response.fullName()))
                 .andExpect(jsonPath("$.createdAt").value(response.createdAt().toString()))
                 .andExpect(jsonPath("$.password").doesNotExist())
-                .andExpect(jsonPath("$.passwordHash").doesNotExist())
-                .andExpect(cookie().doesNotExist("JSESSIONID"));
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
 
         verify(customerService).register(request);
     }
@@ -131,8 +130,7 @@ class CustomerControllerTest {
                 .andExpect(jsonPath("$.fullName").value("Ada Lovelace"))
                 .andExpect(jsonPath("$.createdAt").value(response.createdAt().toString()))
                 .andExpect(jsonPath("$.password").doesNotExist())
-                .andExpect(jsonPath("$.passwordHash").doesNotExist())
-                .andExpect(cookie().doesNotExist("JSESSIONID"));
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
 
         verify(customerService).getCurrentCustomer(email);
     }

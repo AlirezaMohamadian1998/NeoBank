@@ -18,16 +18,17 @@ public class AuthService {
 
     private final JwtProperties jwtProperties;
 
-    public LoginResponse login(LoginRequest request) {
+    public Authentication authenticate(LoginRequest request) {
         String email = request.email().trim();
         String password = request.password();
 
-        Authentication authentication =
-                authenticationManager.authenticate(
-                        new UsernamePasswordAuthenticationToken(email, password)
-                );
+        return authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(email, password)
+        );
+    }
 
-        String jwtToken = tokenService.generateAccessToken(authentication);
+    public LoginResponse issueToken(LoginRequest request) {
+        String jwtToken = tokenService.generateAccessToken(authenticate(request));
 
         return new LoginResponse(jwtToken, "Bearer", jwtProperties.accessTokenTtl().toSeconds());
     }

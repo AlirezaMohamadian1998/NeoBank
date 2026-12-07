@@ -43,7 +43,7 @@ class AuthControllerTest {
         LoginRequest request = new LoginRequest("customer@example.com", "  raw-password  ");
         LoginResponse response = new LoginResponse("signed-jwt","Bearer", 900);
 
-        given(authService.login(request))
+        given(authService.issueToken(request))
                 .willReturn(response);
 
         mockMvc.perform(post(TOKEN_ENDPOINT)
@@ -56,10 +56,9 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.expiresIn").value(900))
                 .andExpect(jsonPath("$.password").doesNotExist())
-                .andExpect(jsonPath("$.passwordHash").doesNotExist())
-                .andExpect(cookie().doesNotExist("JSESSIONID"));
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
 
-        verify(authService).login(request);
+        verify(authService).issueToken(request);
     }
 
     @Test

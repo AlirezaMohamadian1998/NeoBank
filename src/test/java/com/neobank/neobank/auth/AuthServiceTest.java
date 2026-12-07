@@ -44,7 +44,7 @@ class AuthServiceTest {
     ArgumentCaptor<Authentication> authenticationCaptor;
 
     @Test
-    void loginAuthenticatesTrimmedEmailAndReturnsBearerToken() {
+    void issueTokenAuthenticatesTrimmedEmailAndReturnsBearerToken() {
         LoginRequest request = new LoginRequest(" customer@example.com  ", "  raw-password  ");
 
         Authentication authentication = new UsernamePasswordAuthenticationToken(request.email(), null, new ArrayList<>());
@@ -57,7 +57,7 @@ class AuthServiceTest {
         given(jwtProperties.accessTokenTtl())
                 .willReturn(Duration.ofMinutes(15));
 
-        LoginResponse response = authService.login(request);
+        LoginResponse response = authService.issueToken(request);
 
         assertThat(response.accessToken())
                 .isEqualTo("signed-jwt");
@@ -85,13 +85,13 @@ class AuthServiceTest {
     }
 
     @Test
-    void loginDoesNotGenerateTokenWhenCredentialsAreInvalid() {
+    void issueTokenDoesNotGenerateTokenWhenCredentialsAreInvalid() {
         LoginRequest request = new LoginRequest(" customer@example.com  ", "  raw-password  ");
 
         given(authenticationManager.authenticate(any(Authentication.class)))
                 .willThrow(BadCredentialsException.class);
 
-        assertThatThrownBy(() -> authService.login(request))
+        assertThatThrownBy(() -> authService.issueToken(request))
                 .isInstanceOf(BadCredentialsException.class);
 
         verifyNoInteractions(tokenService);

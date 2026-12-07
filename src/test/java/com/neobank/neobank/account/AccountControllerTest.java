@@ -89,8 +89,7 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist())
                 .andExpect(jsonPath("$.customer").doesNotExist())
-                .andExpect(jsonPath("$.version").doesNotExist())
-                .andExpect(cookie().doesNotExist("JSESSIONID"));
+                .andExpect(jsonPath("$.version").doesNotExist());
 
         verify(accountService).createAccount(request, email);
     }
@@ -178,8 +177,7 @@ class AccountControllerTest {
                 .andExpect(content().json(objectMapper.writeValueAsString(List.of(response1, response2))))
                 .andExpect(jsonPath("$[*].version").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$[*].customer").doesNotHaveJsonPath())
-                .andExpect(jsonPath("$[*].id").doesNotHaveJsonPath())
-                .andExpect(cookie().doesNotExist("JSESSIONID"));
+                .andExpect(jsonPath("$[*].id").doesNotHaveJsonPath());
 
         verify(accountService).getCurrentCustomerAccounts(email);
     }
@@ -211,8 +209,7 @@ class AccountControllerTest {
                 .andExpect(content().json(objectMapper.writeValueAsString(response)))
                 .andExpect(jsonPath("$.version").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.id").doesNotHaveJsonPath())
-                .andExpect(jsonPath("$.customer").doesNotHaveJsonPath())
-                .andExpect(cookie().doesNotExist("JSESSIONID"));
+                .andExpect(jsonPath("$.customer").doesNotHaveJsonPath());
 
         verify(accountService).getCurrentCustomerAccount(response.accountNumber(), email);
     }

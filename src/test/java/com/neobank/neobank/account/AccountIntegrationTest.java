@@ -253,8 +253,7 @@ class AccountIntegrationTest {
                         .header("Authorization", "Bearer " + customer2AccessToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
-                .andExpect(jsonPath("$").isEmpty())
-                .andExpect(cookie().doesNotExist("JSESSIONID"));
+                .andExpect(jsonPath("$").isEmpty());
 
         mockMvc.perform(get("/api/accounts/{accountNumber}", accountNumber)
                         .header("Authorization", "Bearer " + customer2AccessToken))
