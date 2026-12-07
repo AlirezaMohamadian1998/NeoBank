@@ -30,7 +30,7 @@ public class LoginLockoutService {
     private final LoginLockoutProperties properties;
 
     // Counted before the password is checked, so parallel requests can't all slip in under the limit.
-    // Keyed by customer id: the email collation ignores case and accents, so many spellings reach one account.
+    // Keyed by customer id: the email collation ignores case, so many spellings reach one account.
     // Unknown emails get no key, so made-up emails can't fill Redis.
     public boolean tryReserveAttempt(String email) {
         return customerRepository.findByEmail(email)

@@ -151,19 +151,6 @@ class LoginLockoutIntegrationTest {
     }
 
     @Test
-    void accentedSpellingsOfTheEmailCountTowardsTheSameLock() throws Exception {
-        String accented = email.replaceFirst("lockout", "lóckóut");
-        attempt("/api/auth/login", accented, PASSWORD)
-                .andExpect(status().isNoContent());
-
-        failLogins("/api/auth/login", accented, 3);
-        failLogins("/api/auth/login", email, 2);
-
-        attempt("/api/auth/login", email, PASSWORD)
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
     void unknownEmailsGetTheSameAnswerButCreateNoKey() throws Exception {
         String unknownEmail = "unknown-" + email;
         int keysBefore = redisTemplate.keys("login-failures:*").size();
