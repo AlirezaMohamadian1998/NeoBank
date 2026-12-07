@@ -4,7 +4,7 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 
 ## Current features
 
-- Customer registration and JWT-based authentication
+- Customer registration, cookie session login for the web app and bearer token login for API clients, with CSRF protection and a temporary lock after repeated failed logins
 - Current and savings accounts in TRY, USD, EUR, and GBP
 - Savings accounts that earn tiered interest on each day's balance above a minimum, paid monthly by a daily scheduled job, with the accrued interest and its breakdown on the account and the bank's rates per currency
 - Freezing, unfreezing, and closing current and savings accounts. Closing pays the interest earned so far and the whole balance out to another of the customer's accounts
@@ -75,6 +75,7 @@ NeoBank is a Spring Boot monolith organized by feature.
 
 - Java 21 and Spring Boot 4
 - Spring MVC, Spring Security, OAuth2 Resource Server, and JWT
+- Spring Session and Redis
 - Spring Data JPA and Hibernate
 - MySQL and Flyway
 - Spring `RestClient` and Open Exchange Rates
@@ -97,11 +98,13 @@ JWT_SECRET=<Base64-encoded secret of at least 32 bytes>
 OPEN_EXCHANGE_RATES_APP_ID=<your app id>
 ```
 
-Start MySQL:
+Start MySQL and Redis:
 
 ```bash
 docker compose up -d
 ```
+
+Redis keeps the login sessions and the failed-login counters, with append-only persistence so sessions survive a Redis restart. The local profile connects to `localhost:6379` with the compose password `redis-local`. Other environments set `REDIS_HOST`, `REDIS_PORT` (default 6379), and `REDIS_PASSWORD`; set `REDIS_PASSWORD` before `docker compose up` to change the compose password.
 
 Run the application with the local profile:
 
@@ -116,7 +119,7 @@ On Windows, use `mvnw.cmd` instead of `bash mvnw`.
 | Area | Endpoint examples |
 |---|---|
 | Customers | `POST /api/customers`, `GET /api/customers/me` |
-| Authentication | `POST /api/auth/login` |
+| Authentication | `GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/token` |
 | Accounts | `POST /api/accounts`, `GET /api/accounts`, `GET /api/accounts/{accountNumber}` |
 | Account lifecycle | `POST /api/accounts/{accountNumber}/freeze`, `POST .../unfreeze`, `POST .../close` |
 | Deposits | `POST /api/accounts/{accountNumber}/deposits` |
@@ -140,11 +143,30 @@ On Windows, use `mvnw.cmd` instead of `bash mvnw`.
 | Loan payoff | `POST /api/loans/{loanReference}/payoff-quotes`, `POST /api/loans/{loanReference}/payoff` |
 | Savings interest rates | `GET /api/savings/interest-rates` |
 
-Protected endpoints require a bearer token. Money-movement, card issuance, card payment, card capture, card refund, credit card repayment, payout, and closing requests, loan applications, loan repayments, and loan payoffs require an `Idempotency-Key` header. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which can be used once and expires after five minutes.
+Protected endpoints require a session cookie or a bearer token; see [Authentication](#authentication). Money-movement, card issuance, card payment, card capture, card refund, credit card repayment, payout, and closing requests, loan applications, loan repayments, and loan payoffs require an `Idempotency-Key` header. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which can be used once and expires after five minutes.
 
 List endpoints are paginated with `page` and `size`. A `size` above 100 is capped at 100.
 
 Every row in a transaction list includes the `transactionReference` of the movement it belongs to. `GET /api/transactions/{transactionReference}` opens its detail, and merchants use it as the `purchaseReference` when refunding. Refund rows, on both the cardholder's and the merchant's side, carry the `purchaseReference` of the purchase they reverse.
+
+### Authentication
+
+There are two ways to log in, each with its own Spring Security filter chain (see [ADR 0002](docs/adr/0002-cookie-sessions-for-web-bearer-jwt-for-api.md)).
+
+- **Web app: cookie session.** `POST /api/auth/login` with `email` and `password` returns `204 No Content` and a `NEOBANK_SESSION` cookie (HttpOnly, Secure, SameSite=Lax). The session lives in Redis and ends after 15 minutes without a request, or at `POST /api/auth/logout`, which returns `204`. Logging in replaces any earlier session and CSRF token. A customer can have several sessions at once.
+- **API clients (Postman, scripts): bearer token.** `POST /api/auth/token` with the same body returns a JWT (`accessToken`, `tokenType`, `expiresIn`). Send it as `Authorization: Bearer <token>`. It expires after 15 minutes and can't be revoked earlier.
+- A request with an `Authorization: Bearer` header goes to the token chain, which is stateless and needs no CSRF token. Every other request, including registration and login, goes to the session chain.
+- On the session chain, every `POST`, `PUT`, `PATCH`, and `DELETE` needs a CSRF token. `GET /api/auth/csrf` returns `204` and sets an `XSRF-TOKEN` cookie; send its value back in the `X-XSRF-TOKEN` header. Without it the request gets `403 Forbidden`.
+- Without a valid session or token, a protected endpoint returns `401 Unauthorized`.
+
+With Postman: call `GET /api/auth/csrf` once and register with the `X-XSRF-TOKEN` header, then use `POST /api/auth/token` and the bearer token for everything else.
+
+#### Failed logins
+
+- Five failed logins on an account, each within 15 minutes of the one before, lock it for 15 minutes from the fifth (`security.lockout.max-failed-attempts`, `security.lockout.lock-duration`). While locked, even the right password is refused. Session and token logins share the count, and a successful login resets it.
+- A locked account gets the same `401` as a wrong password, and unknown emails are never counted, so the answer doesn't reveal which emails have accounts. The web app should therefore show the rule as a fixed notice rather than a count of attempts left.
+- Attempts are counted in Redis before the password is checked, so parallel logins can't get more guesses than the limit.
+- Emails match without regard to case, but accents count: `jose@example.com` and `josé@example.com` are different customers.
 
 ### Accounts
 
@@ -582,6 +604,8 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 - Payments to merchants outside NeoBank are captured at once, because there is no card network to capture them later.
 - A cross-currency payment keeps the rates of its authorization, even if it is captured days later.
 - Authorizations made before the hold period was changed keep their original `expiresAt`.
+- Bearer tokens can't be revoked or refreshed; they are valid until they expire after 15 minutes.
+- Anyone who knows a customer's email can lock their login for 15 minutes with five wrong passwords. Existing sessions keep working.
 - FX rate locks and payoff quotes are kept in memory, so they are lost on restart and are not shared between application instances.
 - The daily card limit resets at midnight UTC for every customer; there is no per-customer time zone.
 - A payment already in progress uses the limits it read. A limit change made at the same moment applies from the next payment.
@@ -603,7 +627,7 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 
 ## Tests
 
-The test suite includes domain and service tests, controller tests, REST-client tests, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists.
+The test suite includes domain and service tests, controller tests, REST-client tests, MySQL and Redis integration tests for session login, logout, CSRF and the failed-login lock (including parallel logins), and MySQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists.
 
 ```bash
 bash mvnw test
