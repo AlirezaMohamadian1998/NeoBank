@@ -18,8 +18,8 @@ public class AuthController {
 
     private final AuthService authService;
 
-    @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@RequestBody @Valid LoginRequest request) {
+    @PostMapping("/token")
+    public ResponseEntity<LoginResponse> issueToken(@RequestBody @Valid LoginRequest request) {
         return new ResponseEntity<>(authService.login(request), HttpStatus.OK);
     }
 }

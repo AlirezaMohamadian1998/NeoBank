@@ -36,17 +36,17 @@ class AuthControllerTest {
     @MockitoBean
     JwtDecoder jwtDecoder;
 
-    private static final String LOGIN_ENDPOINT = "/api/auth/login";
+    private static final String TOKEN_ENDPOINT = "/api/auth/token";
 
     @Test
-    void loginReturnsBearerTokenForValidRequestWithoutAuthenticationOrCsrf() throws Exception {
+    void tokenEndpointReturnsBearerTokenForValidRequestWithoutAuthenticationOrCsrf() throws Exception {
         LoginRequest request = new LoginRequest("customer@example.com", "  raw-password  ");
         LoginResponse response = new LoginResponse("signed-jwt","Bearer", 900);
 
         given(authService.login(request))
                 .willReturn(response);
 
-        mockMvc.perform(post(LOGIN_ENDPOINT)
+        mockMvc.perform(post(TOKEN_ENDPOINT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request))
         )
@@ -63,10 +63,10 @@ class AuthControllerTest {
     }
 
     @Test
-    void loginReturnsValidationProblemDetailForInvalidRequestWithoutExposingPassword() throws Exception {
+    void tokenEndpointReturnsValidationProblemDetailForInvalidRequestWithoutExposingPassword() throws Exception {
         LoginRequest request = new LoginRequest("not-an-email", "too-long".repeat(20));
 
-        mockMvc.perform(post(LOGIN_ENDPOINT)
+        mockMvc.perform(post(TOKEN_ENDPOINT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request))
         )
@@ -75,7 +75,7 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.title").value("Validation failed"))
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.detail").value("Validation failed for one or more fields."))
-                .andExpect(jsonPath("$.instance").value(LOGIN_ENDPOINT))
+                .andExpect(jsonPath("$.instance").value(TOKEN_ENDPOINT))
                 .andExpect(jsonPath("$.errors.email").exists())
                 .andExpect(jsonPath("$.errors.password").exists())
                 .andExpect(content().string(not(containsString(request.password()))));

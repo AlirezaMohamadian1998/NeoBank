@@ -298,7 +298,7 @@ class AccountIntegrationTest {
                 CurrencyCode.TRY
         ));
 
-        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoginRequest("Customer@Example.COM", "raw-password-123"))))
                 .andExpect(status().isOk())
@@ -336,7 +336,7 @@ class AccountIntegrationTest {
                 registerRequest.password()
         );
 
-        MvcResult mvcLoginResult = mockMvc.perform(post("/api/auth/login")
+        MvcResult mvcLoginResult = mockMvc.perform(post("/api/auth/token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(loginRequest)))
                 .andExpect(status().isOk())
