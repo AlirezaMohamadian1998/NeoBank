@@ -3,6 +3,10 @@ spring:
     url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:neobank}
     username: ${DB_USERNAME:neobank}
     password: ${DB_PASSWORD:neobank-local}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      password: ${REDIS_PASSWORD:redis-local}
 
   jpa:
     show-sql: true

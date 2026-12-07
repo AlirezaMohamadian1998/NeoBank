@@ -16,11 +16,19 @@ spring:
     web:
       pageable:
         max-page-size: 100
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      repositories:
+        enabled: false
 
 server:
   servlet:
     session:
+      timeout: 15m
       cookie:
+        name: NEOBANK_SESSION
         same-site: lax
         secure: true
         http-only: true
