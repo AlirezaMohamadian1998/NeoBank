@@ -23,6 +23,7 @@ import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -52,6 +53,9 @@ class AuthServiceTest {
         LoginRequest request = new LoginRequest(" customer@example.com  ", "  raw-password  ");
 
         Authentication authentication = new UsernamePasswordAuthenticationToken(request.email(), null, new ArrayList<>());
+        given(loginLockoutService.tryReserveAttempt("customer@example.com"))
+                .willReturn(true);
+
         given(authenticationManager.authenticate(any(Authentication.class)))
                 .willReturn(authentication);
 
@@ -86,11 +90,15 @@ class AuthServiceTest {
                 .isFalse();
 
         verify(tokenService).generateAccessToken(same(authentication));
+        verify(loginLockoutService).clearAttempts("customer@example.com");
     }
 
     @Test
     void issueTokenDoesNotGenerateTokenWhenCredentialsAreInvalid() {
         LoginRequest request = new LoginRequest(" customer@example.com  ", "  raw-password  ");
+
+        given(loginLockoutService.tryReserveAttempt("customer@example.com"))
+                .willReturn(true);
 
         given(authenticationManager.authenticate(any(Authentication.class)))
                 .willThrow(BadCredentialsException.class);
@@ -100,14 +108,15 @@ class AuthServiceTest {
 
         verifyNoInteractions(tokenService);
         verifyNoInteractions(jwtProperties);
+        verify(loginLockoutService, never()).clearAttempts(any());
     }
 
     @Test
     void lockedAccountIsRejectedWithoutCheckingThePassword() {
         LoginRequest request = new LoginRequest("customer@example.com", "raw-password");
 
-        given(loginLockoutService.isLocked("customer@example.com"))
-                .willReturn(true);
+        given(loginLockoutService.tryReserveAttempt("customer@example.com"))
+                .willReturn(false);
 
         assertThatThrownBy(() -> authService.authenticate(request))
                 .isInstanceOf(LockedException.class);

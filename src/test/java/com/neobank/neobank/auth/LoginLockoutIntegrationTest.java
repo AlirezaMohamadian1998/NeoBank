@@ -12,14 +12,27 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atMost;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -46,6 +59,9 @@ class LoginLockoutIntegrationTest {
 
     @Autowired
     private CustomerRepository customerRepository;
+
+    @MockitoSpyBean
+    private PasswordEncoder passwordEncoder;
 
     private String email;
 
@@ -74,10 +90,35 @@ class LoginLockoutIntegrationTest {
     @Test
     void failedLoginsWhileLockedDoNotExtendTheLock() throws Exception {
         failLogins("/api/auth/login", email, 5);
+        redisTemplate.expire(failuresKey(email), Duration.ofSeconds(60));
 
         failLogins("/api/auth/login", email, 3);
 
-        assertThat(redisTemplate.opsForValue().get(failuresKey(email))).isEqualTo("5");
+        assertThat(redisTemplate.getExpire(failuresKey(email))).isBetween(1L, 60L);
+    }
+
+    @Test
+    void parallelLoginsCheckThePasswordNoMoreOftenThanTheLimit() throws Exception {
+        clearInvocations(passwordEncoder);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(20)) {
+            List<Future<Integer>> statuses = new ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                statuses.add(executor.submit(() -> {
+                    start.await();
+                    return attempt("/api/auth/login", email, WRONG_PASSWORD).andReturn().getResponse().getStatus();
+                }));
+            }
+            start.countDown();
+            for (Future<Integer> status : statuses) {
+                assertThat(status.get()).isEqualTo(401);
+            }
+        }
+
+        verify(passwordEncoder, atMost(5)).matches(any(), any());
+        attempt("/api/auth/login", email, PASSWORD)
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

@@ -4,7 +4,6 @@ import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -26,20 +25,15 @@ public class AuthService {
         String email = request.email().trim();
         String password = request.password();
 
-        if (loginLockoutService.isLocked(email)) {
+        if (!loginLockoutService.tryReserveAttempt(email)) {
             throw new LockedException("Account is temporarily locked");
         }
 
-        try {
-            Authentication authentication = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(email, password)
-            );
-            loginLockoutService.recordSuccess(email);
-            return authentication;
-        } catch (BadCredentialsException e) {
-            loginLockoutService.recordFailure(email);
-            throw e;
-        }
+        Authentication authentication = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(email, password)
+        );
+        loginLockoutService.clearAttempts(email);
+        return authentication;
     }
 
     public LoginResponse issueToken(LoginRequest request) {
