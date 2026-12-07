@@ -12,9 +12,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+
+import java.security.Principal;
 
 @RestController
 @RequestMapping("/api/debit-cards")
@@ -25,13 +25,13 @@ public class DebitCardController {
 
     @PostMapping("/{accountNumber}")
     public ResponseEntity<DebitCardIssueResponse> issueDebitCard(
-            @AuthenticationPrincipal Jwt jwt,
+            Principal principal,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @PathVariable
             @Pattern(regexp = "\\d{14}", message = "Account number must be exactly 14 digits")
             String accountNumber
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(debitCardService.issueDebitCard(jwt.getSubject(), accountNumber, idempotencyKey));
+        return ResponseEntity.status(HttpStatus.CREATED).body(debitCardService.issueDebitCard(principal.getName(), accountNumber, idempotencyKey));
     }
 
     @GetMapping("/{cardReference}")
@@ -39,20 +39,20 @@ public class DebitCardController {
             @PathVariable
             @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
             String cardReference,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
         return ResponseEntity.ok(
-                debitCardService.getDebitCard(cardReference, jwt.getSubject())
+                debitCardService.getDebitCard(cardReference, principal.getName())
         );
     }
 
     @GetMapping
     public ResponseEntity<PagedModel<DebitCardRetrieveResponse>> getDebitCards(
-            @AuthenticationPrincipal Jwt jwt,
+            Principal principal,
             Pageable pageable
     ) {
 
-        Page<DebitCardRetrieveResponse> page = debitCardService.getDebitCards(jwt.getSubject(), pageable);
+        Page<DebitCardRetrieveResponse> page = debitCardService.getDebitCards(principal.getName(), pageable);
 
         return ResponseEntity.ok(new PagedModel<>(page));
     }
@@ -64,10 +64,10 @@ public class DebitCardController {
             String cardReference,
 
             @PathVariable CardStatus status,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
 
     ) {
-        return ResponseEntity.ok(debitCardService.changeCardStatus(cardReference, jwt.getSubject(), status));
+        return ResponseEntity.ok(debitCardService.changeCardStatus(cardReference, principal.getName(), status));
     }
 
     @PutMapping("/{cardReference}/spending-limits")
@@ -76,8 +76,8 @@ public class DebitCardController {
             @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
             String cardReference,
             @RequestBody @Valid CardSpendingLimitsUpdateRequest request,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
-        return ResponseEntity.ok(debitCardService.updateSpendingLimits(cardReference, jwt.getSubject(), request));
+        return ResponseEntity.ok(debitCardService.updateSpendingLimits(cardReference, principal.getName(), request));
     }
 }

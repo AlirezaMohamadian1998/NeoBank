@@ -10,12 +10,12 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.security.Principal;
 
 @RestController
 @RequiredArgsConstructor
@@ -27,7 +27,7 @@ public class TransactionHistoryController {
     @GetMapping
     public ResponseEntity<PagedModel<TransactionHistoryItem>> getHistory(
             @Valid @ModelAttribute TransactionHistoryFilter filter,
-            @AuthenticationPrincipal Jwt jwt,
+            Principal principal,
             @PageableDefault(
                     sort = "createdAt",
                     direction = Sort.Direction.DESC
@@ -36,7 +36,7 @@ public class TransactionHistoryController {
     ) {
         Page<TransactionHistoryItem> page = transactionHistoryService.getHistoryByAccount(
                 filter,
-                jwt.getSubject(),
+                principal.getName(),
                 pageable
         );
 

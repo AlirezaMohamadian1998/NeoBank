@@ -14,9 +14,9 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+
+import java.security.Principal;
 
 @RestController
 @RequestMapping("/api/cards")
@@ -35,10 +35,10 @@ public class CardController {
 
             @RequestBody @Valid CardPurchaseRequest request,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(cardPaymentService.authorizePayment(cardReference, request, idempotencyKey, jwt.getSubject()));
+                .body(cardPaymentService.authorizePayment(cardReference, request, idempotencyKey, principal.getName()));
     }
 
     @GetMapping("/{cardReference}/transactions")
@@ -48,10 +48,10 @@ public class CardController {
             String cardReference,
 
             @Valid @ModelAttribute CardTransactionFilter filter,
-            @AuthenticationPrincipal Jwt jwt,
+            Principal principal,
             @PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
         return ResponseEntity.ok(new PagedModel<>(
-                cardTransactionService.getTransactions(cardReference, filter, jwt.getSubject(), pageable)));
+                cardTransactionService.getTransactions(cardReference, filter, principal.getName(), pageable)));
     }
 }

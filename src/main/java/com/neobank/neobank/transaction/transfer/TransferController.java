@@ -6,9 +6,9 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+
+import java.security.Principal;
 
 @RestController
 @RequestMapping("/api/accounts")
@@ -22,8 +22,8 @@ public class TransferController {
             @PathVariable String sourceAccountNumber,
             @RequestBody @Valid TransferRequest request,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(transferService.transfer(request, sourceAccountNumber, jwt.getSubject(), idempotencyKey));
+        return ResponseEntity.status(HttpStatus.CREATED).body(transferService.transfer(request, sourceAccountNumber, principal.getName(), idempotencyKey));
     }
 }

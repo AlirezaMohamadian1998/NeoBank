@@ -12,9 +12,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+
+import java.security.Principal;
 
 @RestController
 @RequiredArgsConstructor
@@ -34,7 +34,7 @@ public class CardAuthorizationController {
 
             @RequestBody @Valid CardCaptureRequest request,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(cardAuthorizationService.captureForMerchant(
@@ -42,7 +42,7 @@ public class CardAuthorizationController {
                         authorizationReference,
                         request.amount(),
                         idempotencyKey,
-                        jwt.getSubject()
+                        principal.getName()
                 ));
     }
 
@@ -54,10 +54,10 @@ public class CardAuthorizationController {
 
             @RequestParam(required = false) EntryDirection direction,
             @RequestParam(required = false) CardAuthorizationStatus status,
-            @AuthenticationPrincipal Jwt jwt,
+            Principal principal,
             Pageable pageable
     ) {
-        return new PagedModel<>(cardAuthorizationService.getAuthorizations(accountNumber, direction, status, jwt.getSubject(), pageable));
+        return new PagedModel<>(cardAuthorizationService.getAuthorizations(accountNumber, direction, status, principal.getName(), pageable));
     }
 
     @PostMapping("/api/accounts/{merchantAccountNumber}/card-authorizations/{authorizationReference}/release")
@@ -70,8 +70,8 @@ public class CardAuthorizationController {
             @Pattern(regexp = "[a-f0-9]{32}", message = "Authorization reference must be 32 hexadecimal characters")
             String authorizationReference,
 
-            @AuthenticationPrincipal Jwt jwt
+            Principal principal
     ) {
-        return cardAuthorizationService.releaseForMerchant(merchantAccountNumber, authorizationReference, jwt.getSubject());
+        return cardAuthorizationService.releaseForMerchant(merchantAccountNumber, authorizationReference, principal.getName());
     }
 }
