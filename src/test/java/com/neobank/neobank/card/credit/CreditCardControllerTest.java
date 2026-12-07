@@ -47,7 +47,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -122,7 +123,7 @@ class CreditCardControllerTest {
         mockMvc.perform(post("/api/credit-cards")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreditCardIssueRequest(CurrencyCode.USD)))
-                        .header("Idempotency-Key", IDEMPOTENCY_KEY))
+                        .header("Idempotency-Key", IDEMPOTENCY_KEY).with(csrf()))
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(creditCardService);
@@ -133,7 +134,7 @@ class CreditCardControllerTest {
         given(creditCardService.getCreditCard(CARD_REFERENCE, EMAIL)).willReturn(retrieveResponse(CardStatus.ACTIVE));
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}", CARD_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cardReference").value(CARD_REFERENCE))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
@@ -148,7 +149,7 @@ class CreditCardControllerTest {
     @Test
     void getCreditCardRejectsInvalidCardReference() throws Exception {
         mockMvc.perform(get("/api/credit-cards/{cardReference}", "not-a-reference")
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(creditCardService);
@@ -160,7 +161,7 @@ class CreditCardControllerTest {
                 .willReturn(new PageImpl<>(List.of(retrieveResponse(CardStatus.ACTIVE))));
 
         mockMvc.perform(get("/api/credit-cards")
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].cardReference").value(CARD_REFERENCE))
                 .andExpect(jsonPath("$.page.totalElements").value(1));
@@ -172,7 +173,7 @@ class CreditCardControllerTest {
                 .willReturn(retrieveResponse(CardStatus.FROZEN));
 
         mockMvc.perform(patch("/api/credit-cards/{cardReference}/status/{status}", CARD_REFERENCE, "FROZEN")
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("FROZEN"));
     }
@@ -187,7 +188,7 @@ class CreditCardControllerTest {
         mockMvc.perform(put("/api/credit-cards/{cardReference}/spending-limits", CARD_REFERENCE)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request))
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)).with(csrf()))
                 .andExpect(status().isOk());
 
         verify(creditCardService).updateSpendingLimits(CARD_REFERENCE, EMAIL, request);
@@ -278,7 +279,7 @@ class CreditCardControllerTest {
                 ));
 
         mockMvc.perform(post("/api/credit-cards/{cardReference}/payoff-quotes", CARD_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)).with(csrf()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.quoteId").value("3f2b8c1e-7a4d-4e9b-9c2f-1d5e6a7b8c9d"))
                 .andExpect(jsonPath("$.accruedInterest").value(12.34))
@@ -323,7 +324,7 @@ class CreditCardControllerTest {
                 .willReturn(new PageImpl<>(List.of(statementResponse())));
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}/statements", CARD_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].statementReference").value(STATEMENT_REFERENCE))
                 .andExpect(jsonPath("$.page.totalElements").value(1));
@@ -334,7 +335,7 @@ class CreditCardControllerTest {
         given(creditCardService.getStatement(CARD_REFERENCE, STATEMENT_REFERENCE, EMAIL)).willReturn(statementResponse());
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}", CARD_REFERENCE, STATEMENT_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.statementReference").value(STATEMENT_REFERENCE))
                 .andExpect(jsonPath("$.periodStart").value("2026-08-15"))
@@ -352,7 +353,7 @@ class CreditCardControllerTest {
     @Test
     void getStatementRejectsInvalidStatementReference() throws Exception {
         mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}", CARD_REFERENCE, "not-a-reference")
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(creditCardService);
@@ -367,7 +368,7 @@ class CreditCardControllerTest {
                         .param("type", "CREDIT_CARD_REPAYMENT")
                         .param("dateFrom", "2026-08-01T00:00:00Z")
                         .param("dateTo", "2026-09-01T00:00:00Z")
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].transactionType").value("CREDIT_CARD_REPAYMENT"))
                 .andExpect(jsonPath("$.page.totalElements").value(1));
@@ -388,7 +389,7 @@ class CreditCardControllerTest {
         mockMvc.perform(get("/api/credit-cards/{cardReference}/transactions", CARD_REFERENCE)
                         .param("dateFrom", "2026-09-01T00:00:00Z")
                         .param("dateTo", "2026-08-01T00:00:00Z")
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(creditCardService);
@@ -398,7 +399,7 @@ class CreditCardControllerTest {
     void getTransactionsRejectsUnknownType() throws Exception {
         mockMvc.perform(get("/api/credit-cards/{cardReference}/transactions", CARD_REFERENCE)
                         .param("type", "NOT_A_TYPE")
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(creditCardService);
@@ -410,7 +411,7 @@ class CreditCardControllerTest {
                 .willReturn(new PageImpl<>(List.of(statementLine())));
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}/lines", CARD_REFERENCE, STATEMENT_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].transactionType").value("CREDIT_CARD_REPAYMENT"))
                 .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
@@ -425,7 +426,7 @@ class CreditCardControllerTest {
     @Test
     void getStatementLinesRejectsInvalidStatementReference() throws Exception {
         mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}/lines", CARD_REFERENCE, "not-a-reference")
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(creditCardService);
@@ -490,6 +491,6 @@ class CreditCardControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json)
                 .header("Idempotency-Key", IDEMPOTENCY_KEY)
-                .with(jwt().jwt(jwt -> jwt.subject(EMAIL))));
+                .with(user(EMAIL)).with(csrf()));
     }
 }

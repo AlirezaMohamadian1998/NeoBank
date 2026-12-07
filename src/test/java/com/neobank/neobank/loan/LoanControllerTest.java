@@ -41,7 +41,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -89,7 +90,7 @@ class LoanControllerTest {
         given(loanService.applyForLoan(request, EMAIL, IDEMPOTENCY_KEY)).willReturn(loanResponse());
 
         mockMvc.perform(post("/api/loans")
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .with(user(EMAIL)).with(csrf())
                         .header("Idempotency-Key", IDEMPOTENCY_KEY)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
@@ -103,7 +104,7 @@ class LoanControllerTest {
     @MethodSource("invalidApplications")
     void applyForLoanRejectsAnInvalidRequest(LoanApplicationRequest request, String invalidField) throws Exception {
         mockMvc.perform(post("/api/loans")
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .with(user(EMAIL)).with(csrf())
                         .header("Idempotency-Key", IDEMPOTENCY_KEY)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
@@ -129,7 +130,7 @@ class LoanControllerTest {
     @Test
     void applyForLoanNeedsAnIdempotencyKey() throws Exception {
         mockMvc.perform(post("/api/loans")
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .with(user(EMAIL)).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoanApplicationRequest(
                                 new BigDecimal("10000.00"), 12, "12345678900987", "12345678900988"))))
@@ -143,7 +144,7 @@ class LoanControllerTest {
         given(loanService.getLoan(LOAN_REFERENCE, EMAIL)).willReturn(loanResponse());
 
         mockMvc.perform(get("/api/loans/{loanReference}", LOAN_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.loanReference").value(LOAN_REFERENCE))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
@@ -160,7 +161,7 @@ class LoanControllerTest {
         given(loanCollectionService.repay(LOAN_REFERENCE, request, EMAIL, IDEMPOTENCY_KEY)).willReturn(loanResponse());
 
         mockMvc.perform(post("/api/loans/{loanReference}/repayments", LOAN_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .with(user(EMAIL)).with(csrf())
                         .header("Idempotency-Key", IDEMPOTENCY_KEY)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
@@ -172,7 +173,7 @@ class LoanControllerTest {
     @Test
     void repayRejectsAMissingScopeOrIdempotencyKey() throws Exception {
         mockMvc.perform(post("/api/loans/{loanReference}/repayments", LOAN_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .with(user(EMAIL)).with(csrf())
                         .header("Idempotency-Key", IDEMPOTENCY_KEY)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoanRepaymentRequest(null))))
@@ -180,13 +181,13 @@ class LoanControllerTest {
                 .andExpect(jsonPath("$.errors.scope").exists());
 
         mockMvc.perform(post("/api/loans/{loanReference}/repayments", LOAN_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .with(user(EMAIL)).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoanRepaymentRequest(LoanRepaymentScope.DUE_AND_OVERDUE))))
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(post("/api/loans/{loanReference}/repayments", LOAN_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .with(user(EMAIL)).with(csrf())
                         .header("Idempotency-Key", IDEMPOTENCY_KEY)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"scope\":\"EVERYTHING\"}"))
@@ -201,7 +202,7 @@ class LoanControllerTest {
         given(loanService.changeRepaymentAccount(LOAN_REFERENCE, request, EMAIL)).willReturn(loanResponse());
 
         mockMvc.perform(put("/api/loans/{loanReference}/repayment-account", LOAN_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .with(user(EMAIL)).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
@@ -211,14 +212,14 @@ class LoanControllerTest {
     @Test
     void changeRepaymentAccountRejectsAnInvalidAccountNumber() throws Exception {
         mockMvc.perform(put("/api/loans/{loanReference}/repayment-account", LOAN_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .with(user(EMAIL)).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoanRepaymentAccountChangeRequest("1234"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.accountNumber").exists());
 
         mockMvc.perform(put("/api/loans/{loanReference}/repayment-account", LOAN_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .with(user(EMAIL)).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoanRepaymentAccountChangeRequest(null))))
                 .andExpect(status().isBadRequest())
@@ -242,7 +243,7 @@ class LoanControllerTest {
                 ))));
 
         mockMvc.perform(get("/api/loans/{loanReference}/installments", LOAN_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].installmentNumber").value(1))
                 .andExpect(jsonPath("$.content[0].dueDate").value("2026-02-15"))
@@ -271,7 +272,7 @@ class LoanControllerTest {
         ));
 
         mockMvc.perform(post("/api/loans/{loanReference}/payoff-quotes", LOAN_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)).with(csrf()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.quoteId").value("quote-1"))
                 .andExpect(jsonPath("$.payoffAmount").value(10083.25))
@@ -284,7 +285,7 @@ class LoanControllerTest {
         given(loanPayoffService.payOff(LOAN_REFERENCE, request, EMAIL, IDEMPOTENCY_KEY)).willReturn(loanResponse());
 
         mockMvc.perform(post("/api/loans/{loanReference}/payoff", LOAN_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .with(user(EMAIL)).with(csrf())
                         .header("Idempotency-Key", IDEMPOTENCY_KEY)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
@@ -296,7 +297,7 @@ class LoanControllerTest {
     @Test
     void payOffRejectsABlankQuoteAMalformedAccountOrAMissingIdempotencyKey() throws Exception {
         mockMvc.perform(post("/api/loans/{loanReference}/payoff", LOAN_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .with(user(EMAIL)).with(csrf())
                         .header("Idempotency-Key", IDEMPOTENCY_KEY)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoanPayoffRequest(" ", null))))
@@ -304,7 +305,7 @@ class LoanControllerTest {
                 .andExpect(jsonPath("$.errors.quoteId").exists());
 
         mockMvc.perform(post("/api/loans/{loanReference}/payoff", LOAN_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .with(user(EMAIL)).with(csrf())
                         .header("Idempotency-Key", IDEMPOTENCY_KEY)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoanPayoffRequest("quote-1", "123"))))
@@ -312,7 +313,7 @@ class LoanControllerTest {
                 .andExpect(jsonPath("$.errors.payoffAccountNumber").exists());
 
         mockMvc.perform(post("/api/loans/{loanReference}/payoff", LOAN_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL)))
+                        .with(user(EMAIL)).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoanPayoffRequest("quote-1", null))))
                 .andExpect(status().isBadRequest());
@@ -323,7 +324,7 @@ class LoanControllerTest {
     @Test
     void quotePayoffRejectsAMalformedLoanReference() throws Exception {
         mockMvc.perform(post("/api/loans/{loanReference}/payoff-quotes", "not-a-reference")
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)).with(csrf()))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(loanPayoffService);
@@ -335,7 +336,7 @@ class LoanControllerTest {
                 .willReturn(new PageImpl<>(List.of()));
 
         mockMvc.perform(get("/api/loans/{loanReference}/installments", LOAN_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
@@ -347,7 +348,7 @@ class LoanControllerTest {
     @Test
     void getInstallmentsRejectsAnInvalidLoanReference() throws Exception {
         mockMvc.perform(get("/api/loans/{loanReference}/installments", "not-a-reference")
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(loanService);
@@ -374,7 +375,7 @@ class LoanControllerTest {
     @Test
     void getLoanRejectsAnInvalidLoanReference() throws Exception {
         mockMvc.perform(get("/api/loans/{loanReference}", "not-a-reference")
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(loanService);
@@ -397,7 +398,7 @@ class LoanControllerTest {
         ))));
 
         mockMvc.perform(get("/api/loans")
-                        .with(jwt().jwt(jwt -> jwt.subject(EMAIL))))
+                        .with(user(EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].loanReference").value(LOAN_REFERENCE))
                 .andExpect(jsonPath("$.content[0].overdue").value(true))

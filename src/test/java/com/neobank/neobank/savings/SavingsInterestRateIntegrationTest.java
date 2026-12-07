@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.TreeMap;
 
 import static org.hamcrest.Matchers.contains;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -92,7 +92,7 @@ class SavingsInterestRateIntegrationTest {
     private ResultActions getRates(String at) throws Exception {
         mutableClock.setInstant(Instant.parse(at));
 
-        return mockMvc.perform(get("/api/savings/interest-rates").with(jwt()));
+        return mockMvc.perform(get("/api/savings/interest-rates").with(user("customer@example.com")));
     }
 
     private void addUsdSchedule(LocalDate effectiveDate, String annualRate) {

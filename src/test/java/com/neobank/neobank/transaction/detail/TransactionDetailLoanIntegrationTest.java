@@ -29,7 +29,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.function.Function;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -184,7 +185,7 @@ class TransactionDetailLoanIntegrationTest extends TransactionApiIntegrationTest
 
     private void payOff() throws Exception {
         String quote = mockMvc.perform(post("/api/loans/{loanReference}/payoff-quotes", loanReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andReturn().getResponse().getContentAsString();
 
         mockMvc.perform(post("/api/loans/{loanReference}/payoff", loanReference)
@@ -193,13 +194,13 @@ class TransactionDetailLoanIntegrationTest extends TransactionApiIntegrationTest
                                 new LoanPayoffRequest(objectMapper.readTree(quote).get("quoteId").asString(), null)
                         ))
                         .header("Idempotency-Key", IDEMPOTENCY_KEY)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isCreated());
     }
 
     private ResultActions getTransaction(String transactionReference) throws Exception {
         return mockMvc.perform(get("/api/transactions/{transactionReference}", transactionReference)
-                .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))));
+                .with(user(customer.getEmail())));
     }
 
     private void today(String instant) {

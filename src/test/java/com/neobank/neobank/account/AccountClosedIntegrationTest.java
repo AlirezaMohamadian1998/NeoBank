@@ -12,7 +12,8 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -69,7 +70,7 @@ class AccountClosedIntegrationTest extends TransactionApiIntegrationTestSupport 
     void closedAccountCannotBeFrozenOrUnfrozen() throws Exception {
         for(String action : new String[] {"freeze", "unfreeze"}) {
             mockMvc.perform(post("/api/accounts/{accountNumber}/{action}", account.getAccountNumber(), action)
-                            .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                            .with(user(customer.getEmail())).with(csrf()))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.title").value("Account closed"));
         }

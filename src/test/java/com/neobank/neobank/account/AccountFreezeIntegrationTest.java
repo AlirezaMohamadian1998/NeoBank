@@ -15,7 +15,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -123,7 +124,7 @@ class AccountFreezeIntegrationTest extends TransactionApiIntegrationTestSupport 
         String action = status == LedgerAccountStatus.FROZEN ? "freeze" : "unfreeze";
 
         return mockMvc.perform(post("/api/accounts/{accountNumber}/{action}", accountNumber, action)
-                .with(jwt().jwt(jwt -> jwt.subject(email))));
+                .with(user(email)).with(csrf()));
     }
 
     private void freeze(Account target) throws Exception {

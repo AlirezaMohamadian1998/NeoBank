@@ -40,7 +40,8 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -182,7 +183,7 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
         CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
 
         mockMvc.perform(post("/api/credit-cards/{cardReference}/payoff-quotes", issued.cardReference())
-                        .with(jwt().jwt(jwt -> jwt.subject("other@example.com"))))
+                        .with(user("other@example.com")).with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Credit card not found"));
     }
@@ -215,7 +216,7 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
         assertThat(cardLedger(issued.cardReference()).getStatus()).isEqualTo(LedgerAccountStatus.CLOSED);
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}", issued.cardReference())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"))
                 .andExpect(jsonPath("$.balance").value(0.00));
@@ -278,7 +279,7 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
         holdAndSave(cardLedger(issued.cardReference()), new BigDecimal("50.00"));
 
         mockMvc.perform(post("/api/credit-cards/{cardReference}/payoff-quotes", issued.cardReference())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Credit cards can't be closed while card payments are on hold"));
 
@@ -399,7 +400,7 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.title").value("Credit account closed"));
 
         mockMvc.perform(post("/api/credit-cards/{cardReference}/payoff-quotes", issued.cardReference())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Credit account closed"));
     }
@@ -408,7 +409,7 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
         mutableClock.setInstant(Instant.parse(at));
 
         String body = mockMvc.perform(post("/api/credit-cards/{cardReference}/payoff-quotes", cardReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse()
@@ -426,7 +427,7 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
                         new CreditCardClosingRequest(quoteId, payoffAccount.getAccountNumber(), null)
                 ))
                 .header("Idempotency-Key", idempotencyKey)
-                .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))));
+                .with(user(customer.getEmail())).with(csrf()));
     }
 
     private CreditCardClosingResponse closed(ResultActions closing) throws Exception {
@@ -441,7 +442,7 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
     private void assertLinesAddUpToClosingBalance(String cardReference, CreditStatement statement) throws Exception {
         String body = mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}/lines",
                         cardReference, statement.getStatementReference())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()

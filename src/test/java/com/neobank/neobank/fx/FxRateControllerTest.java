@@ -19,7 +19,8 @@ import java.util.Map;
 
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -59,7 +60,7 @@ class FxRateControllerTest {
 
         mockMvc.perform(post("/api/fx/rate-locks")
                         .param("base", CurrencyCode.TRY.name())
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(content().json(objectMapper.writeValueAsString(response)));
@@ -68,7 +69,7 @@ class FxRateControllerTest {
     @Test
     void missingBaseReturnsBadRequest() throws Exception {
         mockMvc.perform(post("/api/fx/rate-locks")
-                        .with(jwt().jwt(jwt -> jwt.subject("test-user"))))
+                        .with(user("test-user")).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
 
@@ -79,7 +80,7 @@ class FxRateControllerTest {
     void invalidBaseReturnsBadRequest() throws Exception {
         mockMvc.perform(post("/api/fx/rate-locks")
                         .param("base", CurrencyCode.USD.name().toLowerCase())
-                        .with(jwt().jwt(jwt -> jwt.subject("test-user"))))
+                        .with(user("test-user")).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
 
@@ -89,7 +90,7 @@ class FxRateControllerTest {
     @Test
     void unauthenticatedRequestReturnsUnauthorized() throws Exception {
         mockMvc.perform(post("/api/fx/rate-locks")
-                        .param("base", CurrencyCode.USD.name()))
+                        .param("base", CurrencyCode.USD.name()).with(csrf()))
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(rateService);

@@ -30,7 +30,8 @@ import java.time.YearMonth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.BDDMockito.given;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -199,7 +200,7 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
                 .isEqualByComparingTo("0.00");
 
         mockMvc.perform(get("/api/accounts/{accountNumber}", account.getAccountNumber())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(10000.00))
                 .andExpect(jsonPath("$.availableBalance").value(9200.00));
@@ -351,7 +352,7 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
                 .andReturn();
 
         mockMvc.perform(patch("/api/debit-cards/{cardReference}/status/{status}", "2".repeat(32), CardStatus.FROZEN.name())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value(CardStatus.FROZEN.name()));
 
@@ -589,7 +590,7 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
 
         mockMvc.perform(get("/api/transactions")
                         .param("type", "CARD_PURCHASE")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].accountNumber").value(account.getAccountNumber()))
@@ -602,7 +603,7 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
 
         mockMvc.perform(get("/api/transactions")
                         .param("type", "CARD_PURCHASE")
-                        .with(jwt().jwt(jwt -> jwt.subject("merchant@example.com"))))
+                        .with(user("merchant@example.com")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].accountNumber").value(merchantAccount.getAccountNumber()))

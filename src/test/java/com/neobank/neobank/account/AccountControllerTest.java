@@ -22,7 +22,8 @@ import java.util.List;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -76,7 +77,7 @@ class AccountControllerTest {
         mockMvc.perform(post(ACCOUNT_ENDPOINT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request))
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)).with(csrf()))
                 .andExpect(status().isCreated())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.name").value("Private Account"))
@@ -104,7 +105,7 @@ class AccountControllerTest {
 
         mockMvc.perform(post(ACCOUNT_ENDPOINT)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content(objectMapper.writeValueAsString(request)).with(csrf()))
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(accountService);
@@ -121,7 +122,7 @@ class AccountControllerTest {
         mockMvc.perform(post(ACCOUNT_ENDPOINT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request))
-                        .with(jwt()))
+                        .with(user("customer@example.com")).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Validation failed"))
@@ -169,7 +170,7 @@ class AccountControllerTest {
                 .willReturn(List.of(response1, response2));
 
         mockMvc.perform(get(ACCOUNT_ENDPOINT)
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.size()").value(2))
@@ -204,7 +205,7 @@ class AccountControllerTest {
                 .willReturn(response);
 
         mockMvc.perform(get(ACCOUNT_ENDPOINT + "/{accountNumber}", response.accountNumber())
-                        .with(jwt().jwt(jwt -> jwt.subject(email))))
+                        .with(user(email)))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(content().json(objectMapper.writeValueAsString(response)))

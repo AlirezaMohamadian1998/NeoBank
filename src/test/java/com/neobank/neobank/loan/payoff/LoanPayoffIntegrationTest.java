@@ -37,7 +37,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -433,7 +434,7 @@ class LoanPayoffIntegrationTest extends TransactionApiIntegrationTestSupport {
 
     private ResultActions quotePayoff(String email) throws Exception {
         return mockMvc.perform(post("/api/loans/{loanReference}/payoff-quotes", loanReference)
-                .with(jwt().jwt(jwt -> jwt.subject(email))));
+                .with(user(email)).with(csrf()));
     }
 
     private ResultActions payOff(String quoteId, String payoffAccountNumber, String idempotencyKey) throws Exception {
@@ -441,7 +442,7 @@ class LoanPayoffIntegrationTest extends TransactionApiIntegrationTestSupport {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(new LoanPayoffRequest(quoteId, payoffAccountNumber)))
                 .header("Idempotency-Key", idempotencyKey)
-                .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))));
+                .with(user(customer.getEmail())).with(csrf()));
     }
 
     private Account reloaded(Account account) {

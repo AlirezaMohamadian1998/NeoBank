@@ -17,7 +17,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -43,7 +43,7 @@ class LoanApiIntegrationTest extends TransactionApiIntegrationTestSupport {
         Loan loan = loanRepository.save(loan("a".repeat(32), "b".repeat(32), customer, account, LocalDate.of(2026, 1, 15), 12));
 
         mockMvc.perform(get("/api/loans/{loanReference}", loan.getLoanReference())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.loanReference").value(loan.getLoanReference()))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
@@ -65,7 +65,7 @@ class LoanApiIntegrationTest extends TransactionApiIntegrationTestSupport {
         Loan loan = loanRepository.save(loan("a".repeat(32), "b".repeat(32), customer, account, LocalDate.of(2026, 1, 15), 24));
 
         mockMvc.perform(get("/api/loans/{loanReference}/installments", loan.getLoanReference())
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(12))
                 .andExpect(jsonPath("$.content[0].installmentNumber").value(1))
@@ -81,7 +81,7 @@ class LoanApiIntegrationTest extends TransactionApiIntegrationTestSupport {
 
         mockMvc.perform(get("/api/loans/{loanReference}/installments", loan.getLoanReference())
                         .param("page", "1")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(12))
                 .andExpect(jsonPath("$.content[0].installmentNumber").value(13))
@@ -94,12 +94,12 @@ class LoanApiIntegrationTest extends TransactionApiIntegrationTestSupport {
         Loan loan = loanRepository.save(loan("a".repeat(32), "b".repeat(32), customer, account, LocalDate.of(2026, 4, 15), 12));
 
         mockMvc.perform(get("/api/loans/{loanReference}/installments", loan.getLoanReference())
-                        .with(jwt().jwt(jwt -> jwt.subject("other@example.com"))))
+                        .with(user("other@example.com")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Loan not found"));
 
         mockMvc.perform(get("/api/loans/{loanReference}/installments", "c".repeat(32))
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isNotFound());
     }
 
@@ -108,7 +108,7 @@ class LoanApiIntegrationTest extends TransactionApiIntegrationTestSupport {
         Loan loan = loanRepository.save(loan("a".repeat(32), "b".repeat(32), customer, account, LocalDate.of(2026, 4, 15), 12));
 
         mockMvc.perform(get("/api/loans/{loanReference}", loan.getLoanReference())
-                        .with(jwt().jwt(jwt -> jwt.subject("other@example.com"))))
+                        .with(user("other@example.com")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Loan not found"));
     }
@@ -116,7 +116,7 @@ class LoanApiIntegrationTest extends TransactionApiIntegrationTestSupport {
     @Test
     void unknownLoanIsNotFound() throws Exception {
         mockMvc.perform(get("/api/loans/{loanReference}", "c".repeat(32))
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Loan not found"));
     }
@@ -132,7 +132,7 @@ class LoanApiIntegrationTest extends TransactionApiIntegrationTestSupport {
         loanRepository.save(loan("3".repeat(32), "0".repeat(32), customer, account, LocalDate.of(2026, 4, 15), 12));
 
         mockMvc.perform(get("/api/loans")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(2))
                 .andExpect(jsonPath("$.content[0].loanReference").value("3".repeat(32)))

@@ -19,7 +19,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -49,7 +50,7 @@ public abstract class TransactionApiIntegrationTestSupport extends TransactionIn
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request))
                 .header("Idempotency-Key", idempotencyKey)
-                .with(jwt().jwt(jwt -> jwt.subject(email))));
+                .with(user(email)).with(csrf()));
     }
 
     protected ResultActions withdraw(String accountNumber, WithdrawalRequest request, String idempotencyKey, String email) throws Exception {
@@ -57,7 +58,7 @@ public abstract class TransactionApiIntegrationTestSupport extends TransactionIn
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request))
                 .header("Idempotency-Key", idempotencyKey)
-                .with(jwt().jwt(jwt -> jwt.subject(email))));
+                .with(user(email)).with(csrf()));
     }
 
     protected ResultActions transfer(String sourceAccountNumber, TransferRequest request, String idempotencyKey, String email) throws Exception {
@@ -65,7 +66,7 @@ public abstract class TransactionApiIntegrationTestSupport extends TransactionIn
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request))
                 .header("Idempotency-Key", idempotencyKey)
-                .with(jwt().jwt(jwt -> jwt.subject(email))));
+                .with(user(email)).with(csrf()));
     }
 
     protected void closeAndSave(Account target, Account payoutAccount) {
@@ -76,6 +77,6 @@ public abstract class TransactionApiIntegrationTestSupport extends TransactionIn
 
     protected ResultActions getAccount(String accountNumber, String email) throws Exception {
         return mockMvc.perform(get("/api/accounts/{accountNumber}", accountNumber)
-                .with(jwt().jwt(jwt -> jwt.subject(email))));
+                .with(user(email)));
     }
 }

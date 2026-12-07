@@ -27,7 +27,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -142,7 +142,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}/lines",
                         issued.cardReference(), statementReference)
-                        .with(jwt().jwt(jwt -> jwt.subject("other@example.com"))))
+                        .with(user("other@example.com")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Credit card not found"));
     }
@@ -158,7 +158,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}",
                         issued.cardReference(), statementReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.minimumPayment").value(900.00))
                 .andExpect(jsonPath("$.lateFeeCharged").value(750.00));
@@ -222,14 +222,14 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}/transactions", issued.cardReference())
-                        .with(jwt().jwt(jwt -> jwt.subject("other@example.com"))))
+                        .with(user("other@example.com")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Credit card not found"));
     }
 
     private JsonNode transactions(String cardReference, String query) throws Exception {
         String body = mockMvc.perform(get("/api/credit-cards/" + cardReference + "/transactions" + query)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
@@ -252,7 +252,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
     private JsonNode lines(String cardReference, String statementReference) throws Exception {
         String body = mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}/lines",
                         cardReference, statementReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()

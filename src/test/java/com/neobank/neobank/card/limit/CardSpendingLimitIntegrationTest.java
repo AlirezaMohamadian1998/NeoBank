@@ -17,7 +17,8 @@ import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -132,7 +133,7 @@ class CardSpendingLimitIntegrationTest extends CardIntegrationTestSupport {
         purchase(CARD_REFERENCE, null, "40.00", CurrencyCode.TRY, "1".repeat(32)).andExpect(status().isCreated());
 
         mockMvc.perform(get("/api/debit-cards/{cardReference}", CARD_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.spendingLimits.perTransactionLimit").value(100.00))
                 .andExpect(jsonPath("$.spendingLimits.dailyLimit").value(250.00))
@@ -140,7 +141,7 @@ class CardSpendingLimitIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.spendingLimits.currency").value("TRY"));
 
         mockMvc.perform(get("/api/debit-cards")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].spendingLimits.spentToday").value(40.00));
     }
@@ -148,7 +149,7 @@ class CardSpendingLimitIntegrationTest extends CardIntegrationTestSupport {
     @Test
     void cardWithoutPurchasesTodayShowsZeroSpent() throws Exception {
         mockMvc.perform(get("/api/debit-cards/{cardReference}", CARD_REFERENCE)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.spendingLimits.spentToday").value(0.00));
     }
@@ -223,7 +224,7 @@ class CardSpendingLimitIntegrationTest extends CardIntegrationTestSupport {
                 .content(objectMapper.writeValueAsString(
                         new CardSpendingLimitsUpdateRequest(new BigDecimal(perTransaction), new BigDecimal(daily))
                 ))
-                .with(jwt().jwt(jwt -> jwt.subject(email))));
+                .with(user(email)).with(csrf()));
     }
 
     private CardSpendingLimits reloadedLimits() {

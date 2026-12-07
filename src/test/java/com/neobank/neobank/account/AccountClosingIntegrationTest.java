@@ -40,7 +40,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.BDDMockito.given;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -103,14 +104,14 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
                 .isEqualTo(TransactionType.ACCOUNT_CLOSING_PAYOUT);
 
         mockMvc.perform(get("/api/transactions/{transactionReference}", payoutReference)
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.transactionType").value("ACCOUNT_CLOSING_PAYOUT"))
                 .andExpect(jsonPath("$.counterparty.accountNumber").value(payoutAccount.getAccountNumber()));
 
         mockMvc.perform(get("/api/transactions")
                         .param("type", "ACCOUNT_CLOSING_PAYOUT")
-                        .with(jwt().jwt(jwt -> jwt.subject(customer.getEmail()))))
+                        .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(2))
                 .andExpect(jsonPath("$.content[0].counterpartyName").value("Ada Lovelace"));
@@ -515,6 +516,6 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(new AccountClosingRequest(payoutAccountNumber, lockId)))
                 .header("Idempotency-Key", idempotencyKey)
-                .with(jwt().jwt(jwt -> jwt.subject(email))));
+                .with(user(email)).with(csrf()));
     }
 }
