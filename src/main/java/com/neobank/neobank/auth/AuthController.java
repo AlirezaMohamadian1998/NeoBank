@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.SecurityContextRepository;
@@ -53,11 +54,16 @@ public class AuthController {
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse
     ) {
+        Authentication authentication = authService.authenticate(request);
         SecurityContext context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(authService.authenticate(request));
+        context.setAuthentication(authentication);
+
+        HttpSession existingSession = httpRequest.getSession(false);
+        // Runs before the id rotates: the store keeps the session under its old id until the response is sent
+        sessionService.enforceSessionLimit(authentication.getName(), existingSession == null ? null : existingSession.getId());
 
         // A session from before the login must not carry over (session fixation)
-        if (httpRequest.getSession(false) != null) {
+        if (existingSession != null) {
             httpRequest.changeSessionId();
         }
         securityContextRepository.saveContext(context, httpRequest, httpResponse);

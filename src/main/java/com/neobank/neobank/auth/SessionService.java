@@ -22,6 +22,8 @@ public class SessionService {
 
     private final FindByIndexNameSessionRepository<? extends Session> sessionRepository;
 
+    private final SessionProperties properties;
+
     public List<SessionResponse> listSessions(String email, @Nullable String currentSessionId) {
         return sessionRepository.findByPrincipalName(email).values().stream()
                 .map(session -> new SessionResponse(
@@ -49,6 +51,17 @@ public class SessionService {
         sessionRepository.findByPrincipalName(email).keySet().stream()
                 .filter(id -> !id.equals(currentSessionId))
                 .forEach(sessionRepository::deleteById);
+    }
+
+    // Keeps max - 1 sessions: the new login's session isn't saved yet and takes the last slot
+    // shortcut: two logins at the same moment each leave one slot, so briefly there can be one session over the cap;
+    // add a per-customer lock if the cap must be exact
+    public void enforceSessionLimit(String email, @Nullable String currentSessionId) {
+        sessionRepository.findByPrincipalName(email).values().stream()
+                .filter(session -> !session.getId().equals(currentSessionId))
+                .sorted(Comparator.comparing(Session::getLastAccessedTime, Comparator.reverseOrder()))
+                .skip(properties.maxPerCustomer() - 1)
+                .forEach(session -> sessionRepository.deleteById(session.getId()));
     }
 
     // The raw id is the session cookie's value, so responses only ever carry its hash

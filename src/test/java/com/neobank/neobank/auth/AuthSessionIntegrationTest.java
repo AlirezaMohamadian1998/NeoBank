@@ -20,7 +20,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -364,6 +366,70 @@ class AuthSessionIntegrationTest {
 
         mockMvc.perform(get("/api/customers/me").cookie(other))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void aSixthLoginLogsOutTheLeastRecentlyActiveSession() throws Exception {
+        List<Cookie> sessions = new ArrayList<>();
+        for (int i = 1; i <= 5; i++) {
+            sessions.add(loginAs(email, "Browser " + i));
+        }
+        mockMvc.perform(get("/api/customers/me").cookie(sessions.getFirst()))
+                .andExpect(status().isOk());
+
+        Cookie sixth = loginAs(email, "Browser 6");
+
+        Cookie leastRecentlyActive = sessions.get(1);
+        assertThat(sessionRepository.findByPrincipalName(email))
+                .hasSize(5)
+                .doesNotContainKey(sessionId(leastRecentlyActive));
+        mockMvc.perform(get("/api/customers/me").cookie(leastRecentlyActive))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/customers/me").cookie(sessions.getFirst()))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/customers/me").cookie(sixth))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void loggingInAgainOnASessionAtTheCapLogsNoOtherSessionOut() throws Exception {
+        Cookie csrf = fetchCsrfCookie();
+        Cookie reused = login(csrf);
+        List<Cookie> others = new ArrayList<>();
+        for (int i = 2; i <= 5; i++) {
+            others.add(loginAs(email, "Browser " + i));
+        }
+
+        Cookie rotated = mockMvc.perform(withCsrf(post("/api/auth/login"), csrf)
+                        .cookie(reused)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(email, PASSWORD))))
+                .andExpect(status().isNoContent())
+                .andReturn().getResponse().getCookie(SESSION_COOKIE);
+
+        assertThat(sessionRepository.findByPrincipalName(email)).hasSize(5);
+        mockMvc.perform(get("/api/customers/me").cookie(rotated))
+                .andExpect(status().isOk());
+        for (Cookie other : others) {
+            mockMvc.perform(get("/api/customers/me").cookie(other))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void tokenLoginsDoNotCountTowardTheSessionCap() throws Exception {
+        List<Cookie> sessions = new ArrayList<>();
+        for (int i = 1; i <= 5; i++) {
+            sessions.add(loginAs(email, "Browser " + i));
+        }
+
+        issueToken();
+
+        assertThat(sessionRepository.findByPrincipalName(email)).hasSize(5);
+        for (Cookie session : sessions) {
+            mockMvc.perform(get("/api/customers/me").cookie(session))
+                    .andExpect(status().isOk());
+        }
     }
 
     private void register(String customerEmail) throws Exception {
