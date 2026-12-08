@@ -25,6 +25,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
@@ -257,6 +258,112 @@ class AuthSessionIntegrationTest {
         mockMvc.perform(get("/api/auth/sessions").cookie(loginAs(email, "a".repeat(300))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].userAgent").value("a".repeat(255)));
+    }
+
+    @Test
+    void revokingAnotherSessionLogsItOut() throws Exception {
+        Cookie csrf = fetchCsrfCookie();
+        Cookie current = login(csrf);
+        Cookie other = loginAs(email, "Safari");
+
+        mockMvc.perform(withCsrf(delete("/api/auth/sessions/{id}", SessionService.publicId(sessionId(other))), csrf)
+                        .cookie(current))
+                .andExpect(status().isNoContent());
+
+        assertThat(sessionRepository.findById(sessionId(other))).isNull();
+        mockMvc.perform(get("/api/customers/me").cookie(other))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/customers/me").cookie(current))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void revokingTheCurrentSessionLogsItOutAndClearsTheCookie() throws Exception {
+        Cookie csrf = fetchCsrfCookie();
+        Cookie current = login(csrf);
+
+        mockMvc.perform(withCsrf(delete("/api/auth/sessions/{id}", SessionService.publicId(sessionId(current))), csrf)
+                        .cookie(current))
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().maxAge(SESSION_COOKIE, 0));
+
+        assertThat(sessionRepository.findById(sessionId(current))).isNull();
+        mockMvc.perform(get("/api/customers/me").cookie(current))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void revokingAnUnknownSessionIsNotFound() throws Exception {
+        Cookie csrf = fetchCsrfCookie();
+        Cookie current = login(csrf);
+
+        mockMvc.perform(withCsrf(delete("/api/auth/sessions/{id}", SessionService.publicId("unknown")), csrf)
+                        .cookie(current))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void revokingAnotherCustomersSessionIsNotFound() throws Exception {
+        String otherEmail = "other-" + email;
+        register(otherEmail);
+        Cookie otherCustomersSession = loginAs(otherEmail, "Safari");
+        Cookie csrf = fetchCsrfCookie();
+        Cookie current = login(csrf);
+
+        mockMvc.perform(withCsrf(delete("/api/auth/sessions/{id}", SessionService.publicId(sessionId(otherCustomersSession))), csrf)
+                        .cookie(current))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/customers/me").cookie(otherCustomersSession))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void revokingOtherSessionsKeepsOnlyTheCurrentOne() throws Exception {
+        Cookie csrf = fetchCsrfCookie();
+        Cookie current = login(csrf);
+        Cookie safari = loginAs(email, "Safari");
+        Cookie edge = loginAs(email, "Edge");
+
+        mockMvc.perform(withCsrf(delete("/api/auth/sessions"), csrf).cookie(current))
+                .andExpect(status().isNoContent());
+
+        assertThat(sessionRepository.findByPrincipalName(email)).containsOnlyKeys(sessionId(current));
+        mockMvc.perform(get("/api/customers/me").cookie(safari))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/customers/me").cookie(edge))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/customers/me").cookie(current))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void bearerClientsRevokingOtherSessionsEndEverySession() throws Exception {
+        Cookie firefox = loginAs(email, "Firefox");
+        Cookie safari = loginAs(email, "Safari");
+
+        mockMvc.perform(delete("/api/auth/sessions").header("Authorization", "Bearer " + issueToken()))
+                .andExpect(status().isNoContent());
+
+        assertThat(sessionRepository.findByPrincipalName(email)).isEmpty();
+        mockMvc.perform(get("/api/customers/me").cookie(firefox))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/customers/me").cookie(safari))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void revokingSessionsWithoutACsrfTokenIsForbidden() throws Exception {
+        Cookie current = login();
+        Cookie other = loginAs(email, "Safari");
+
+        mockMvc.perform(delete("/api/auth/sessions/{id}", SessionService.publicId(sessionId(other))).cookie(current))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/auth/sessions").cookie(current))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/customers/me").cookie(other))
+                .andExpect(status().isOk());
     }
 
     private void register(String customerEmail) throws Exception {

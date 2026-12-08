@@ -4,6 +4,7 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import java.sql.SQLException;
 import com.neobank.neobank.account.AccountNotFoundException;
+import com.neobank.neobank.auth.SessionNotFoundException;
 import com.neobank.neobank.card.CardExpiredException;
 import com.neobank.neobank.card.CardNotFoundException;
 import com.neobank.neobank.card.InvalidCardStatusTransitionException;
@@ -104,6 +105,7 @@ class GlobalExceptionHandlerTest {
     static Stream<Arguments> apiExceptions() {
         return Stream.of(
                 Arguments.of(new AccountNotFoundException("detail"), HttpStatus.NOT_FOUND, "Account not found"),
+                Arguments.of(new SessionNotFoundException("detail"), HttpStatus.NOT_FOUND, "Session not found"),
                 Arguments.of(new CardExpiredException("detail"), HttpStatus.CONFLICT, "Card expired"),
                 Arguments.of(new CardNotFoundException("detail"), HttpStatus.NOT_FOUND, "Card not found"),
                 Arguments.of(new InvalidCardStatusTransitionException("detail"), HttpStatus.CONFLICT, "Invalid card status transition"),

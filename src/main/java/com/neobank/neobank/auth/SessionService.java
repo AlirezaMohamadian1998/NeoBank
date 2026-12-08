@@ -36,6 +36,21 @@ public class SessionService {
                 .toList();
     }
 
+    public void revokeSession(String email, String publicId) {
+        String sessionId = sessionRepository.findByPrincipalName(email).keySet().stream()
+                .filter(id -> publicId(id).equals(publicId))
+                .findFirst()
+                .orElseThrow(() -> new SessionNotFoundException("Session not found"));
+
+        sessionRepository.deleteById(sessionId);
+    }
+
+    public void revokeOtherSessions(String email, @Nullable String currentSessionId) {
+        sessionRepository.findByPrincipalName(email).keySet().stream()
+                .filter(id -> !id.equals(currentSessionId))
+                .forEach(sessionRepository::deleteById);
+    }
+
     // The raw id is the session cookie's value, so responses only ever carry its hash
     public static String publicId(String sessionId) {
         try {

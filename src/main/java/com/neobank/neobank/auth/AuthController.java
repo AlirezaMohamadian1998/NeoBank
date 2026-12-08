@@ -16,7 +16,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -74,6 +76,32 @@ public class AuthController {
     public ResponseEntity<List<SessionResponse>> listSessions(Principal principal, HttpServletRequest httpRequest) {
         HttpSession session = httpRequest.getSession(false);
         return ResponseEntity.ok(sessionService.listSessions(principal.getName(), session == null ? null : session.getId()));
+    }
+
+    @DeleteMapping("/sessions/{id}")
+    public ResponseEntity<Void> revokeSession(
+            @PathVariable String id,
+            Principal principal,
+            HttpServletRequest httpRequest
+    ) {
+        HttpSession session = httpRequest.getSession(false);
+        // Deleting the current session from the store would let the session filter save it again;
+        // invalidating it ends it and clears the cookie
+        if (session != null && SessionService.publicId(session.getId()).equals(id)) {
+            session.invalidate();
+        } else {
+            sessionService.revokeSession(principal.getName(), id);
+        }
+
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/sessions")
+    public ResponseEntity<Void> revokeOtherSessions(Principal principal, HttpServletRequest httpRequest) {
+        HttpSession session = httpRequest.getSession(false);
+        sessionService.revokeOtherSessions(principal.getName(), session == null ? null : session.getId());
+
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/csrf")
