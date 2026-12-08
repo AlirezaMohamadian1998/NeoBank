@@ -13,6 +13,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
+import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -49,6 +50,9 @@ class AuthSessionIntegrationTest {
 
     @Autowired
     private StringRedisTemplate redisTemplate;
+
+    @Autowired
+    private FindByIndexNameSessionRepository<?> sessionRepository;
 
     private String email;
 
@@ -143,9 +147,22 @@ class AuthSessionIntegrationTest {
                 .andExpect(status().isNoContent())
                 .andExpect(cookie().maxAge(SESSION_COOKIE, 0));
 
-        assertThat(redisTemplate.hasKey(sessionKey(session))).isFalse();
+        assertThat(sessionRepository.findById(sessionId(session))).isNull();
         mockMvc.perform(get("/api/customers/me").cookie(session))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void sessionsAreFoundByTheCustomersEmailUntilLogout() throws Exception {
+        Cookie csrf = fetchCsrfCookie();
+        Cookie session = login(csrf);
+
+        assertThat(sessionRepository.findByPrincipalName(email)).containsOnlyKeys(sessionId(session));
+
+        mockMvc.perform(withCsrf(post("/api/auth/logout"), csrf).cookie(session))
+                .andExpect(status().isNoContent());
+
+        assertThat(sessionRepository.findByPrincipalName(email)).isEmpty();
     }
 
     @Test
@@ -198,6 +215,10 @@ class AuthSessionIntegrationTest {
     }
 
     private static String sessionKey(Cookie session) {
-        return "spring:session:sessions:" + new String(Base64.getDecoder().decode(session.getValue()), StandardCharsets.UTF_8);
+        return "spring:session:sessions:" + sessionId(session);
+    }
+
+    private static String sessionId(Cookie session) {
+        return new String(Base64.getDecoder().decode(session.getValue()), StandardCharsets.UTF_8);
     }
 }

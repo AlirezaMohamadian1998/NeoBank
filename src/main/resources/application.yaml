@@ -22,6 +22,10 @@ spring:
       password: ${REDIS_PASSWORD}
       repositories:
         enabled: false
+  session:
+    data:
+      redis:
+        repository-type: indexed
 
 server:
   servlet:
