@@ -54,8 +54,8 @@ public class SessionService {
     }
 
     // Keeps max - 1 sessions: the new login's session isn't saved yet and takes the last slot
-    // shortcut: two logins at the same moment each leave one slot, so briefly there can be one session over the cap;
-    // add a per-customer lock if the cap must be exact
+    // shortcut: logins at the same moment can each add one session over the cap; the next login trims it back.
+    // Add a per-customer lock if the cap must be exact
     public void enforceSessionLimit(String email, @Nullable String currentSessionId) {
         sessionRepository.findByPrincipalName(email).values().stream()
                 .filter(session -> !session.getId().equals(currentSessionId))

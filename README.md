@@ -5,6 +5,7 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 ## Current features
 
 - Customer registration, cookie session login for the web app and bearer token login for API clients, with CSRF protection and a temporary lock after repeated failed logins
+- Account security self-service: a list of the customer's active sessions, ending one of them or all others, at most five sessions per customer, and password changes that end the other sessions and every earlier bearer token
 - Current and savings accounts in TRY, USD, EUR, and GBP
 - Savings accounts that earn tiered interest on each day's balance above a minimum, paid monthly by a daily scheduled job, with the accrued interest and its breakdown on the account and the bank's rates per currency
 - Freezing, unfreezing, and closing current and savings accounts. Closing pays the interest earned so far and the whole balance out to another of the customer's accounts
@@ -104,7 +105,7 @@ Start MySQL and Redis:
 docker compose up -d
 ```
 
-Redis keeps the login sessions, the failed-login counters, FX rate locks, and payoff quotes, with append-only persistence so they survive a Redis restart. The local profile connects to `localhost:6379` with the compose password `redis-local`. Other environments set `REDIS_HOST`, `REDIS_PORT` (default 6379), and `REDIS_PASSWORD`; set `REDIS_PASSWORD` before `docker compose up` to change the compose password.
+Redis keeps the login sessions, the failed-login counters, the password versions, FX rate locks, and payoff quotes, with append-only persistence so they survive a Redis restart. Sessions are indexed by customer so they can be listed and ended; for that, Spring Session turns on Redis keyspace notifications at startup. A managed Redis that refuses the `CONFIG` command needs `notify-keyspace-events` set to `Egx` on the server and `spring.session.data.redis.configure-action: none` in the app. The local profile connects to `localhost:6379` with the compose password `redis-local`. Other environments set `REDIS_HOST`, `REDIS_PORT` (default 6379), and `REDIS_PASSWORD`; set `REDIS_PASSWORD` before `docker compose up` to change the compose password.
 
 Run the application with the local profile:
 
@@ -153,8 +154,8 @@ Every row in a transaction list includes the `transactionReference` of the movem
 
 There are two ways to log in, each with its own Spring Security filter chain (see [ADR 0002](docs/adr/0002-cookie-sessions-for-web-bearer-jwt-for-api.md)).
 
-- **Web app: cookie session.** `POST /api/auth/login` with `email` and `password` returns `204 No Content` and a `NEOBANK_SESSION` cookie (HttpOnly, Secure, SameSite=Lax). The session lives in Redis and ends after 15 minutes without a request, or at `POST /api/auth/logout`, which returns `204`. Logging in replaces any earlier session and CSRF token. A customer can have several sessions at once.
-- **API clients (Postman, scripts): bearer token.** `POST /api/auth/token` with the same body returns a JWT (`accessToken`, `tokenType`, `expiresIn`). Send it as `Authorization: Bearer <token>`. It expires after 15 minutes and can't be revoked earlier.
+- **Web app: cookie session.** `POST /api/auth/login` with `email` and `password` returns `204 No Content` and a `NEOBANK_SESSION` cookie (HttpOnly, Secure, SameSite=Lax). The session lives in Redis and ends after 15 minutes without a request, or at `POST /api/auth/logout`, which returns `204`. Logging in replaces any earlier session and CSRF token. A customer can have up to five sessions at once (see [Sessions](#sessions)).
+- **API clients (Postman, scripts): bearer token.** `POST /api/auth/token` with the same body returns a JWT (`accessToken`, `tokenType`, `expiresIn`). Send it as `Authorization: Bearer <token>`. It expires after 15 minutes. Only a password change ends it earlier.
 - A request with an `Authorization: Bearer` header goes to the token chain, which is stateless and needs no CSRF token. Every other request, including registration and login, goes to the session chain.
 - On the session chain, every `POST`, `PUT`, `PATCH`, and `DELETE` needs a CSRF token. `GET /api/auth/csrf` returns `204` and sets an `XSRF-TOKEN` cookie; send its value back in the `X-XSRF-TOKEN` header. Without it the request gets `403 Forbidden`.
 - Without a valid session or token, a protected endpoint returns `401 Unauthorized`.
@@ -167,6 +168,25 @@ With Postman: call `GET /api/auth/csrf` once and register with the `X-XSRF-TOKEN
 - A locked account gets the same `401` as a wrong password, and unknown emails are never counted, so the answer doesn't reveal which emails have accounts. The web app should therefore show the rule as a fixed notice rather than a count of attempts left.
 - Attempts are counted in Redis before the password is checked, so parallel logins can't get more guesses than the limit.
 - Emails match without regard to case, but accents count: `jose@example.com` and `josé@example.com` are different customers.
+
+#### Sessions
+
+- `GET /api/auth/sessions` lists the customer's cookie sessions: `id`, `userAgent` (the browser's `User-Agent` at login, up to 255 characters, or `null`), `signedInAt`, `lastActiveAt`, and `current`. The current session comes first, then the most recently active. Bearer tokens aren't sessions, so they aren't listed, and a bearer request sees no session as current.
+- The `id` is a SHA-256 hash of the session id, not the id itself: the session id is the cookie value, so returning it would let script on the page read the other sessions' cookies.
+- `DELETE /api/auth/sessions/{id}` ends one session and returns `204`; an id that isn't one of the customer's sessions gets `404`. Ending the current session works like logging out and clears the cookie.
+- `DELETE /api/auth/sessions` ends every session except the current one. From a bearer request it ends all of them.
+- A customer has at most five sessions (`security.session.max-per-customer`). A login over the limit ends the least recently active session; it doesn't refuse the login, so a stolen session can't lock the owner out. Logins at the same moment can each add one session over the limit; the next login trims the list back to five.
+
+#### Changing the password
+
+`PUT /api/customers/me/password` with `currentPassword` and `newPassword` returns `204`.
+
+- The new password follows the registration rules (12 to 128 characters) and must differ from the current one, otherwise `400`.
+- A wrong current password gets `400` and counts as a failed login, so a stolen session can't be used to guess the password. Once the account is locked, the change gets `429 Too Many Requests` even with the right password; the customer stays signed in.
+- A successful change resets the failed-login count, ends every other session, and moves the current session to a new id. From a bearer request it ends every session.
+- Bearer tokens issued before the change stop working at once, including the token that made the change; a bearer client asks for a new token with the new password.
+- How it works: each customer has a password version in Redis, raised by every change. A session and a token carry the version from their login, and a request whose version is behind gets `401` (the session is ended). Logins read the version before checking the password, so a login racing a change ends up behind too. Sessions and tokens from before versions existed count as version 0.
+- Ending a single bearer token, for example at logout, needs refresh tokens or a deny list, which aren't built yet.
 
 ### Accounts
 

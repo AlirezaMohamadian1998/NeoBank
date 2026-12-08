@@ -15,3 +15,10 @@ per customer id, incremented before the password is checked so parallel attempts
 expiry on every key and no key for unknown emails. Keying by customer id rather than by email means every spelling the
 `customers.email` collation treats as equal shares one counter; that collation was made accent-sensitive at the same
 time, so only differently cased spellings reach one account.
+
+Later, sessions were indexed by customer email (Spring Session's indexed Redis repository) so customers can list and
+end their sessions, keep at most five, and end the others when they change the password. The index needs Redis
+keyspace notifications, which a managed Redis may have to turn on itself. A password version per customer in Redis,
+carried by each session and as a `pwv` claim in each token, lets a password change end old sessions and old bearer
+tokens at once, at the cost of one Redis read per request. Ending a single token stays with the deferred refresh
+tokens.
