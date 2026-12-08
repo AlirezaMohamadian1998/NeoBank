@@ -109,18 +109,10 @@ class ChangePasswordIntegrationTest {
                 .andExpect(jsonPath("$.detail").value("New password must differ from the current password"));
     }
 
-    // The token still works after the change: bearer tokens can't be revoked before they expire
     @Test
-    void bearerClientsChangingThePasswordEndEverySession() throws Exception {
+    void bearerClientsChangingThePasswordEndEverySessionAndTheirOwnToken() throws Exception {
         Cookie session = login(PASSWORD);
-        String token = objectMapper.readValue(
-                mockMvc.perform(post("/api/auth/token")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(new LoginRequest(email, PASSWORD))))
-                        .andExpect(status().isOk())
-                        .andReturn().getResponse().getContentAsString(),
-                LoginResponse.class
-        ).accessToken();
+        String token = issueToken(PASSWORD);
 
         mockMvc.perform(withJson(put("/api/customers/me/password"), new ChangePasswordRequest(PASSWORD, NEW_PASSWORD))
                         .header("Authorization", "Bearer " + token))
@@ -129,6 +121,20 @@ class ChangePasswordIntegrationTest {
         mockMvc.perform(get("/api/customers/me").cookie(session))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/customers/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void changingThePasswordEndsEarlierTokensButNotLaterOnes() throws Exception {
+        String earlierToken = issueToken(PASSWORD);
+
+        changePassword(new ChangePasswordRequest(PASSWORD, NEW_PASSWORD), login(PASSWORD))
+                .andExpect(status().isNoContent());
+        String laterToken = issueToken(NEW_PASSWORD);
+
+        mockMvc.perform(get("/api/customers/me").header("Authorization", "Bearer " + earlierToken))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/customers/me").header("Authorization", "Bearer " + laterToken))
                 .andExpect(status().isOk());
     }
 
@@ -143,6 +149,15 @@ class ChangePasswordIntegrationTest {
 
     private ResultActions changePassword(ChangePasswordRequest request, Cookie session) throws Exception {
         return mockMvc.perform(withJson(put("/api/customers/me/password"), request).with(csrf()).cookie(session));
+    }
+
+    private String issueToken(String password) throws Exception {
+        return objectMapper.readValue(
+                mockMvc.perform(withJson(post("/api/auth/token"), new LoginRequest(email, password)))
+                        .andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString(),
+                LoginResponse.class
+        ).accessToken();
     }
 
     private Cookie login(String password) throws Exception {

@@ -14,13 +14,15 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class TokenService {
 
+    static final String PASSWORD_VERSION_CLAIM = "pwv";
+
     private final JwtProperties jwtProperties;
 
     private final JwtEncoder jwtEncoder;
 
     private final Clock clock;
 
-    public String generateAccessToken(Authentication authentication) {
+    public String generateAccessToken(Authentication authentication, long passwordVersion) {
         if (authentication == null || (!authentication.isAuthenticated())) {
             throw new IllegalArgumentException("Authentication is not authenticated.");
         }
@@ -38,6 +40,7 @@ public class TokenService {
                         .issuedAt(iat)
                         .expiresAt(exp)
                         .id(UUID.randomUUID().toString())
+                        .claim(PASSWORD_VERSION_CLAIM, passwordVersion)
                         .build();
 
         Jwt jwt = jwtEncoder.encode(JwtEncoderParameters.from(header, claims));
