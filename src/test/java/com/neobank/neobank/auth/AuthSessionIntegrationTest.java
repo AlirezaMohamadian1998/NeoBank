@@ -24,6 +24,7 @@ import java.util.Base64;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
@@ -59,11 +60,7 @@ class AuthSessionIntegrationTest {
     @BeforeEach
     void setUp() throws Exception {
         email = "session-" + UUID.randomUUID() + "@example.com";
-
-        mockMvc.perform(withCsrf(post("/api/customers"), fetchCsrfCookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new RegisterCustomerRequest(email, PASSWORD, "Ada Lovelace"))))
-                .andExpect(status().isCreated());
+        register(email);
     }
 
     @Test
@@ -173,15 +170,7 @@ class AuthSessionIntegrationTest {
 
     @Test
     void bearerClientsNeedNoCsrfTokenAndGetNoSession() throws Exception {
-        String token = objectMapper.readValue(
-                mockMvc.perform(post("/api/auth/token")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(new LoginRequest(email, PASSWORD))))
-                        .andExpect(status().isOk())
-                        .andExpect(cookie().doesNotExist(SESSION_COOKIE))
-                        .andReturn().getResponse().getContentAsString(),
-                LoginResponse.class
-        ).accessToken();
+        String token = issueToken();
 
         // 400 (validation) instead of 403 shows the request got past security without a CSRF token
         mockMvc.perform(post("/api/accounts")
@@ -190,6 +179,112 @@ class AuthSessionIntegrationTest {
                         .content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(cookie().doesNotExist(SESSION_COOKIE));
+    }
+
+    @Test
+    void sessionListShowsTheCurrentSessionFirstThenTheMostRecentlyActive() throws Exception {
+        Cookie firefox = loginAs(email, "Firefox");
+        Cookie safari = loginAs(email, "Safari");
+        Cookie edge = loginAs(email, "Edge");
+
+        mockMvc.perform(get("/api/customers/me").cookie(safari))
+                .andExpect(status().isOk());
+
+        String body = mockMvc.perform(get("/api/auth/sessions").cookie(firefox))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[0].id").value(SessionService.publicId(sessionId(firefox))))
+                .andExpect(jsonPath("$[0].userAgent").value("Firefox"))
+                .andExpect(jsonPath("$[0].current").value(true))
+                .andExpect(jsonPath("$[0].signedInAt").exists())
+                .andExpect(jsonPath("$[0].lastActiveAt").exists())
+                .andExpect(jsonPath("$[1].userAgent").value("Safari"))
+                .andExpect(jsonPath("$[1].current").value(false))
+                .andExpect(jsonPath("$[2].userAgent").value("Edge"))
+                .andExpect(jsonPath("$[2].current").value(false))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).doesNotContain(sessionId(firefox), sessionId(safari), sessionId(edge));
+    }
+
+    @Test
+    void bearerClientsSeeTheSessionsWithNoneMarkedCurrent() throws Exception {
+        loginAs(email, "Firefox");
+
+        mockMvc.perform(get("/api/auth/sessions").header("Authorization", "Bearer " + issueToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].userAgent").value("Firefox"))
+                .andExpect(jsonPath("$[0].current").value(false));
+    }
+
+    @Test
+    void sessionListLeavesOutOtherCustomersSessions() throws Exception {
+        String otherEmail = "other-" + email;
+        register(otherEmail);
+        loginAs(otherEmail, "Safari");
+
+        mockMvc.perform(get("/api/auth/sessions").cookie(loginAs(email, "Firefox")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].userAgent").value("Firefox"));
+    }
+
+    @Test
+    void loggingInAgainWithoutAUserAgentClearsTheEarlierOne() throws Exception {
+        Cookie csrf = fetchCsrfCookie();
+        Cookie firstSession = mockMvc.perform(withCsrf(post("/api/auth/login"), csrf)
+                        .header("User-Agent", "Firefox")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(email, PASSWORD))))
+                .andExpect(status().isNoContent())
+                .andReturn().getResponse().getCookie(SESSION_COOKIE);
+        var secondLogin = mockMvc.perform(withCsrf(post("/api/auth/login"), csrf)
+                        .cookie(firstSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(email, PASSWORD))))
+                .andExpect(status().isNoContent())
+                .andReturn().getResponse();
+
+        mockMvc.perform(get("/api/auth/sessions").cookie(secondLogin.getCookie(SESSION_COOKIE)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].userAgent").isEmpty());
+    }
+
+    @Test
+    void loginKeepsOnlyTheFirst255CharactersOfTheUserAgent() throws Exception {
+        mockMvc.perform(get("/api/auth/sessions").cookie(loginAs(email, "a".repeat(300))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].userAgent").value("a".repeat(255)));
+    }
+
+    private void register(String customerEmail) throws Exception {
+        mockMvc.perform(withCsrf(post("/api/customers"), fetchCsrfCookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new RegisterCustomerRequest(customerEmail, PASSWORD, "Ada Lovelace"))))
+                .andExpect(status().isCreated());
+    }
+
+    private Cookie loginAs(String customerEmail, String userAgent) throws Exception {
+        return mockMvc.perform(withCsrf(post("/api/auth/login"), fetchCsrfCookie())
+                        .header("User-Agent", userAgent)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(customerEmail, PASSWORD))))
+                .andExpect(status().isNoContent())
+                .andReturn().getResponse().getCookie(SESSION_COOKIE);
+    }
+
+    private String issueToken() throws Exception {
+        return objectMapper.readValue(
+                mockMvc.perform(post("/api/auth/token")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(new LoginRequest(email, PASSWORD))))
+                        .andExpect(status().isOk())
+                        .andExpect(cookie().doesNotExist(SESSION_COOKIE))
+                        .andReturn().getResponse().getContentAsString(),
+                LoginResponse.class
+        ).accessToken();
     }
 
     private Cookie login() throws Exception {

@@ -34,6 +34,9 @@ class AuthControllerTest {
     private AuthService authService;
 
     @MockitoBean
+    private SessionService sessionService;
+
+    @MockitoBean
     JwtDecoder jwtDecoder;
 
     private static final String TOKEN_ENDPOINT = "/api/auth/token";

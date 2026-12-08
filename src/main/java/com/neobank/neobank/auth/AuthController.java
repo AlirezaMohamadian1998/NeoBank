@@ -2,10 +2,13 @@ package com.neobank.neobank.auth;
 
 import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
+import com.neobank.neobank.auth.dto.SessionResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContext;
@@ -19,12 +22,19 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.security.Principal;
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
 public class AuthController {
 
+    private static final int MAX_USER_AGENT_LENGTH = 255;
+
     private final AuthService authService;
+
+    private final SessionService sessionService;
 
     private final SecurityContextRepository securityContextRepository;
 
@@ -49,9 +59,21 @@ public class AuthController {
             httpRequest.changeSessionId();
         }
         securityContextRepository.saveContext(context, httpRequest, httpResponse);
+        // Setting null removes a user agent left from an earlier login on the same session
+        String userAgent = httpRequest.getHeader(HttpHeaders.USER_AGENT);
+        httpRequest.getSession().setAttribute(
+                SessionService.USER_AGENT_ATTRIBUTE,
+                userAgent == null || userAgent.length() <= MAX_USER_AGENT_LENGTH ? userAgent : userAgent.substring(0, MAX_USER_AGENT_LENGTH)
+        );
         csrfTokenRepository.saveToken(csrfTokenRepository.generateToken(httpRequest), httpRequest, httpResponse);
 
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/sessions")
+    public ResponseEntity<List<SessionResponse>> listSessions(Principal principal, HttpServletRequest httpRequest) {
+        HttpSession session = httpRequest.getSession(false);
+        return ResponseEntity.ok(sessionService.listSessions(principal.getName(), session == null ? null : session.getId()));
     }
 
     @GetMapping("/csrf")
