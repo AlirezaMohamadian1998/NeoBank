@@ -22,7 +22,6 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -37,6 +36,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ChangePasswordIntegrationTest {
 
     private static final String SESSION_COOKIE = "NEOBANK_SESSION";
+    private static final String CSRF_COOKIE = "XSRF-TOKEN";
+    private static final String CSRF_HEADER = "X-XSRF-TOKEN";
     private static final String PASSWORD = "raw-password-123";
     private static final String NEW_PASSWORD = "new-password-456";
 
@@ -52,7 +53,7 @@ class ChangePasswordIntegrationTest {
     void setUp() throws Exception {
         email = "password-" + UUID.randomUUID() + "@example.com";
 
-        mockMvc.perform(post("/api/customers").with(csrf())
+        mockMvc.perform(withCsrf(post("/api/customers"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new RegisterCustomerRequest(email, PASSWORD, "Ada Lovelace"))))
                 .andExpect(status().isCreated());
@@ -148,7 +149,7 @@ class ChangePasswordIntegrationTest {
     }
 
     private ResultActions changePassword(ChangePasswordRequest request, Cookie session) throws Exception {
-        return mockMvc.perform(withJson(put("/api/customers/me/password"), request).with(csrf()).cookie(session));
+        return mockMvc.perform(withCsrf(withJson(put("/api/customers/me/password"), request)).cookie(session));
     }
 
     private String issueToken(String password) throws Exception {
@@ -167,7 +168,15 @@ class ChangePasswordIntegrationTest {
     }
 
     private ResultActions loginRequest(String password) throws Exception {
-        return mockMvc.perform(withJson(post("/api/auth/login"), new LoginRequest(email, password)).with(csrf()));
+        return mockMvc.perform(withCsrf(withJson(post("/api/auth/login"), new LoginRequest(email, password))));
+    }
+
+    // the real XSRF cookie, not csrf(): that post-processor swaps the shared context's CSRF repository for a session one
+    private MockHttpServletRequestBuilder withCsrf(MockHttpServletRequestBuilder request) throws Exception {
+        Cookie csrf = mockMvc.perform(get("/api/auth/csrf"))
+                .andExpect(status().isNoContent())
+                .andReturn().getResponse().getCookie(CSRF_COOKIE);
+        return request.cookie(csrf).header(CSRF_HEADER, csrf.getValue());
     }
 
     private MockHttpServletRequestBuilder withJson(MockHttpServletRequestBuilder request, Object body) {

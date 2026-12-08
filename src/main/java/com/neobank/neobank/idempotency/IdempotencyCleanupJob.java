@@ -1,0 +1,50 @@
+package com.neobank.neobank.idempotency;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class IdempotencyCleanupJob {
+
+    static final int BATCH_SIZE = 1000;
+
+    private final IdempotencyRecordRepository idempotencyRecordRepository;
+
+    private final IdempotencyProperties idempotencyProperties;
+
+    private final Clock clock;
+
+    // the startup run catches up a night missed while the app was down
+    @Scheduled(cron = "${idempotency.cleanup-cron:0 0 2 * * *}", zone = "UTC")
+    @EventListener(value = ApplicationReadyEvent.class, condition = "@environment.getProperty('scheduling.enabled', 'true') == 'true'")
+    public void deleteExpiredRecords() {
+        Instant cutoff = Instant.now(clock).minus(idempotencyProperties.retention());
+        Pageable batch = PageRequest.ofSize(BATCH_SIZE);
+        int totalDeleted = 0;
+
+        List<Long> ids;
+        do {
+            ids = idempotencyRecordRepository.findIdsOlderThan(cutoff, batch);
+            if (!ids.isEmpty()) {
+                idempotencyRecordRepository.deleteAllByIdInBatch(ids);
+                totalDeleted += ids.size();
+            }
+        } while (ids.size() == BATCH_SIZE);
+
+        if (totalDeleted > 0) {
+            log.info("Deleted {} expired idempotency records older than {}", totalDeleted, cutoff);
+        }
+    }
+}
