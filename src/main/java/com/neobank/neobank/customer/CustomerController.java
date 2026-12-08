@@ -1,7 +1,11 @@
 package com.neobank.neobank.customer;
 
+import com.neobank.neobank.auth.SessionService;
+import com.neobank.neobank.customer.dto.ChangePasswordRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
 import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +18,7 @@ import java.security.Principal;
 @RequiredArgsConstructor
 public class CustomerController {
     private final CustomerService customerService;
+    private final SessionService sessionService;
 
     @PostMapping
     public ResponseEntity<CustomerResponse> register(@RequestBody @Valid RegisterCustomerRequest request) {
@@ -23,5 +28,24 @@ public class CustomerController {
     @GetMapping("/me")
     public ResponseEntity<CustomerResponse> getCurrentCustomer(Principal principal) {
         return ResponseEntity.ok(customerService.getCurrentCustomer(principal.getName()));
+    }
+
+    @PutMapping("/me/password")
+    public ResponseEntity<Void> changePassword(
+            @RequestBody @Valid ChangePasswordRequest request,
+            Principal principal,
+            HttpServletRequest httpRequest
+    ) {
+        HttpSession session = httpRequest.getSession(false);
+        String currentSessionId = session == null ? null : session.getId();
+
+        customerService.changePassword(principal.getName(), request);
+        sessionService.revokeOtherSessions(principal.getName(), currentSessionId);
+        // Rotate last: until the response is sent, the store still has this session under its old id
+        if (session != null) {
+            httpRequest.changeSessionId();
+        }
+
+        return ResponseEntity.noContent().build();
     }
 }

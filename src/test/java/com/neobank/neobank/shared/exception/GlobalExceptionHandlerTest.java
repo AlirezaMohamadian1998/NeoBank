@@ -33,6 +33,9 @@ import com.neobank.neobank.creditaccount.CreditStatementNotFoundException;
 import com.neobank.neobank.creditaccount.NothingToPayOutException;
 import com.neobank.neobank.creditaccount.RepaymentExceedsBalanceException;
 import com.neobank.neobank.customer.CustomerNotFoundException;
+import com.neobank.neobank.customer.IncorrectCurrentPasswordException;
+import com.neobank.neobank.customer.SamePasswordException;
+import com.neobank.neobank.customer.TooManyPasswordAttemptsException;
 import com.neobank.neobank.customer.EmailAlreadyRegisteredException;
 import com.neobank.neobank.fx.AmountTooSmallException;
 import com.neobank.neobank.fx.FxProviderUnavailableException;
@@ -133,6 +136,9 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new NothingToPayOutException("detail"), HttpStatus.CONFLICT, "Nothing to pay out"),
                 Arguments.of(new RepaymentExceedsBalanceException("detail"), HttpStatus.CONFLICT, "Repayment exceeds balance"),
                 Arguments.of(new CustomerNotFoundException("detail"), HttpStatus.NOT_FOUND, "Customer not found"),
+                Arguments.of(new IncorrectCurrentPasswordException("detail"), HttpStatus.BAD_REQUEST, "Incorrect current password"),
+                Arguments.of(new SamePasswordException("detail"), HttpStatus.BAD_REQUEST, "Same password"),
+                Arguments.of(new TooManyPasswordAttemptsException("detail"), HttpStatus.TOO_MANY_REQUESTS, "Too many password attempts"),
                 Arguments.of(new EmailAlreadyRegisteredException("detail"), HttpStatus.CONFLICT, "Email already registered"),
                 Arguments.of(new FxProviderUnavailableException("detail"), HttpStatus.SERVICE_UNAVAILABLE, "Fx provider unavailable"),
                 Arguments.of(new FxRateLockUnavailableException("detail"), HttpStatus.CONFLICT, "Fx rate lock unavailable"),

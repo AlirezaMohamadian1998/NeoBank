@@ -1,5 +1,7 @@
 package com.neobank.neobank.customer;
 
+import com.neobank.neobank.auth.LoginLockoutService;
+import com.neobank.neobank.customer.dto.ChangePasswordRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
 import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
 import com.neobank.neobank.shared.persistence.ConstraintViolations;
@@ -16,6 +18,7 @@ public class CustomerService {
 
     private final CustomerRepository customerRepository;
     private final PasswordEncoder passwordEncoder;
+    private final LoginLockoutService loginLockoutService;
 
     @Transactional
     public CustomerResponse register(RegisterCustomerRequest request) {
@@ -36,6 +39,26 @@ public class CustomerService {
 
             throw e;
         }
+    }
+
+    // Shares the login lockout count, so a stolen session can't be used to guess the password
+    @Transactional
+    public void changePassword(String email, ChangePasswordRequest request) {
+        Customer customer = customerRepository.findByEmail(email)
+                .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
+
+        if (!loginLockoutService.tryReserveAttempt(email)) {
+            throw new TooManyPasswordAttemptsException("Too many failed password attempts, try again later");
+        }
+        if (!passwordEncoder.matches(request.currentPassword(), customer.getPasswordHash())) {
+            throw new IncorrectCurrentPasswordException("Current password is incorrect");
+        }
+        loginLockoutService.clearAttempts(email);
+
+        if (request.newPassword().equals(request.currentPassword())) {
+            throw new SamePasswordException("New password must differ from the current password");
+        }
+        customer.changePassword(passwordEncoder.encode(request.newPassword()));
     }
 
     @Transactional(readOnly = true)

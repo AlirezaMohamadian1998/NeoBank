@@ -39,4 +39,12 @@ public class Customer extends BaseEntity {
 
         return new Customer(email, passwordHash, fullName);
     }
+
+    public void changePassword(String newPasswordHash) {
+        if (newPasswordHash == null || newPasswordHash.isBlank()) {
+            throw new IllegalArgumentException("Password hash cannot be empty");
+        }
+
+        this.passwordHash = newPasswordHash;
+    }
 }

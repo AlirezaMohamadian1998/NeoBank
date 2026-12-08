@@ -1,6 +1,8 @@
 package com.neobank.neobank.customer;
 
 import com.neobank.neobank.auth.SecurityConfig;
+import com.neobank.neobank.auth.SessionService;
+import com.neobank.neobank.customer.dto.ChangePasswordRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
 import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
 import org.junit.jupiter.api.Test;
@@ -24,6 +26,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(CustomerController.class)
@@ -41,6 +44,9 @@ class CustomerControllerTest {
 
     @MockitoBean
     private CustomerService customerService;
+
+    @MockitoBean
+    private SessionService sessionService;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
@@ -133,6 +139,22 @@ class CustomerControllerTest {
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
 
         verify(customerService).getCurrentCustomer(email);
+    }
+
+    @Test
+    void changePasswordReturnsProblemDetailForInvalidRequestWithoutExposingPasswords() throws Exception {
+        ChangePasswordRequest request = new ChangePasswordRequest(" ", "too-short");
+
+        mockMvc.perform(put("/api/customers/me/password")
+                        .with(user("customer@example.com")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.currentPassword").exists())
+                .andExpect(jsonPath("$.errors.newPassword").exists())
+                .andExpect(content().string(not(containsString("too-short"))));
+
+        verifyNoInteractions(customerService, sessionService);
     }
 
 }

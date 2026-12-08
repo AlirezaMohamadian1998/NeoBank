@@ -1,5 +1,6 @@
 package com.neobank.neobank.customer;
 
+import com.neobank.neobank.auth.LoginLockoutService;
 import com.neobank.neobank.customer.dto.CustomerResponse;
 import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
 import org.hibernate.exception.ConstraintViolationException;
@@ -29,6 +30,9 @@ class CustomerServiceTest {
 
     @Mock
     private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private LoginLockoutService loginLockoutService;
 
     @InjectMocks
     private CustomerService customerService;
