@@ -8,6 +8,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -82,5 +83,9 @@ public class FxInfo extends BaseEntity {
                 .map(fxRate -> fxRate.getRate())
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("Missing FX rate for context: " + context));
+    }
+
+    public BigDecimal convert(BigDecimal amount, CurrencyContext context) {
+        return amount.multiply(getRate(context)).setScale(2, RoundingMode.HALF_EVEN);
     }
 }

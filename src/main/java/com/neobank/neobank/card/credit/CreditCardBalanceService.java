@@ -308,11 +308,9 @@ public class CreditCardBalanceService {
                 bankTransaction,
                 sourceAccount.getLedgerAccount(),
                 EntryDirection.DEBIT,
-                amount.multiply(
-                        fxInfo == null
-                                ? BigDecimal.ONE
-                                : fxInfo.getRate(CurrencyContext.SOURCE)
-                ).setScale(2, RoundingMode.HALF_EVEN)
+                fxInfo == null
+                        ? amount.setScale(2, RoundingMode.HALF_EVEN)
+                        : fxInfo.convert(amount, CurrencyContext.SOURCE)
         );
 
         ledgerPostingService.post(
@@ -390,11 +388,9 @@ public class CreditCardBalanceService {
                 bankTransaction,
                 destinationAccount.getLedgerAccount(),
                 EntryDirection.CREDIT,
-                amount.multiply(
-                        fxInfo == null
-                                ? BigDecimal.ONE
-                                : fxInfo.getRate(CurrencyContext.DESTINATION)
-                ).setScale(2, RoundingMode.HALF_EVEN)
+                fxInfo == null
+                        ? amount.setScale(2, RoundingMode.HALF_EVEN)
+                        : fxInfo.convert(amount, CurrencyContext.DESTINATION)
         );
 
         if(fxInfo != null) {

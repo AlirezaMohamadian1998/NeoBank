@@ -21,7 +21,6 @@ import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Set;
 
@@ -184,9 +183,9 @@ public class DepositService {
                 bankTransaction,
                 account.getLedgerAccount(),
                 EntryDirection.CREDIT,
-                request.amount()
-                        .multiply(fxInfo != null ? fxInfo.getRate(CurrencyContext.DESTINATION) : BigDecimal.ONE)
-                        .setScale(2, RoundingMode.HALF_EVEN)
+                fxInfo == null
+                        ? request.amount().setScale(2, RoundingMode.HALF_EVEN)
+                        : fxInfo.convert(request.amount(), CurrencyContext.DESTINATION)
         );
 
         if(fxInfo != null) {
