@@ -58,7 +58,7 @@ NeoBank is a Spring Boot monolith organized by feature.
 - A credit account is closed when its ledger account is closed; there is no separate status. A closed ledger account rejects every posting.
 - A close takes a pessimistic lock on the credit account as the first query of its transaction, so two closes of the same card run one after the other and the second sees the first one's result.
 - Closing a current or savings account locks it and its payout account in id order, so two closings paying out to each other can't deadlock, and the payout account can't close in between.
-- Payoff quotes are kept in a Caffeine cache, keyed by customer, card (or loan), and quote ID, and each entry expires at its own `expiresAt`. Credit cards and loans each have their own cache.
+- FX rate locks and payoff quotes are kept in Redis as JSON, so every application instance sees them and they survive an application restart. Locks are keyed by customer and lock ID and expire after the lock duration. Quotes are keyed by customer, card (or loan), and quote ID, and each expires at its own `expiresAt`; a quote that has already expired is not stored.
 - Audit timestamps come from the application's `Clock` bean, so tests can move time.
 - Every transaction list is a page of ledger entries mapped to the same row types, so a purchase, refund, or repayment looks the same whichever list it appears in. Card details and authorization times for purchase and refund rows, and the loan and installment for loan rows, are loaded with one query per page for each.
 - A loan owns an `ASSET` ledger account that holds the outstanding principal. The payout is a `LOAN_DISBURSEMENT` transaction that debits it and credits the customer's account.
@@ -104,7 +104,7 @@ Start MySQL and Redis:
 docker compose up -d
 ```
 
-Redis keeps the login sessions and the failed-login counters, with append-only persistence so sessions survive a Redis restart. The local profile connects to `localhost:6379` with the compose password `redis-local`. Other environments set `REDIS_HOST`, `REDIS_PORT` (default 6379), and `REDIS_PASSWORD`; set `REDIS_PASSWORD` before `docker compose up` to change the compose password.
+Redis keeps the login sessions, the failed-login counters, FX rate locks, and payoff quotes, with append-only persistence so they survive a Redis restart. The local profile connects to `localhost:6379` with the compose password `redis-local`. Other environments set `REDIS_HOST`, `REDIS_PORT` (default 6379), and `REDIS_PASSWORD`; set `REDIS_PASSWORD` before `docker compose up` to change the compose password.
 
 Run the application with the local profile:
 
@@ -606,7 +606,6 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 - Authorizations made before the hold period was changed keep their original `expiresAt`.
 - Bearer tokens can't be revoked or refreshed; they are valid until they expire after 15 minutes.
 - Anyone who knows a customer's email can lock their login for 15 minutes with five wrong passwords. Existing sessions keep working.
-- FX rate locks and payoff quotes are kept in memory, so they are lost on restart and are not shared between application instances.
 - The daily card limit resets at midnight UTC for every customer; there is no per-customer time zone.
 - A payment already in progress uses the limits it read. A limit change made at the same moment applies from the next payment.
 - Interest is posted when the job closes the cycle. If the job was down, the catch-up posts it late, though the amounts are the same.
@@ -627,7 +626,7 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 
 ## Tests
 
-The test suite includes domain and service tests, controller tests, REST-client tests, MySQL and Redis integration tests for session login, logout, CSRF and the failed-login lock (including parallel logins), and MySQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists.
+The test suite includes domain and service tests, controller tests, REST-client tests, MySQL and Redis integration tests for session login, logout, CSRF and the failed-login lock (including parallel logins) and for the FX rate lock and payoff quote caches, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists.
 
 ```bash
 bash mvnw test
