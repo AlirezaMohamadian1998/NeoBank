@@ -22,6 +22,10 @@ spring:
       password: ${REDIS_PASSWORD}
       repositories:
         enabled: false
+  session:
+    data:
+      redis:
+        repository-type: indexed
 
 server:
   servlet:
@@ -41,6 +45,8 @@ security:
   lockout:
     max-failed-attempts: 5
     lock-duration: 15m
+  session:
+    max-per-customer: 5
 fx:
   provider:
     app-id: ${OPEN_EXCHANGE_RATES_APP_ID}

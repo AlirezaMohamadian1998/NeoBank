@@ -8,6 +8,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidationException;
 
 import javax.crypto.SecretKey;
 import java.time.Clock;
@@ -17,6 +18,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 
 
 class TokenServiceTest {
@@ -26,6 +29,7 @@ class TokenServiceTest {
 
     TokenService tokenService;
     JwtDecoder jwtDecoder;
+    PasswordVersionService passwordVersionService;
     Instant fixedInstant;
 
     @BeforeEach
@@ -37,7 +41,8 @@ class TokenServiceTest {
 
         SecretKey secretKey = jwtConfig.jwtSecretKey();
         JwtEncoder jwtEncoder = jwtConfig.jwtEncoder(secretKey);
-        jwtDecoder = jwtConfig.jwtDecoder(secretKey);
+        passwordVersionService = mock(PasswordVersionService.class);
+        jwtDecoder = jwtConfig.jwtDecoder(secretKey, passwordVersionService);
 
         fixedInstant = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         Clock fixedClock = Clock.fixed(fixedInstant, Clock.systemUTC().getZone());
@@ -49,7 +54,9 @@ class TokenServiceTest {
     void generateAccessTokenCreatesSignedJwtWithExpectedClaims() {
         Authentication authentication = new UsernamePasswordAuthenticationToken("customer@example.com", null, new ArrayList<>());
 
-        String token = tokenService.generateAccessToken(authentication);
+        given(passwordVersionService.currentVersion("customer@example.com")).willReturn(3L);
+
+        String token = tokenService.generateAccessToken(authentication, 3);
         Jwt jwt = jwtDecoder.decode(token);
 
         assertThat(jwt.getTokenValue()).isNotEmpty();
@@ -63,6 +70,7 @@ class TokenServiceTest {
                 .containsEntry(JwtClaimNames.SUB, "customer@example.com")
                 .containsEntry(JwtClaimNames.IAT, fixedInstant)
                 .containsEntry(JwtClaimNames.EXP, (fixedInstant.plus(ACCESS_TOKEN_TTL)))
+                .containsEntry(TokenService.PASSWORD_VERSION_CLAIM, 3L)
                 .containsKey(JwtClaimNames.JTI); // 1. Asserts the key exists in the claims map
 
         assertThat(jwt.getClaimAsString(JwtClaimNames.JTI)).isNotBlank();
@@ -72,7 +80,7 @@ class TokenServiceTest {
     void generateAccessTokenRejectsNullAuthentication() {
         Authentication authentication = null;
 
-        assertThatThrownBy(() -> tokenService.generateAccessToken(authentication))
+        assertThatThrownBy(() -> tokenService.generateAccessToken(authentication, 0))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Authentication is not authenticated.");
     }
@@ -81,8 +89,20 @@ class TokenServiceTest {
     void generateAccessTokenRejectsUnauthenticatedCredentials() {
         Authentication authentication = new UsernamePasswordAuthenticationToken("customer@example.com", "raw-password");
 
-        assertThatThrownBy(() -> tokenService.generateAccessToken(authentication))
+        assertThatThrownBy(() -> tokenService.generateAccessToken(authentication, 0))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Authentication is not authenticated.");
+    }
+
+    @Test
+    void aTokenFromBeforeTheLatestPasswordVersionIsRejected() {
+        Authentication authentication = new UsernamePasswordAuthenticationToken("customer@example.com", null, new ArrayList<>());
+        String token = tokenService.generateAccessToken(authentication, 0);
+
+        given(passwordVersionService.currentVersion("customer@example.com")).willReturn(1L);
+
+        assertThatThrownBy(() -> jwtDecoder.decode(token))
+                .isInstanceOf(JwtValidationException.class)
+                .hasMessageContaining("Token was issued before the latest password change");
     }
 }

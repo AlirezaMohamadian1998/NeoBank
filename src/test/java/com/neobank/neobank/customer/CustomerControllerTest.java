@@ -1,6 +1,8 @@
 package com.neobank.neobank.customer;
 
 import com.neobank.neobank.auth.SecurityConfig;
+import com.neobank.neobank.auth.SessionService;
+import com.neobank.neobank.customer.dto.ChangePasswordRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
 import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
 import org.junit.jupiter.api.Test;
@@ -8,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import com.neobank.neobank.auth.PasswordVersionService;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -24,6 +27,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(CustomerController.class)
@@ -41,6 +45,12 @@ class CustomerControllerTest {
 
     @MockitoBean
     private CustomerService customerService;
+
+    @MockitoBean
+    private SessionService sessionService;
+
+    @MockitoBean
+    private PasswordVersionService passwordVersionService;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
@@ -133,6 +143,22 @@ class CustomerControllerTest {
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
 
         verify(customerService).getCurrentCustomer(email);
+    }
+
+    @Test
+    void changePasswordReturnsProblemDetailForInvalidRequestWithoutExposingPasswords() throws Exception {
+        ChangePasswordRequest request = new ChangePasswordRequest(" ", "too-short");
+
+        mockMvc.perform(put("/api/customers/me/password")
+                        .with(user("customer@example.com")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.currentPassword").exists())
+                .andExpect(jsonPath("$.errors.newPassword").exists())
+                .andExpect(content().string(not(containsString("too-short"))));
+
+        verifyNoInteractions(customerService, sessionService);
     }
 
 }

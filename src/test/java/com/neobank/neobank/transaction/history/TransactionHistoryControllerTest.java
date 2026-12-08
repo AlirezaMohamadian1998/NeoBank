@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.*;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.MediaType;
+import com.neobank.neobank.auth.PasswordVersionService;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -52,6 +53,9 @@ class TransactionHistoryControllerTest {
 
     @MockitoBean
     private TransactionHistoryService transactionHistoryService;
+
+    @MockitoBean
+    private PasswordVersionService passwordVersionService;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;

@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
@@ -42,6 +43,9 @@ class AuthServiceTest {
     @Mock
     LoginLockoutService loginLockoutService;
 
+    @Mock
+    PasswordVersionService passwordVersionService;
+
     @InjectMocks
     AuthService authService;
 
@@ -53,13 +57,16 @@ class AuthServiceTest {
         LoginRequest request = new LoginRequest(" customer@example.com  ", "  raw-password  ");
 
         Authentication authentication = new UsernamePasswordAuthenticationToken(request.email(), null, new ArrayList<>());
+        given(passwordVersionService.currentVersionForLoginEmail(request.email()))
+                .willReturn(3L);
+
         given(loginLockoutService.tryReserveAttempt("customer@example.com"))
                 .willReturn(true);
 
         given(authenticationManager.authenticate(any(Authentication.class)))
                 .willReturn(authentication);
 
-        given(tokenService.generateAccessToken(authentication))
+        given(tokenService.generateAccessToken(authentication, 3L))
                 .willReturn("signed-jwt");
 
         given(jwtProperties.accessTokenTtl())
@@ -89,7 +96,7 @@ class AuthServiceTest {
         assertThat(capturedAuthentication.isAuthenticated())
                 .isFalse();
 
-        verify(tokenService).generateAccessToken(same(authentication));
+        verify(tokenService).generateAccessToken(same(authentication), eq(3L));
         verify(loginLockoutService).clearAttempts("customer@example.com");
     }
 

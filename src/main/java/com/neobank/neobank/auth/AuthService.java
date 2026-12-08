@@ -21,6 +21,8 @@ public class AuthService {
 
     private final LoginLockoutService loginLockoutService;
 
+    private final PasswordVersionService passwordVersionService;
+
     public Authentication authenticate(LoginRequest request) {
         String email = request.email().trim();
         String password = request.password();
@@ -37,7 +39,9 @@ public class AuthService {
     }
 
     public LoginResponse issueToken(LoginRequest request) {
-        String jwtToken = tokenService.generateAccessToken(authenticate(request));
+        // Read before the password check, like the session login, so a change in between ends this token
+        long passwordVersion = passwordVersionService.currentVersionForLoginEmail(request.email());
+        String jwtToken = tokenService.generateAccessToken(authenticate(request), passwordVersion);
 
         return new LoginResponse(jwtToken, "Bearer", jwtProperties.accessTokenTtl().toSeconds());
     }
