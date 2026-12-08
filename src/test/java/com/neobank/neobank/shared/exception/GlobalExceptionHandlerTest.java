@@ -33,6 +33,7 @@ import com.neobank.neobank.creditaccount.NothingToPayOutException;
 import com.neobank.neobank.creditaccount.RepaymentExceedsBalanceException;
 import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.EmailAlreadyRegisteredException;
+import com.neobank.neobank.fx.AmountTooSmallException;
 import com.neobank.neobank.fx.FxProviderUnavailableException;
 import com.neobank.neobank.fx.FxRateLockUnavailableException;
 import com.neobank.neobank.idempotency.IdempotencyConflictException;
@@ -45,6 +46,7 @@ import com.neobank.neobank.ledger.AccountClosedException;
 import com.neobank.neobank.ledger.AccountFrozenException;
 import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.InvalidAccountStatusTransitionException;
+import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.loan.InvalidLoanApplicationException;
 import com.neobank.neobank.loan.LoanLimitReachedException;
 import com.neobank.neobank.loan.LoanNotFoundException;
@@ -153,7 +155,8 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new InvalidHistorySortException("detail"), HttpStatus.BAD_REQUEST, "Invalid history sort"),
                 Arguments.of(new TransactionNotFoundException("detail"), HttpStatus.NOT_FOUND, "Transaction not found"),
                 Arguments.of(new InvalidTransferException("detail"), HttpStatus.BAD_REQUEST, "Invalid transfer"),
-                Arguments.of(new InvalidWithdrawalException("detail"), HttpStatus.BAD_REQUEST, "Invalid withdrawal")
+                Arguments.of(new InvalidWithdrawalException("detail"), HttpStatus.BAD_REQUEST, "Invalid withdrawal"),
+                Arguments.of(new AmountTooSmallException(CurrencyCode.USD), HttpStatus.BAD_REQUEST, "Amount too small")
         );
     }
 

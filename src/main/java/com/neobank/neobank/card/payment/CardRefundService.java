@@ -220,22 +220,18 @@ public class CardRefundService {
                 refundTransaction,
                 sourceLedgerAccount,
                 EntryDirection.DEBIT,
-                requestedAmount.multiply(
-                        fxInfo == null
-                                ? BigDecimal.ONE
-                                : fxInfo.getRate(CurrencyContext.SOURCE)
-                ).setScale(2, RoundingMode.HALF_EVEN)
+                fxInfo == null
+                        ? requestedAmount.setScale(2, RoundingMode.HALF_EVEN)
+                        : fxInfo.convert(requestedAmount, CurrencyContext.SOURCE)
         );
 
         ledgerPostingService.post(
                 refundTransaction,
                 destinationLedgerAccount,
                 EntryDirection.CREDIT,
-                requestedAmount.multiply(
-                        fxInfo == null
-                                ? BigDecimal.ONE
-                                : fxInfo.getRate(CurrencyContext.DESTINATION)
-                ).setScale(2, RoundingMode.HALF_EVEN)
+                fxInfo == null
+                        ? requestedAmount.setScale(2, RoundingMode.HALF_EVEN)
+                        : fxInfo.convert(requestedAmount, CurrencyContext.DESTINATION)
         );
 
         if(isCrossCurrency) {

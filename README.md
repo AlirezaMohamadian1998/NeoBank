@@ -143,7 +143,7 @@ On Windows, use `mvnw.cmd` instead of `bash mvnw`.
 | Loan payoff | `POST /api/loans/{loanReference}/payoff-quotes`, `POST /api/loans/{loanReference}/payoff` |
 | Savings interest rates | `GET /api/savings/interest-rates` |
 
-Protected endpoints require a session cookie or a bearer token; see [Authentication](#authentication). Money-movement, card issuance, card payment, card capture, card refund, credit card repayment, payout, and closing requests, loan applications, loan repayments, and loan payoffs require an `Idempotency-Key` header. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which can be used once and expires after five minutes.
+Protected endpoints require a session cookie or a bearer token; see [Authentication](#authentication). Money-movement, card issuance, card payment, card capture, card refund, credit card repayment, payout, and closing requests, loan applications, loan repayments, and loan payoffs require an `Idempotency-Key` header. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which can be used once and expires after five minutes. An amount that converts to less than 0.01 in the other currency, in any of these or in a card payment, capture or refund, is rejected with `400 Bad Request` (`Amount too small`); an account closing reports it as an invalid closing.
 
 List endpoints are paginated with `page` and `size`. A `size` above 100 is capped at 100.
 
@@ -412,7 +412,7 @@ The customer pays 549.37 interest in total.
 
 #### Collection and statuses
 
-- A job runs every day at 00:30 UTC (`loan-collections.cron`) and takes every installment that is due today or earlier from the repayment account, oldest first, each together with its late fee and penalty interest. It takes whole installments only and stops at the first one the account can't cover. A frozen repayment account pays nothing, so its installments are missed. If the job missed days, it catches up in one run.
+- A job runs every day at 00:30 UTC (`loan-collections.cron`) and takes every installment that is due today or earlier from the repayment account, oldest first, each together with its late fee and penalty interest. It takes whole installments only and stops at the first one the account can't cover. A frozen repayment account pays nothing, so its installments are missed. If the job missed days, it catches up in one run. It also runs once when the application starts, so installments missed while the application was down are collected as soon as it is back.
 - An installment is `SCHEDULED` before its due date, `DUE` on its due date while unpaid, `OVERDUE` from the next day while unpaid, and `PAID` once collected. The status comes from the date, so an installment shows `DUE` from midnight until the job runs.
 - After the last installment is collected, the loan is `PAID_OFF`.
 - A failed collection gives no error, since there's no request to answer: the installment simply stays unpaid and becomes overdue. Customers see it in the loan's `overdue` flag and the schedule.

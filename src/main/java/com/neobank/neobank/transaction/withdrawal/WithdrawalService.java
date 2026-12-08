@@ -158,11 +158,9 @@ public class WithdrawalService {
                 bankTransaction,
                 ledgerAccount,
                 EntryDirection.DEBIT,
-                request.amount()
-                        .multiply(fxInfo != null
-                                ? fxInfo.getRate(CurrencyContext.SOURCE)
-                                : BigDecimal.ONE
-                        ).setScale(2, RoundingMode.HALF_EVEN)
+                fxInfo == null
+                        ? request.amount().setScale(2, RoundingMode.HALF_EVEN)
+                        : fxInfo.convert(request.amount(), CurrencyContext.SOURCE)
         );
 
         ledgerPostingService.post(

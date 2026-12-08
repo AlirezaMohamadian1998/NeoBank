@@ -614,4 +614,42 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.content[0].cardReference").doesNotExist())
                 .andExpect(jsonPath("$.content[0].cardLastFourDigits").doesNotExist());
     }
+
+    @Test
+    void purchaseThatConvertsToZeroOnTheCardAccountIsRejected() throws Exception {
+        savedMerchantAccount("merchant@example.com", "98".repeat(7), "3".repeat(32), CurrencyCode.USD);
+
+        // 1 USD = 0.001 TRY, so 0.01 USD holds 0.00 TRY
+        given(providerRateCache.getLatestRates())
+                .willReturn(usdBasedRates("0.001"));
+
+        purchase("2".repeat(32), "98".repeat(7), "0.01", CurrencyCode.USD, "1".repeat(32))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Amount too small"))
+                .andExpect(jsonPath("$.detail").value("The converted amount is too small to represent in TRY"));
+
+        assertThat(cardAuthorizationRepository.count()).isZero();
+    }
+
+    @Test
+    void captureThatConvertsToZeroForTheMerchantIsRejected() throws Exception {
+        Account merchantAccount = savedMerchantAccount("merchant@example.com", "98".repeat(7), "3".repeat(32), CurrencyCode.USD);
+
+        given(providerRateCache.getLatestRates())
+                .willReturn(usdBasedRates("40.00"));
+
+        CardAuthorizationResponse authorization = authorizationOf(
+                purchase("2".repeat(32), "98".repeat(7), "100.00", CurrencyCode.TRY, "1".repeat(32)));
+
+        capture("98".repeat(7), authorization.authorizationReference(), "0.01", "2".repeat(32), "merchant@example.com")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Amount too small"))
+                .andExpect(jsonPath("$.detail").value("The converted amount is too small to represent in USD"));
+
+        assertThat(cardAuthorizationRepository.findByReference(authorization.authorizationReference()).orElseThrow().getStatus())
+                .isSameAs(CardAuthorizationStatus.AUTHORIZED);
+
+        assertThat(balanceOf(merchantAccount.getAccountNumber()))
+                .isEqualByComparingTo("0.00");
+    }
 }

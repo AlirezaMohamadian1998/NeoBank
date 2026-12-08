@@ -129,8 +129,9 @@ public class CardAuthorization extends BaseEntity {
 
     // What the hold reserves on the card's account: the amount in that account's currency, at the authorization's rate.
     public BigDecimal getHeldAmount() {
-        return amount.multiply(fxInfo == null ? BigDecimal.ONE : fxInfo.getRate(CurrencyContext.SOURCE))
-                .setScale(2, RoundingMode.HALF_EVEN);
+        return fxInfo == null
+                ? amount.setScale(2, RoundingMode.HALF_EVEN)
+                : fxInfo.convert(amount, CurrencyContext.SOURCE);
     }
 
     // The purchase is created for the captured amount and stays pending here: posting its debit releases the hold.

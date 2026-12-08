@@ -3,6 +3,8 @@ package com.neobank.neobank.loan.collection;
 import com.neobank.neobank.loan.LoanRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -20,7 +22,9 @@ public class LoanCollectionJob {
 
     private final Clock clock;
 
+    // the startup run catches up a night missed while the app was down
     @Scheduled(cron = "${loan-collections.cron:0 30 0 * * *}", zone = "UTC")
+    @EventListener(value = ApplicationReadyEvent.class, condition = "@environment.getProperty('scheduling.enabled', 'true') == 'true'")
     public void collectDueInstallments() {
         LocalDate today = LocalDate.now(clock);
 

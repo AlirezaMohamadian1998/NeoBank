@@ -220,16 +220,18 @@ public class CardAuthorizationService {
                 purchase,
                 authorization.getCard().getLinkedLedgerAccount(),
                 authorization.getHeldAmount(),
-                amount.multiply(fxInfo == null ? BigDecimal.ONE : fxInfo.getRate(CurrencyContext.SOURCE))
-                        .setScale(2, RoundingMode.HALF_EVEN)
+                fxInfo == null
+                        ? amount.setScale(2, RoundingMode.HALF_EVEN)
+                        : fxInfo.convert(amount, CurrencyContext.SOURCE)
         );
 
         ledgerPostingService.post(
                 purchase,
                 authorization.getMerchantLedgerAccount(),
                 EntryDirection.CREDIT,
-                amount.multiply(fxInfo == null ? BigDecimal.ONE : fxInfo.getRate(CurrencyContext.DESTINATION))
-                        .setScale(2, RoundingMode.HALF_EVEN)
+                fxInfo == null
+                        ? amount.setScale(2, RoundingMode.HALF_EVEN)
+                        : fxInfo.convert(amount, CurrencyContext.DESTINATION)
         );
 
         if(fxInfo != null) {

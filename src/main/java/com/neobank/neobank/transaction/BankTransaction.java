@@ -201,21 +201,13 @@ public class BankTransaction extends BaseEntity {
             }
         }
 
-        BigDecimal sourceRate = fxInfo != null
-                ? fxInfo.getRate(CurrencyContext.SOURCE)
-                : BigDecimal.ONE;
+        BigDecimal expectedDebitAmount = fxInfo == null
+                ? requestedAmount.setScale(2, RoundingMode.HALF_EVEN)
+                : fxInfo.convert(requestedAmount, CurrencyContext.SOURCE);
 
-        BigDecimal destinationRate = fxInfo != null
-                ? fxInfo.getRate(CurrencyContext.DESTINATION)
-                : BigDecimal.ONE;
-
-        BigDecimal expectedDebitAmount = requestedAmount
-                .multiply(sourceRate)
-                .setScale(2, RoundingMode.HALF_EVEN);
-
-        BigDecimal expectedCreditAmount = requestedAmount
-                .multiply(destinationRate)
-                .setScale(2, RoundingMode.HALF_EVEN);
+        BigDecimal expectedCreditAmount = fxInfo == null
+                ? requestedAmount.setScale(2, RoundingMode.HALF_EVEN)
+                : fxInfo.convert(requestedAmount, CurrencyContext.DESTINATION);
 
         if (debitEntry.getAmount().compareTo(expectedDebitAmount) != 0) {
             throw new IllegalStateException("Debit entry amount does not match the expected amount");
