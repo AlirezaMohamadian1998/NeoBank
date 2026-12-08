@@ -39,6 +39,8 @@ public class AuthController {
 
     private final SessionService sessionService;
 
+    private final PasswordVersionService passwordVersionService;
+
     private final SecurityContextRepository securityContextRepository;
 
     private final CsrfTokenRepository csrfTokenRepository;
@@ -54,6 +56,8 @@ public class AuthController {
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse
     ) {
+        // Read before the password check: if the password changes in between, this session gets the old version and is ended
+        long passwordVersion = passwordVersionService.currentVersionForLoginEmail(request.email());
         Authentication authentication = authService.authenticate(request);
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);
@@ -67,6 +71,7 @@ public class AuthController {
             httpRequest.changeSessionId();
         }
         securityContextRepository.saveContext(context, httpRequest, httpResponse);
+        httpRequest.getSession().setAttribute(PasswordVersionService.SESSION_ATTRIBUTE, passwordVersion);
         // Setting null removes a user agent left from an earlier login on the same session
         String userAgent = httpRequest.getHeader(HttpHeaders.USER_AGENT);
         httpRequest.getSession().setAttribute(

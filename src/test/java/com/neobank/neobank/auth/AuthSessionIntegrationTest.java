@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.session.data.redis.RedisIndexedSessionRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -57,6 +58,12 @@ class AuthSessionIntegrationTest {
 
     @Autowired
     private FindByIndexNameSessionRepository<?> sessionRepository;
+
+    @Autowired
+    private RedisIndexedSessionRepository redisSessionRepository;
+
+    @Autowired
+    private PasswordVersionService passwordVersionService;
 
     private String email;
 
@@ -430,6 +437,45 @@ class AuthSessionIntegrationTest {
             mockMvc.perform(get("/api/customers/me").cookie(session))
                     .andExpect(status().isOk());
         }
+    }
+
+    @Test
+    void aSessionFromBeforeTheLatestPasswordVersionIsEnded() throws Exception {
+        Cookie session = login();
+
+        passwordVersionService.increment(email);
+
+        mockMvc.perform(get("/api/customers/me").cookie(session))
+                .andExpect(status().isUnauthorized());
+        assertThat(sessionRepository.findById(sessionId(session))).isNull();
+    }
+
+    @Test
+    void aSessionEndedByThePasswordVersionCanLogInAgain() throws Exception {
+        Cookie csrf = fetchCsrfCookie();
+        Cookie staleSession = login(csrf);
+        passwordVersionService.increment(email);
+
+        Cookie newSession = mockMvc.perform(withCsrf(post("/api/auth/login"), csrf)
+                        .cookie(staleSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(email, PASSWORD))))
+                .andExpect(status().isNoContent())
+                .andReturn().getResponse().getCookie(SESSION_COOKIE);
+
+        mockMvc.perform(get("/api/customers/me").cookie(newSession))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void aSessionWithoutAPasswordVersionKeepsWorkingWhileTheVersionIsZero() throws Exception {
+        Cookie session = login();
+        var storedSession = redisSessionRepository.findById(sessionId(session));
+        storedSession.removeAttribute(PasswordVersionService.SESSION_ATTRIBUTE);
+        redisSessionRepository.save(storedSession);
+
+        mockMvc.perform(get("/api/customers/me").cookie(session))
+                .andExpect(status().isOk());
     }
 
     private void register(String customerEmail) throws Exception {

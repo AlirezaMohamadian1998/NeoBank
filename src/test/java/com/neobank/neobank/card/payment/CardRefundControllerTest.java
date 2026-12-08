@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import com.neobank.neobank.auth.PasswordVersionService;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,6 +38,9 @@ class CardRefundControllerTest {
 
     @MockitoBean
     private CardRefundService cardRefundService;
+
+    @MockitoBean
+    private PasswordVersionService passwordVersionService;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;

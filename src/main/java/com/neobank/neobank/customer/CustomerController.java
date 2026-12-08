@@ -1,5 +1,6 @@
 package com.neobank.neobank.customer;
 
+import com.neobank.neobank.auth.PasswordVersionService;
 import com.neobank.neobank.auth.SessionService;
 import com.neobank.neobank.customer.dto.ChangePasswordRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
@@ -19,6 +20,7 @@ import java.security.Principal;
 public class CustomerController {
     private final CustomerService customerService;
     private final SessionService sessionService;
+    private final PasswordVersionService passwordVersionService;
 
     @PostMapping
     public ResponseEntity<CustomerResponse> register(@RequestBody @Valid RegisterCustomerRequest request) {
@@ -40,6 +42,11 @@ public class CustomerController {
         String currentSessionId = session == null ? null : session.getId();
 
         customerService.changePassword(principal.getName(), request);
+        // Bump only after the commit: bumping earlier lets a login with the old password read the new version and survive
+        long passwordVersion = passwordVersionService.increment(principal.getName());
+        if (session != null) {
+            session.setAttribute(PasswordVersionService.SESSION_ATTRIBUTE, passwordVersion);
+        }
         sessionService.revokeOtherSessions(principal.getName(), currentSessionId);
         // Rotate last: until the response is sent, the store still has this session under its old id
         if (session != null) {

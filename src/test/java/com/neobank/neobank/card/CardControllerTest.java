@@ -17,6 +17,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
+import com.neobank.neobank.auth.PasswordVersionService;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -51,6 +52,9 @@ class CardControllerTest {
 
     @MockitoBean
     private CardTransactionService cardTransactionService;
+
+    @MockitoBean
+    private PasswordVersionService passwordVersionService;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
