@@ -1,5 +1,6 @@
 package com.neobank.neobank.transaction;
 
+import com.neobank.neobank.fx.AmountTooSmallException;
 import com.neobank.neobank.shared.persistence.BaseEntity;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -86,6 +87,12 @@ public class FxInfo extends BaseEntity {
     }
 
     public BigDecimal convert(BigDecimal amount, CurrencyContext context) {
-        return amount.multiply(getRate(context)).setScale(2, RoundingMode.HALF_EVEN);
+        BigDecimal converted = amount.multiply(getRate(context)).setScale(2, RoundingMode.HALF_EVEN);
+
+        if(converted.signum() == 0) {
+            throw new AmountTooSmallException(getFxRate(context).getCurrency());
+        }
+
+        return converted;
     }
 }

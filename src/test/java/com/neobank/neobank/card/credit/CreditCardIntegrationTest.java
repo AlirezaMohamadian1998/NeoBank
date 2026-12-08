@@ -464,4 +464,41 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
         return creditAccount;
     }
 
+    @Test
+    void repaymentThatConvertsToZeroIsRejected() throws Exception {
+        // 1 USD = 0.001 TRY, so 0.01 USD converts to 0.00 TRY
+        given(providerRateCache.getLatestRates()).willReturn(usdBasedRates("0.001"));
+
+        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.USD, "1".repeat(32));
+
+        transactionReferenceOf(purchase(issued.cardReference(), account.getAccountNumber(), "100.00", CurrencyCode.USD, "2".repeat(32)));
+
+        String lockId = fxRateService.createRateLock(CurrencyCode.USD, customer.getEmail()).lockId();
+
+        repay(issued.cardReference(), "0.01", lockId, "3".repeat(32))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Amount too small"))
+                .andExpect(jsonPath("$.detail").value("The converted amount is too small to represent in TRY"));
+
+        assertThat(bankTransactionRepository.count()).isOne();
+    }
+
+    @Test
+    void payoutThatConvertsToZeroIsRejected() throws Exception {
+        // 1 USD = 0.001 TRY, so 0.01 USD converts to 0.00 TRY
+        given(providerRateCache.getLatestRates()).willReturn(usdBasedRates("0.001"));
+
+        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.USD, "1".repeat(32));
+        giveCreditBalance(issued.cardReference(), "0.01");
+
+        String lockId = fxRateService.createRateLock(CurrencyCode.USD, customer.getEmail()).lockId();
+
+        payOut(issued.cardReference(), lockId, "2".repeat(32))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Amount too small"))
+                .andExpect(jsonPath("$.detail").value("The converted amount is too small to represent in TRY"));
+
+        assertThat(bankTransactionRepository.count()).isZero();
+        assertThat(creditLedger(issued.cardReference()).getBalance()).isEqualByComparingTo("-0.01");
+    }
 }

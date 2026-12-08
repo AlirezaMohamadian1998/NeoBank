@@ -10,6 +10,7 @@ import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.support.TestFixtures;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.CurrencyContext;
 import com.neobank.neobank.transaction.EntryDirection;
@@ -425,5 +426,33 @@ class WithdrawalApiIntegrationTest extends TransactionApiIntegrationTestSupport 
 
         assertThat(idempotencyRecordRepository.count())
                 .isEqualTo(1);
+    }
+
+    @Test
+    void withdrawalThatConvertsToZeroIsRejected() throws Exception {
+        Account usdAccount = accountRepository.save(
+                TestFixtures.currentAccount("55555555555555", "e".repeat(32), customer, CurrencyCode.USD));
+        creditAndSave(usdAccount, new BigDecimal("10.00"));
+        given(providerRateCache.getLatestRates()).willReturn(new FxProviderRates(
+                "test-provider",
+                CurrencyCode.USD,
+                Map.of(
+                        CurrencyCode.USD, BigDecimal.ONE,
+                        CurrencyCode.EUR, new BigDecimal("0.85"),
+                        CurrencyCode.GBP, new BigDecimal("0.75"),
+                        CurrencyCode.TRY, new BigDecimal("40.00")
+                ),
+                Instant.now()
+        ));
+        String lockId = fxRateService.createRateLock(CurrencyCode.TRY, customer.getEmail()).lockId();
+
+        withdraw(usdAccount.getAccountNumber(), new WithdrawalRequest(new BigDecimal("0.01"), "Tiny", CurrencyCode.TRY, lockId), IDEMPOTENCY_KEY, customer.getEmail())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Amount too small"))
+                .andExpect(jsonPath("$.detail").value("The converted amount is too small to represent in USD"));
+
+        assertThat(bankTransactionRepository.count()).isZero();
+        getAccount(usdAccount.getAccountNumber(), customer.getEmail())
+                .andExpect(jsonPath("$.balance").value(10.00));
     }
 }
