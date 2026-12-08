@@ -59,6 +59,9 @@ fx:
 card-authorizations:
   hold-duration: 7d
 
+idempotency:
+  retention: 24h
+
 card:
   limits:
     currencies:
