@@ -15,6 +15,7 @@ import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.credit.dto.PayoffQuoteResponse;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsUpdateRequest;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
 
+@Tag(name = "Credit Cards")
 @RestController
 @RequestMapping("/api/credit-cards")
 @RequiredArgsConstructor

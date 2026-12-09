@@ -1,6 +1,7 @@
 package com.neobank.neobank.card.payment;
 
 import com.neobank.neobank.card.payment.dto.CardRefundResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
 
+@Tag(name = "Card Payments")
 @RestController
 @RequestMapping("/api/accounts")
 @RequiredArgsConstructor

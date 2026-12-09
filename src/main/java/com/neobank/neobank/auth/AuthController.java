@@ -7,6 +7,9 @@ import com.neobank.neobank.auth.dto.ResetPasswordRequest;
 import com.neobank.neobank.auth.dto.SessionResponse;
 import com.neobank.neobank.customer.CustomerService;
 import com.neobank.neobank.mail.MailService;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -32,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.security.Principal;
 import java.util.List;
 
+@Tag(name = "Authentication")
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
@@ -55,12 +59,14 @@ public class AuthController {
 
     private final MailService mailService;
 
+    @SecurityRequirements
     @PostMapping("/password-reset-requests")
     public ResponseEntity<Void> requestPasswordReset(@RequestBody @Valid ForgotPasswordRequest request) {
         customerService.requestPasswordReset(request.email());
         return ResponseEntity.accepted().build();
     }
 
+    @SecurityRequirements
     @PostMapping("/password-reset")
     public ResponseEntity<Void> resetPassword(@RequestBody @Valid ResetPasswordRequest request) {
         String email = customerService.resetPassword(request);
@@ -73,11 +79,13 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
+    @SecurityRequirements
     @PostMapping("/token")
     public ResponseEntity<LoginResponse> issueToken(@RequestBody @Valid LoginRequest request) {
         return new ResponseEntity<>(authService.issueToken(request), HttpStatus.OK);
     }
 
+    @SecurityRequirements
     @PostMapping("/login")
     public ResponseEntity<Void> login(
             @RequestBody @Valid LoginRequest request,
@@ -143,8 +151,9 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
+    @SecurityRequirements
     @GetMapping("/csrf")
-    public ResponseEntity<Void> csrf(CsrfToken csrfToken) {
+    public ResponseEntity<Void> csrf(@Parameter(hidden = true) CsrfToken csrfToken) {
         // The token is loaded lazily; reading it writes the XSRF-TOKEN cookie
         csrfToken.getToken();
         return ResponseEntity.noContent().build();

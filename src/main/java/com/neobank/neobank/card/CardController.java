@@ -5,6 +5,7 @@ import com.neobank.neobank.card.payment.CardPaymentService;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
 import com.neobank.neobank.card.payment.dto.CardAuthorizationResponse;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
 
+@Tag(name = "Card Payments")
 @RestController
 @RequestMapping("/api/cards")
 @RequiredArgsConstructor

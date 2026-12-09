@@ -10,6 +10,7 @@ import com.neobank.neobank.loan.dto.LoanSummaryResponse;
 import com.neobank.neobank.loan.payoff.LoanPayoffService;
 import com.neobank.neobank.loan.payoff.dto.LoanPayoffQuoteResponse;
 import com.neobank.neobank.loan.payoff.dto.LoanPayoffRequest;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
 
+@Tag(name = "Loans")
 @RestController
 @RequestMapping("/api/loans")
 @RequiredArgsConstructor

@@ -2,6 +2,7 @@ package com.neobank.neobank.transaction.history;
 
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryFilter;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Principal;
 
+@Tag(name = "Transactions")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/transactions")

@@ -4,6 +4,7 @@ import com.neobank.neobank.account.dto.AccountClosingRequest;
 import com.neobank.neobank.account.dto.AccountClosingResponse;
 import com.neobank.neobank.account.dto.AccountResponse;
 import com.neobank.neobank.account.dto.CreateAccountRequest;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 import java.security.Principal;
 import java.util.List;
 
+@Tag(name = "Deposit Accounts")
 @RestController
 @RequestMapping("/api/accounts")
 @RequiredArgsConstructor

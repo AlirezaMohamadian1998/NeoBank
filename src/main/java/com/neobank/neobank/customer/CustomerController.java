@@ -7,6 +7,8 @@ import com.neobank.neobank.customer.dto.CompleteSignupRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
 import com.neobank.neobank.customer.dto.StartSignupRequest;
 import com.neobank.neobank.mail.MailService;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
 
+@Tag(name = "Customers")
 @RestController
 @RequestMapping("/api/customers")
 @RequiredArgsConstructor
@@ -25,12 +28,14 @@ public class CustomerController {
     private final PasswordVersionService passwordVersionService;
     private final MailService mailService;
 
+    @SecurityRequirements
     @PostMapping
     public ResponseEntity<Void> startSignup(@RequestBody @Valid StartSignupRequest request) {
         customerService.startSignup(request.email());
         return ResponseEntity.accepted().build();
     }
 
+    @SecurityRequirements
     @PostMapping("/signup-completion")
     public ResponseEntity<CustomerResponse> completeSignup(@RequestBody @Valid CompleteSignupRequest request) {
         return ResponseEntity.status(201).body(customerService.completeSignup(request));

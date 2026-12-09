@@ -1,6 +1,7 @@
 package com.neobank.neobank.transaction.detail;
 
 import com.neobank.neobank.transaction.detail.dto.TransactionDetailResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Principal;
 
+@Tag(name = "Transactions")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/transactions")

@@ -43,6 +43,12 @@ server:
         secure: true
         http-only: true
 
+springdoc:
+  default-flat-param-object: true
+  swagger-ui:
+    csrf:
+      enabled: true
+
 security:
   jwt:
     issuer: neo-bank

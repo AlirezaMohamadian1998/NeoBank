@@ -5,6 +5,7 @@ import com.neobank.neobank.card.payment.dto.CardCaptureRequest;
 import com.neobank.neobank.card.payment.dto.CardCaptureResponse;
 import com.neobank.neobank.card.payment.dto.MerchantCardAuthorizationResponse;
 import com.neobank.neobank.transaction.EntryDirection;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
 
+@Tag(name = "Card Payments")
 @RestController
 @RequiredArgsConstructor
 public class CardAuthorizationController {

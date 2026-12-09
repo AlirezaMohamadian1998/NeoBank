@@ -2,6 +2,7 @@ package com.neobank.neobank.transaction.withdrawal;
 
 import com.neobank.neobank.transaction.withdrawal.dto.WithdrawalRequest;
 import com.neobank.neobank.transaction.withdrawal.dto.WithdrawalResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
 
+@Tag(name = "Deposit Accounts")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/accounts")
