@@ -29,6 +29,7 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 - Optimistic concurrency control with automatic retries and transactional rollback guarantees, plus pessimistic locks so a purchase can be refunded only once and an authorization captured, released, or expired only once
 - Database versioning with Flyway
 - Open Exchange Rates integration behind a provider abstraction, with cached and normalized rates
+- An OpenAPI description of every endpoint, with Swagger UI: each request and response field, every error the endpoint can return, and both ways to sign in
 
 ## Architecture
 
@@ -86,6 +87,7 @@ NeoBank is a Spring Boot monolith organized by feature.
 - Spring `RestClient` and Open Exchange Rates
 - Caffeine cache
 - ShedLock
+- springdoc-openapi and Swagger UI
 - Maven and Docker Compose
 - JUnit 5, AssertJ, Mockito, MockMvc, and Testcontainers
 
@@ -121,6 +123,17 @@ bash mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
 On Windows, use `mvnw.cmd` instead of `bash mvnw`.
+
+### API docs
+
+With the app running, the OpenAPI description is at http://localhost:8080/v3/api-docs and Swagger UI at http://localhost:8080/swagger-ui.html. Both are public in every profile; the spec shows nothing the code doesn't.
+
+Endpoints are grouped by area, and each lists its errors as Problem Details. To try the protected ones in Swagger UI:
+
+- **Bearer token:** call `POST /api/auth/token`, then paste the `accessToken` into **Authorize** under `bearer`. The token is valid for 15 minutes.
+- **Session cookie:** call `GET /api/auth/csrf` once first, so the browser has the `XSRF-TOKEN` cookie that Swagger UI copies into the `X-XSRF-TOKEN` header. Then `POST /api/auth/login`; the browser sends the session cookie from then on. `POST /api/auth/token` needs neither step, because the bearer chain has no CSRF check.
+
+Requests that need an `Idempotency-Key` show it as a header field; any 32 lowercase hexadecimal characters work.
 
 ## Main API areas
 
@@ -285,6 +298,8 @@ New cards start as `INACTIVE`. `PATCH /api/debit-cards/{cardReference}/status/{s
 - Expired cards can only be closed.
 - A card can't go back to `INACTIVE`.
 - Other changes are rejected with `409 Conflict`.
+
+A debit card is funded by a current account; a savings account is rejected with `400 Bad Request` (`Invalid funding account`).
 
 ### Card payments
 
@@ -690,7 +705,7 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 
 ## Tests
 
-The test suite includes domain and service tests, controller tests, REST-client tests, MySQL, Redis, and Mailpit integration tests for signup, password resets, password-changed emails and the mail cooldown (including failed sends, through Mailpit's chaos mode), session login, logout, CSRF, the failed-login lock (including parallel logins) and the per-IP rate limits and for the FX rate lock and payoff quote caches, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists.
+The test suite includes domain and service tests, controller tests, REST-client tests, MySQL, Redis, and Mailpit integration tests for signup, password resets, password-changed emails and the mail cooldown (including failed sends, through Mailpit's chaos mode), session login, logout, CSRF, the failed-login lock (including parallel logins) and the per-IP rate limits and for the FX rate lock and payoff quote caches, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists, plus a test that the OpenAPI description renders, stays public, and documents every area.
 
 ```bash
 bash mvnw test

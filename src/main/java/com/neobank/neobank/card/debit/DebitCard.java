@@ -65,7 +65,7 @@ public class DebitCard extends Card {
         }
 
         if(account.getAccountType() != AccountType.CURRENT) {
-            throw new IllegalArgumentException("Account must be type current.");
+            throw new InvalidFundingAccountException("Debit cards can only be funded by a current account");
         }
 
         account.getLedgerAccount().ensureCanDebit();

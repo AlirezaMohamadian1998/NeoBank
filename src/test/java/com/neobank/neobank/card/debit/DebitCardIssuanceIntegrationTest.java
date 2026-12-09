@@ -117,6 +117,24 @@ class DebitCardIssuanceIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void savingsAccountCannotFundADebitCard() throws Exception {
+        Account savingsAccount = accountRepository.save(
+                Account.createNew("12345678998746", "2".repeat(32), "savings", AccountType.SAVINGS, customer, CurrencyCode.TRY)
+        );
+
+        mockMvc.perform(post("/api/debit-cards/{accountNumber}", savingsAccount.getAccountNumber())
+                        .header("Idempotency-Key", "11111111111111111111111111111111")
+                        .with(user(customer.getEmail())).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Invalid funding account"))
+                .andExpect(jsonPath("$.detail").value("Debit cards can only be funded by a current account"));
+
+        assertThat(debitCardRepository.count()).isZero();
+        assertThat(idempotencyRecordRepository.count()).isZero();
+    }
+
+    @Test
     void customerCannotIssueDebitCardForAnotherCustomersAccount() throws Exception {
         String idempotencyKey = "11111111111111111111111111111111";
 
