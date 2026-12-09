@@ -1,6 +1,9 @@
 package com.neobank.neobank.auth;
 
+import com.neobank.neobank.auth.dto.ForgotPasswordRequest;
 import com.neobank.neobank.auth.dto.LoginRequest;
+import com.neobank.neobank.auth.dto.ResetPasswordRequest;
+import com.neobank.neobank.customer.dto.CompleteSignupRequest;
 import com.neobank.neobank.customer.dto.StartSignupRequest;
 import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
@@ -16,6 +19,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
@@ -32,7 +36,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "security.ip-rate-limit.login.max-requests=3",
-        "security.ip-rate-limit.registration.max-requests=3"
+        "security.ip-rate-limit.registration.max-requests=3",
+        "security.ip-rate-limit.password-reset.max-requests=3"
 })
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
@@ -168,6 +173,58 @@ class IpRateLimitIntegrationTest {
         for (int i = 0; i < 3; i++) {
             login("/api/auth/login", IP, PASSWORD).andExpect(status().isNoContent());
         }
+    }
+
+    @Test
+    void signupCompletionsCountTowardsTheRegistrationLimit() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            completeSignup(IP).andExpect(status().isBadRequest());
+        }
+
+        completeSignup(IP).andExpect(status().isTooManyRequests());
+        register(IP).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void passwordResetRequestsAndResetsShareALimitSeparateFromLogins() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            requestReset(IP).andExpect(status().isAccepted());
+        }
+        resetPassword(IP).andExpect(status().isBadRequest());
+
+        requestReset(IP)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
+        resetPassword(IP).andExpect(status().isTooManyRequests());
+        login("/api/auth/login", IP, PASSWORD).andExpect(status().isNoContent());
+    }
+
+    private ResultActions completeSignup(String clientIp) throws Exception {
+        return mockMvc.perform(post("/api/customers/signup-completion").with(csrf())
+                .with(remoteAddress(clientIp))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new CompleteSignupRequest("unknown-token", PASSWORD, "Ada Lovelace"))));
+    }
+
+    private ResultActions requestReset(String clientIp) throws Exception {
+        return mockMvc.perform(post("/api/auth/password-reset-requests").with(csrf())
+                .with(remoteAddress(clientIp))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new ForgotPasswordRequest("unknown-" + UUID.randomUUID() + "@example.com"))));
+    }
+
+    private ResultActions resetPassword(String clientIp) throws Exception {
+        return mockMvc.perform(post("/api/auth/password-reset").with(csrf())
+                .with(remoteAddress(clientIp))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new ResetPasswordRequest("unknown-token", PASSWORD))));
+    }
+
+    private static RequestPostProcessor remoteAddress(String clientIp) {
+        return request -> {
+            request.setRemoteAddr(clientIp);
+            return request;
+        };
     }
 
     private ResultActions register(String clientIp) throws Exception {

@@ -9,12 +9,14 @@ import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import jakarta.servlet.http.Cookie;
 import lombok.experimental.UtilityClass;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -45,6 +47,11 @@ public class TestFixtures {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(completion)))
                 .andExpect(status().isCreated());
+    }
+
+    // Lets a test send a second signup or reset mail to the same address right away
+    public static void clearMailCooldowns(StringRedisTemplate redisTemplate, String email) {
+        redisTemplate.delete(List.of("mail-cooldown:signup:" + email, "mail-cooldown:password-reset:" + email));
     }
 
     // Double-submits its own token instead of Spring Security's csrf(), which swaps the CSRF repository

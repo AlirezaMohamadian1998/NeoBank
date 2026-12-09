@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -22,6 +23,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.UUID;
 
+import static com.neobank.neobank.support.TestFixtures.clearMailCooldowns;
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static com.neobank.neobank.support.TestFixtures.signUp;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,6 +55,9 @@ class PasswordResetIntegrationTest {
 
     @Autowired
     private MailpitClient mailpit;
+
+    @Autowired
+    private StringRedisTemplate redisTemplate;
 
     private String email;
 
@@ -147,12 +152,24 @@ class PasswordResetIntegrationTest {
     @Test
     void aResetEndsTheOtherResetLinks() throws Exception {
         String firstToken = resetToken();
+        clearMailCooldowns(redisTemplate, email);
         String secondToken = resetToken();
 
         resetPassword(secondToken, NEW_PASSWORD).andExpect(status().isNoContent());
 
         resetPassword(firstToken, "another-password-789")
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aSecondResetRequestWithinTheCooldownSendsNothingButGetsTheSameAnswer() throws Exception {
+        requestReset(email).andExpect(status().isAccepted());
+
+        requestReset(email)
+                .andExpect(status().isAccepted())
+                .andExpect(content().string(""));
+
+        assertThat(mailpit.subjectsSentTo(email)).filteredOn(RESET_LINK_SUBJECT::equals).hasSize(1);
     }
 
     @Test

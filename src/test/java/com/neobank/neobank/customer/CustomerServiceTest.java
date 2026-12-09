@@ -6,6 +6,7 @@ import com.neobank.neobank.auth.PasswordVersionService;
 import com.neobank.neobank.customer.dto.CompleteSignupRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
 import com.neobank.neobank.mail.MailService;
+import com.neobank.neobank.mail.OutgoingMailProperties;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,7 +67,8 @@ class CustomerServiceTest {
                 mailService,
                 new SignupProperties(Duration.ofHours(24)),
                 passwordVersionService,
-                new PasswordResetProperties(Duration.ofMinutes(30))
+                new PasswordResetProperties(Duration.ofMinutes(30)),
+                new OutgoingMailProperties("no-reply@neobank.example", "http://localhost:5173", Duration.ofSeconds(60))
         );
     }
 

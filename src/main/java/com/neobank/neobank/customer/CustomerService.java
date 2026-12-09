@@ -10,6 +10,7 @@ import com.neobank.neobank.customer.dto.ChangePasswordRequest;
 import com.neobank.neobank.customer.dto.CompleteSignupRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
 import com.neobank.neobank.mail.MailService;
+import com.neobank.neobank.mail.OutgoingMailProperties;
 import com.neobank.neobank.shared.persistence.ConstraintViolations;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -33,18 +34,21 @@ public class CustomerService {
     private final SignupProperties signupProperties;
     private final PasswordVersionService passwordVersionService;
     private final PasswordResetProperties passwordResetProperties;
+    private final OutgoingMailProperties mailProperties;
 
     // Answers the same way for every email, so signup can't be used to find out who is a customer
     public void startSignup(String email) {
         String normalizedEmail = Customer.normalizeEmail(email);
         if (customerRepository.existsByEmail(normalizedEmail)) {
-            mailService.sendSignupAttempt(normalizedEmail);
+            sendWithinCooldown("signup", normalizedEmail, () -> mailService.sendSignupAttempt(normalizedEmail));
             return;
         }
 
-        String token = LinkTokens.generate();
-        redisTemplate.opsForValue().set(SIGNUP_TOKEN_PREFIX + LinkTokens.hash(token), normalizedEmail, signupProperties.linkTtl());
-        mailService.sendSignupLink(normalizedEmail, token);
+        sendWithinCooldown("signup", normalizedEmail, () -> {
+            String token = LinkTokens.generate();
+            redisTemplate.opsForValue().set(SIGNUP_TOKEN_PREFIX + LinkTokens.hash(token), normalizedEmail, signupProperties.linkTtl());
+            mailService.sendSignupLink(normalizedEmail, token);
+        });
     }
 
     // The email comes from the link, never the request, so only the inbox's owner can sign up with it
@@ -95,12 +99,14 @@ public class CustomerService {
             return;
         }
 
-        String token = LinkTokens.generate();
+        sendWithinCooldown("password-reset", normalizedEmail, () -> {
+            String token = LinkTokens.generate();
 
-        // The password version in the value makes any later password change or reset end this link
-        String value = normalizedEmail + ":" + passwordVersionService.currentVersion(normalizedEmail);
-        redisTemplate.opsForValue().set(RESET_TOKEN_PREFIX + LinkTokens.hash(token), value, passwordResetProperties.linkTtl());
-        mailService.sendPasswordResetLink(normalizedEmail, token);
+            // The password version in the value makes any later password change or reset end this link
+            String value = normalizedEmail + ":" + passwordVersionService.currentVersion(normalizedEmail);
+            redisTemplate.opsForValue().set(RESET_TOKEN_PREFIX + LinkTokens.hash(token), value, passwordResetProperties.linkTtl());
+            mailService.sendPasswordResetLink(normalizedEmail, token);
+        });
     }
 
     // Returns the customer's email, for the caller's after-commit work
@@ -131,5 +137,20 @@ public class CustomerService {
                 .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
 
         return CustomerMapper.toResponse(customer);
+    }
+
+    // Sends nothing while the address is cooling down; a failed send frees the address again, so a retry works
+    private void sendWithinCooldown(String purpose, String email, Runnable send) {
+        String key = "mail-cooldown:" + purpose + ":" + email;
+        if (!Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(key, "1", mailProperties.cooldown()))) {
+            return;
+        }
+
+        try {
+            send.run();
+        } catch (RuntimeException e) {
+            redisTemplate.delete(key);
+            throw e;
+        }
     }
 }

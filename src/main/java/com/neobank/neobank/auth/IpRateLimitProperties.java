@@ -18,7 +18,11 @@ public record IpRateLimitProperties(
 
         @NotNull
         @Valid
-        Limit registration
+        Limit registration,
+
+        @NotNull
+        @Valid
+        Limit passwordReset
 ) {
 
     public record Limit(

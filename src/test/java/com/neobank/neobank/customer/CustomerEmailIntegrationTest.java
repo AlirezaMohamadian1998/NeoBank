@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -17,6 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.UUID;
 
+import static com.neobank.neobank.support.TestFixtures.clearMailCooldowns;
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static com.neobank.neobank.support.TestFixtures.signUp;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,6 +42,9 @@ class CustomerEmailIntegrationTest {
     @Autowired
     private MailpitClient mailpit;
 
+    @Autowired
+    private StringRedisTemplate redisTemplate;
+
     private String email;
 
     private String accentedEmail;
@@ -60,6 +65,8 @@ class CustomerEmailIntegrationTest {
 
     @Test
     void aDifferentlyCasedEmailIsStillTheSameCustomer() throws Exception {
+        clearMailCooldowns(redisTemplate, email);
+
         mockMvc.perform(post("/api/customers").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new StartSignupRequest(email.toUpperCase()))))

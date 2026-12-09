@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -19,6 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.UUID;
 
+import static com.neobank.neobank.support.TestFixtures.clearMailCooldowns;
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static com.neobank.neobank.support.TestFixtures.signUp;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,6 +49,9 @@ class SignupIntegrationTest {
     private MailpitClient mailpit;
 
     @Autowired
+    private StringRedisTemplate redisTemplate;
+
+    @Autowired
     private CustomerRepository customerRepository;
 
     private String email;
@@ -69,6 +74,7 @@ class SignupIntegrationTest {
     @Test
     void aRegisteredEmailGetsAWarningInsteadOfALinkAndTheSameAnswer() throws Exception {
         signUp(mockMvc, objectMapper, mailpit, email, PASSWORD);
+        clearMailCooldowns(redisTemplate, email);
 
         startSignup(email)
                 .andExpect(status().isAccepted())
@@ -128,6 +134,7 @@ class SignupIntegrationTest {
     void aSecondSignupsLinkWorksAndTheEarlierOneCanNoLongerCreateADuplicate() throws Exception {
         startSignup(email).andExpect(status().isAccepted());
         String firstToken = mailpit.latestLinkToken(email);
+        clearMailCooldowns(redisTemplate, email);
         startSignup(email).andExpect(status().isAccepted());
         String secondToken = mailpit.latestLinkToken(email);
 
@@ -149,6 +156,18 @@ class SignupIntegrationTest {
 
         assertThat(mailpit.subjectsSentTo(email)).containsExactly(SIGNUP_LINK_SUBJECT);
         completeSignup(mailpit.latestLinkToken(email), PASSWORD).andExpect(status().isCreated());
+    }
+
+    @Test
+    void aSecondSignupWithinTheCooldownSendsNothingButGetsTheSameAnswer() throws Exception {
+        startSignup(email).andExpect(status().isAccepted());
+
+        startSignup(email.toUpperCase())
+                .andExpect(status().isAccepted())
+                .andExpect(content().string(""));
+
+        assertThat(mailpit.subjectsSentTo(email)).containsExactly(SIGNUP_LINK_SUBJECT);
+        assertThat(redisTemplate.getExpire("mail-cooldown:signup:" + email)).isBetween(1L, 60L);
     }
 
     @Test
