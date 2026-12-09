@@ -14,7 +14,11 @@ import java.time.Duration;
 public record IpRateLimitProperties(
         @NotNull
         @Valid
-        Limit login
+        Limit login,
+
+        @NotNull
+        @Valid
+        Limit registration
 ) {
 
     public record Limit(

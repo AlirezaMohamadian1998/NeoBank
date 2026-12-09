@@ -20,8 +20,11 @@ public class IpRateLimitConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        ipRateLimitService.ifAvailable(service -> registry
-                .addInterceptor(new IpRateLimitInterceptor(service, "login", properties.login()))
-                .addPathPatterns("/api/auth/login", "/api/auth/token"));
+        ipRateLimitService.ifAvailable(service -> {
+            registry.addInterceptor(new IpRateLimitInterceptor(service, "login", properties.login()))
+                    .addPathPatterns("/api/auth/login", "/api/auth/token");
+            registry.addInterceptor(new IpRateLimitInterceptor(service, "registration", properties.registration()))
+                    .addPathPatterns("/api/customers");
+        });
     }
 }

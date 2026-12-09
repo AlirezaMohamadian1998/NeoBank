@@ -28,7 +28,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "security.ip-rate-limit.login.max-requests=3")
+@SpringBootTest(properties = {
+        "security.ip-rate-limit.login.max-requests=3",
+        "security.ip-rate-limit.registration.max-requests=3"
+})
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
 @Import(MySqlTestContainerConfiguration.class)
@@ -139,6 +142,41 @@ class IpRateLimitIntegrationTest {
         assertThat(redisTemplate.getExpire(key)).isBetween(1L, 10L);
         login("/api/auth/login", IP, PASSWORD)
                 .andExpect(header().string(HttpHeaders.RETRY_AFTER, matchesPattern("([1-9]|10)")));
+    }
+
+    @Test
+    void aRegistrationOverTheLimitIsRejected() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            register(IP).andExpect(status().isCreated());
+        }
+
+        register(IP)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
+                .andExpect(jsonPath("$.instance").value("/api/customers"));
+        register(OTHER_IP).andExpect(status().isCreated());
+    }
+
+    @Test
+    void registrationsAndLoginsHaveSeparateCounters() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            register(IP).andExpect(status().isCreated());
+        }
+
+        for (int i = 0; i < 3; i++) {
+            login("/api/auth/login", IP, PASSWORD).andExpect(status().isNoContent());
+        }
+    }
+
+    private ResultActions register(String clientIp) throws Exception {
+        return mockMvc.perform(post("/api/customers").with(csrf())
+                .with(request -> {
+                    request.setRemoteAddr(clientIp);
+                    return request;
+                })
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                        new RegisterCustomerRequest("rate-limit-" + UUID.randomUUID() + "@example.com", PASSWORD, "Ada Lovelace"))));
     }
 
     private ResultActions login(String endpoint, String clientIp, String password) throws Exception {

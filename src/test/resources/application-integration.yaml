@@ -13,6 +13,8 @@ security:
   ip-rate-limit:
     login:
       max-requests: 1000000
+    registration:
+      max-requests: 1000000
 
 fx:
   provider:
