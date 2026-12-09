@@ -4,6 +4,12 @@ A retail bank: customers hold accounts, cards, credit accounts and loans, and mo
 
 ## Language
 
+### Sign-in
+
+**Login Lockout**:
+A customer's sign-in and password checks being refused for a while after too many wrong passwords, even with the right one.
+_Avoid_: Account lock, lock, block, freeze
+
 ### Card payments
 
 **Purchase**:
