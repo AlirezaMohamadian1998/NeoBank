@@ -2,6 +2,7 @@ package com.neobank.neobank.auth;
 
 import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.customer.CustomerRepository;
+import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,6 +56,9 @@ class LoginLockoutIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Autowired
+    private MailpitClient mailpit;
+
+    @Autowired
     private StringRedisTemplate redisTemplate;
 
     @Autowired
@@ -69,7 +73,7 @@ class LoginLockoutIntegrationTest {
     void setUp() throws Exception {
         email = "lockout-" + UUID.randomUUID() + "@example.com";
 
-        signUp(mockMvc, objectMapper, email, PASSWORD);
+        signUp(mockMvc, objectMapper, mailpit, email, PASSWORD);
     }
 
     @Test

@@ -35,6 +35,7 @@ import com.neobank.neobank.creditaccount.NothingToPayOutException;
 import com.neobank.neobank.creditaccount.RepaymentExceedsBalanceException;
 import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.IncorrectCurrentPasswordException;
+import com.neobank.neobank.customer.InvalidSignupLinkException;
 import com.neobank.neobank.customer.SamePasswordException;
 import com.neobank.neobank.customer.TooManyPasswordAttemptsException;
 import com.neobank.neobank.customer.EmailAlreadyRegisteredException;
@@ -138,6 +139,7 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new RepaymentExceedsBalanceException("detail"), HttpStatus.CONFLICT, "Repayment exceeds balance"),
                 Arguments.of(new CustomerNotFoundException("detail"), HttpStatus.NOT_FOUND, "Customer not found"),
                 Arguments.of(new IncorrectCurrentPasswordException("detail"), HttpStatus.BAD_REQUEST, "Incorrect current password"),
+                Arguments.of(new InvalidSignupLinkException("detail"), HttpStatus.BAD_REQUEST, "Invalid signup link"),
                 Arguments.of(new SamePasswordException("detail"), HttpStatus.BAD_REQUEST, "Same password"),
                 Arguments.of(new TooManyPasswordAttemptsException("detail"), HttpStatus.TOO_MANY_REQUESTS, "Too many password attempts"),
                 Arguments.of(new TooManyRequestsException(30), HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),

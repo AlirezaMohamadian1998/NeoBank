@@ -3,7 +3,9 @@ package com.neobank.neobank.support;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.customer.Customer;
-import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
+import com.neobank.neobank.customer.dto.CompleteSignupRequest;
+import com.neobank.neobank.customer.dto.StartSignupRequest;
+import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import jakarta.servlet.http.Cookie;
 import lombok.experimental.UtilityClass;
@@ -24,10 +26,22 @@ public class TestFixtures {
         return Customer.createNew(email, "{bcrypt}encoded-password", "Ada Lovelace");
     }
 
-    public static void signUp(MockMvc mockMvc, ObjectMapper objectMapper, String email, String password) throws Exception {
+    public static void signUp(
+            MockMvc mockMvc,
+            ObjectMapper objectMapper,
+            MailpitClient mailpit,
+            String email,
+            String password
+    ) throws Exception {
         mockMvc.perform(post("/api/customers").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new RegisterCustomerRequest(email, password, "Ada Lovelace"))))
+                        .content(objectMapper.writeValueAsString(new StartSignupRequest(email))))
+                .andExpect(status().isAccepted());
+
+        CompleteSignupRequest completion = new CompleteSignupRequest(mailpit.latestLinkToken(email), password, "Ada Lovelace");
+        mockMvc.perform(post("/api/customers/signup-completion").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(completion)))
                 .andExpect(status().isCreated());
     }
 

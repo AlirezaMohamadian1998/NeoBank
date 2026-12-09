@@ -18,6 +18,7 @@ import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.loan.LoanRepository;
 import com.neobank.neobank.savings.InterestPeriodRepository;
+import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.BankTransactionRepository;
@@ -55,6 +56,9 @@ class AccountIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private MailpitClient mailpit;
 
     @Autowired
     private AccountRepository accountRepository;
@@ -312,7 +316,7 @@ class AccountIntegrationTest {
     }
 
     private String registerAndLogin(String email, String password) throws Exception {
-        signUp(mockMvc, objectMapper, email, password);
+        signUp(mockMvc, objectMapper, mailpit, email, password);
 
         LoginRequest loginRequest = new LoginRequest(email, password);
 

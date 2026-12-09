@@ -57,7 +57,7 @@ class ChangePasswordIntegrationTest {
     void setUp() throws Exception {
         email = "password-" + UUID.randomUUID() + "@example.com";
 
-        signUp(mockMvc, objectMapper, email, PASSWORD);
+        signUp(mockMvc, objectMapper, mailpit, email, PASSWORD);
     }
 
     @Test
@@ -145,7 +145,7 @@ class ChangePasswordIntegrationTest {
         changePassword(new ChangePasswordRequest(PASSWORD, NEW_PASSWORD), login(PASSWORD))
                 .andExpect(status().isNoContent());
 
-        assertThat(mailpit.subjectsSentTo(email)).containsExactly("Your password was changed");
+        assertThat(mailpit.subjectsSentTo(email)).first().isEqualTo("Your password was changed");
     }
 
     @Test
@@ -160,7 +160,7 @@ class ChangePasswordIntegrationTest {
             mailpit.restoreDeliveries();
         }
 
-        assertThat(mailpit.subjectsSentTo(email)).isEmpty();
+        assertThat(mailpit.subjectsSentTo(email)).doesNotContain("Your password was changed");
         loginRequest(NEW_PASSWORD).andExpect(status().isNoContent());
     }
 

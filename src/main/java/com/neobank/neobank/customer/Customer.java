@@ -35,8 +35,12 @@ public class Customer extends BaseEntity {
             throw new IllegalArgumentException("Full name cannot be empty");
         }
 
-        // Locale.ROOT: under a Turkish default locale, "I" would lowercase to a dotless "ı"
-        return new Customer(email.trim().toLowerCase(Locale.ROOT), passwordHash, fullName.trim());
+        return new Customer(normalizeEmail(email), passwordHash, fullName.trim());
+    }
+
+    // Locale.ROOT: under a Turkish default locale, "I" would lowercase to a dotless "ı"
+    public static String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 
     public void changePassword(String newPasswordHash) {

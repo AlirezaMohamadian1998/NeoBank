@@ -2,33 +2,61 @@ package com.neobank.neobank.customer;
 
 import com.neobank.neobank.auth.LoginLockoutService;
 import com.neobank.neobank.customer.dto.ChangePasswordRequest;
+import com.neobank.neobank.customer.dto.CompleteSignupRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
-import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
+import com.neobank.neobank.mail.MailService;
 import com.neobank.neobank.shared.persistence.ConstraintViolations;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.Base64;
 
 @Service
 @RequiredArgsConstructor
 public class CustomerService {
     private static final String EMAIL_CONSTRAINT = "uk_customers_email";
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final CustomerRepository customerRepository;
     private final PasswordEncoder passwordEncoder;
     private final LoginLockoutService loginLockoutService;
+    private final StringRedisTemplate redisTemplate;
+    private final MailService mailService;
+    private final SignupProperties signupProperties;
 
-    @Transactional
-    public CustomerResponse register(RegisterCustomerRequest request) {
-        var exists = customerRepository.existsByEmail(request.email().trim());
-        if (exists) {
-            throw new EmailAlreadyRegisteredException("Email already registered");
+    // Answers the same way for every email, so signup can't be used to find out who is a customer
+    public void startSignup(String email) {
+        String normalizedEmail = Customer.normalizeEmail(email);
+        if (customerRepository.existsByEmail(normalizedEmail)) {
+            mailService.sendSignupAttempt(normalizedEmail);
+            return;
         }
 
-        var passwordHash = passwordEncoder.encode(request.password());
-        var customer = CustomerMapper.toCustomerEntity(request, passwordHash);
+        byte[] tokenBytes = new byte[32];
+        RANDOM.nextBytes(tokenBytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
+
+        redisTemplate.opsForValue().set(signupTokenKey(token), normalizedEmail, signupProperties.linkTtl());
+        mailService.sendSignupLink(normalizedEmail, token);
+    }
+
+    // The email comes from the link, never the request, so only the inbox's owner can sign up with it
+    @Transactional
+    public CustomerResponse completeSignup(CompleteSignupRequest request) {
+        String email = redisTemplate.opsForValue().getAndDelete(signupTokenKey(request.token()));
+        if (email == null) {
+            throw new InvalidSignupLinkException("Signup link is invalid or expired");
+        }
+
+        var customer = Customer.createNew(email, passwordEncoder.encode(request.password()), request.fullName());
 
         try {
             return CustomerMapper.toResponse(customerRepository.saveAndFlush(customer));
@@ -67,5 +95,15 @@ public class CustomerService {
                 .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
 
         return CustomerMapper.toResponse(customer);
+    }
+
+    // Only a hash is stored, so reading Redis doesn't hand out working links
+    private static String signupTokenKey(String token) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
+            return "signup-token:" + Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

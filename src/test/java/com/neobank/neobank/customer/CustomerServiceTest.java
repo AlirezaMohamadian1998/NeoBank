@@ -1,24 +1,29 @@
 package com.neobank.neobank.customer;
 
 import com.neobank.neobank.auth.LoginLockoutService;
+import com.neobank.neobank.customer.dto.CompleteSignupRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
-import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
+import com.neobank.neobank.mail.MailService;
 import org.hibernate.exception.ConstraintViolationException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.*;
 
@@ -34,26 +39,41 @@ class CustomerServiceTest {
     @Mock
     private LoginLockoutService loginLockoutService;
 
-    @InjectMocks
+    @Mock
+    private StringRedisTemplate redisTemplate;
+
+    @Mock
+    private ValueOperations<String, String> valueOperations;
+
+    @Mock
+    private MailService mailService;
+
     private CustomerService customerService;
 
-    @Test
-    void registerSavesCustomerWithEncodedPasswordWhenEmailIsAvailable() {
-        RegisterCustomerRequest request = new RegisterCustomerRequest(
-                " Customer@Example.COM ",
-                "raw-password-123",
-                " Ada Lovelace "
+    @BeforeEach
+    void setUp() {
+        lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        customerService = new CustomerService(
+                customerRepository,
+                passwordEncoder,
+                loginLockoutService,
+                redisTemplate,
+                mailService,
+                new SignupProperties(Duration.ofHours(24))
         );
+    }
+
+    @Test
+    void completingSignupSavesACustomerWithTheLinksEmailAndAnEncodedPassword() {
+        CompleteSignupRequest request = new CompleteSignupRequest("link-token", "raw-password-123", " Ada Lovelace ");
         String encodedPassword = "{bcrypt}encoded-password";
 
-        given(customerRepository.existsByEmail("Customer@Example.COM"))
-                .willReturn(false);
-        given(passwordEncoder.encode(request.password()))
-                .willReturn(encodedPassword);
+        given(valueOperations.getAndDelete(anyString())).willReturn("customer@example.com");
+        given(passwordEncoder.encode(request.password())).willReturn(encodedPassword);
         given(customerRepository.saveAndFlush(any(Customer.class)))
                 .willAnswer(invocation -> invocation.getArgument(0));
 
-        CustomerResponse response = customerService.register(request);
+        CustomerResponse response = customerService.completeSignup(request);
 
         ArgumentCaptor<Customer> customerCaptor = ArgumentCaptor.forClass(Customer.class);
         verify(customerRepository).saveAndFlush(customerCaptor.capture());
@@ -67,66 +87,43 @@ class CustomerServiceTest {
 
         assertThat(response.email()).isEqualTo("customer@example.com");
         assertThat(response.fullName()).isEqualTo("Ada Lovelace");
-
-        verify(customerRepository).existsByEmail("Customer@Example.COM");
-        verify(passwordEncoder).encode(request.password());
     }
 
     @Test
-    void registerRejectsDuplicateEmailWithoutEncodingOrSaving() {
-        RegisterCustomerRequest request = new RegisterCustomerRequest(
-                "customer@example.com",
-                "raw-password-123",
-                "Ada Lovelace"
-        );
+    void anUnknownSignupLinkIsRejectedWithoutEncodingOrSaving() {
+        given(valueOperations.getAndDelete(anyString())).willReturn(null);
 
-        given(customerRepository.existsByEmail(request.email()))
-                .willReturn(true);
-
-        assertThatThrownBy(() -> customerService.register(request))
-                .isInstanceOf(EmailAlreadyRegisteredException.class)
-                .hasMessage("Email already registered");
+        assertThatThrownBy(() -> customerService.completeSignup(
+                new CompleteSignupRequest("unknown-token", "raw-password-123", "Ada Lovelace")))
+                .isInstanceOf(InvalidSignupLinkException.class)
+                .hasMessage("Signup link is invalid or expired");
 
         verify(passwordEncoder, never()).encode(any());
         verify(customerRepository, never()).saveAndFlush(any(Customer.class));
     }
 
     @Test
-    void registerRejectsAnEmailRegisteredInParallel() {
-        RegisterCustomerRequest request = new RegisterCustomerRequest(
-                "customer@example.com",
-                "raw-password-123",
-                "Ada Lovelace"
-        );
-
-        given(customerRepository.existsByEmail(request.email()))
-                .willReturn(false);
-        given(passwordEncoder.encode(request.password()))
-                .willReturn("{bcrypt}encoded-password");
+    void completingSignupRejectsAnEmailRegisteredInParallel() {
+        given(valueOperations.getAndDelete(anyString())).willReturn("customer@example.com");
+        given(passwordEncoder.encode(any())).willReturn("{bcrypt}encoded-password");
         given(customerRepository.saveAndFlush(any(Customer.class)))
                 .willThrow(violationOf("uk_customers_email"));
 
-        assertThatThrownBy(() -> customerService.register(request))
+        assertThatThrownBy(() -> customerService.completeSignup(
+                new CompleteSignupRequest("link-token", "raw-password-123", "Ada Lovelace")))
                 .isInstanceOf(EmailAlreadyRegisteredException.class)
                 .hasMessage("Email already registered");
     }
 
     @Test
-    void registerRethrowsOtherConstraintViolations() {
-        RegisterCustomerRequest request = new RegisterCustomerRequest(
-                "customer@example.com",
-                "raw-password-123",
-                "Ada Lovelace"
-        );
-
-        given(customerRepository.existsByEmail(request.email()))
-                .willReturn(false);
-        given(passwordEncoder.encode(request.password()))
-                .willReturn("{bcrypt}encoded-password");
+    void completingSignupRethrowsOtherConstraintViolations() {
+        given(valueOperations.getAndDelete(anyString())).willReturn("customer@example.com");
+        given(passwordEncoder.encode(any())).willReturn("{bcrypt}encoded-password");
         given(customerRepository.saveAndFlush(any(Customer.class)))
                 .willThrow(violationOf("chk_customers_full_name_not_blank"));
 
-        assertThatThrownBy(() -> customerService.register(request))
+        assertThatThrownBy(() -> customerService.completeSignup(
+                new CompleteSignupRequest("link-token", "raw-password-123", "Ada Lovelace")))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 

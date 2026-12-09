@@ -1,7 +1,8 @@
 package com.neobank.neobank.auth;
 
 import com.neobank.neobank.auth.dto.LoginRequest;
-import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
+import com.neobank.neobank.customer.dto.StartSignupRequest;
+import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,9 @@ class IpRateLimitIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Autowired
+    private MailpitClient mailpit;
+
+    @Autowired
     private StringRedisTemplate redisTemplate;
 
     private String email;
@@ -60,7 +64,7 @@ class IpRateLimitIntegrationTest {
         redisTemplate.delete(redisTemplate.keys("ip-rate:*"));
         email = "rate-limit-" + UUID.randomUUID() + "@example.com";
 
-        signUp(mockMvc, objectMapper, email, PASSWORD);
+        signUp(mockMvc, objectMapper, mailpit, email, PASSWORD);
     }
 
     @Test
@@ -145,20 +149,20 @@ class IpRateLimitIntegrationTest {
     @Test
     void aRegistrationOverTheLimitIsRejected() throws Exception {
         for (int i = 0; i < 3; i++) {
-            register(IP).andExpect(status().isCreated());
+            register(IP).andExpect(status().isAccepted());
         }
 
         register(IP)
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
                 .andExpect(jsonPath("$.instance").value("/api/customers"));
-        register(OTHER_IP).andExpect(status().isCreated());
+        register(OTHER_IP).andExpect(status().isAccepted());
     }
 
     @Test
     void registrationsAndLoginsHaveSeparateCounters() throws Exception {
         for (int i = 0; i < 3; i++) {
-            register(IP).andExpect(status().isCreated());
+            register(IP).andExpect(status().isAccepted());
         }
 
         for (int i = 0; i < 3; i++) {
@@ -174,7 +178,7 @@ class IpRateLimitIntegrationTest {
                 })
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(
-                        new RegisterCustomerRequest("rate-limit-" + UUID.randomUUID() + "@example.com", PASSWORD, "Ada Lovelace"))));
+                        new StartSignupRequest("rate-limit-" + UUID.randomUUID() + "@example.com"))));
     }
 
     private ResultActions login(String endpoint, String clientIp, String password) throws Exception {

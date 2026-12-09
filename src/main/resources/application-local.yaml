@@ -24,3 +24,6 @@ server:
     session:
       cookie:
         secure: false
+
+mail:
+  frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5173}

@@ -3,8 +3,9 @@ package com.neobank.neobank.customer;
 import com.neobank.neobank.auth.SecurityConfig;
 import com.neobank.neobank.auth.SessionService;
 import com.neobank.neobank.customer.dto.ChangePasswordRequest;
+import com.neobank.neobank.customer.dto.CompleteSignupRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
-import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
+import com.neobank.neobank.customer.dto.StartSignupRequest;
 import com.neobank.neobank.mail.MailService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,7 +36,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import(SecurityConfig.class)
 class CustomerControllerTest {
 
-    private static final String REGISTRATION_ENDPOINT = "/api/customers";
+    private static final String SIGNUP_ENDPOINT = "/api/customers";
+    private static final String SIGNUP_COMPLETION_ENDPOINT = "/api/customers/signup-completion";
     private static final String CURRENT_CUSTOMER_ENDPOINT = "/api/customers/me";
 
     @Autowired
@@ -60,23 +62,43 @@ class CustomerControllerTest {
     private MailService mailService;
 
     @Test
-    void registerReturnsCreatedCustomerForValidRequestWithoutAuthentication() throws Exception {
-        RegisterCustomerRequest request = new RegisterCustomerRequest(
-                "customer@example.com",
-                "raw-password-123",
-                "Ada Lovelace"
-        );
+    void startingSignupAcceptsAValidEmailWithoutAuthentication() throws Exception {
+        mockMvc.perform(post(SIGNUP_ENDPOINT).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new StartSignupRequest("customer@example.com"))))
+                .andExpect(status().isAccepted())
+                .andExpect(content().string(""));
+
+        verify(customerService).startSignup("customer@example.com");
+    }
+
+    @Test
+    void startingSignupRejectsAnInvalidEmail() throws Exception {
+        mockMvc.perform(post(SIGNUP_ENDPOINT).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new StartSignupRequest("not-an-email"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.instance").value(SIGNUP_ENDPOINT))
+                .andExpect(jsonPath("$.errors.email").exists());
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void completingSignupReturnsTheCreatedCustomerWithoutAuthentication() throws Exception {
+        CompleteSignupRequest request = new CompleteSignupRequest("link-token", "raw-password-123", "Ada Lovelace");
         CustomerResponse response = new CustomerResponse(
                 "customer@example.com",
                 "Ada Lovelace",
                 Instant.parse("2026-08-09T12:00:00Z")
         );
 
-        given(customerService.register(request)).willReturn(response);
+        given(customerService.completeSignup(request)).willReturn(response);
 
-        mockMvc.perform(post(REGISTRATION_ENDPOINT)
+        mockMvc.perform(post(SIGNUP_COMPLETION_ENDPOINT).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)).with(csrf()))
+                        .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.email").value(response.email()))
@@ -84,29 +106,20 @@ class CustomerControllerTest {
                 .andExpect(jsonPath("$.createdAt").value(response.createdAt().toString()))
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
-
-        verify(customerService).register(request);
     }
 
     @Test
-    void registerReturnsProblemDetailForInvalidRequestWithoutExposingPassword() throws Exception {
+    void completingSignupReturnsProblemDetailForInvalidRequestWithoutExposingPassword() throws Exception {
         String rawPassword = "too-short";
-        RegisterCustomerRequest request = new RegisterCustomerRequest(
-                "not-an-email",
-                rawPassword,
-                " "
-        );
+        CompleteSignupRequest request = new CompleteSignupRequest(" ", rawPassword, " ");
 
-        mockMvc.perform(post(REGISTRATION_ENDPOINT)
+        mockMvc.perform(post(SIGNUP_COMPLETION_ENDPOINT).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)).with(csrf()))
+                        .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Validation failed"))
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.detail").value("Validation failed for one or more fields."))
-                .andExpect(jsonPath("$.instance").value(REGISTRATION_ENDPOINT))
-                .andExpect(jsonPath("$.errors.email").exists())
+                .andExpect(jsonPath("$.errors.token").exists())
                 .andExpect(jsonPath("$.errors.password").exists())
                 .andExpect(jsonPath("$.errors.fullName").exists())
                 .andExpect(content().string(not(containsString(rawPassword))));

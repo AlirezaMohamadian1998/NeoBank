@@ -9,6 +9,9 @@ spring:
 scheduling:
   enabled: false
 
+mail:
+  frontend-base-url: http://localhost:5173
+
 security:
   jwt:
     secret: MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE
