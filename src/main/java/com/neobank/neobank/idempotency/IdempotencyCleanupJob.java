@@ -2,6 +2,7 @@ package com.neobank.neobank.idempotency;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
@@ -26,9 +27,8 @@ public class IdempotencyCleanupJob {
 
     private final Clock clock;
 
-    // the startup run catches up a night missed while the app was down
     @Scheduled(cron = "${idempotency.cleanup-cron:0 0 2 * * *}", zone = "UTC")
-    @EventListener(value = ApplicationReadyEvent.class, condition = "@environment.getProperty('scheduling.enabled', 'true') == 'true'")
+    @SchedulerLock(name = "idempotency-cleanup")
     public void deleteExpiredRecords() {
         Instant cutoff = Instant.now(clock).minus(idempotencyProperties.retention());
         Pageable batch = PageRequest.ofSize(BATCH_SIZE);
@@ -46,5 +46,11 @@ public class IdempotencyCleanupJob {
         if (totalDeleted > 0) {
             log.info("Deleted {} expired idempotency records older than {}", totalDeleted, cutoff);
         }
+    }
+
+    // the startup run catches up a night missed while the app was down; the self-call skips the lock, so every instance catches up
+    @EventListener(value = ApplicationReadyEvent.class, condition = "@environment.getProperty('scheduling.enabled', 'true') == 'true'")
+    public void catchUpOnStartup() {
+        deleteExpiredRecords();
     }
 }

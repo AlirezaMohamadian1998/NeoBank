@@ -2,6 +2,7 @@ package com.neobank.neobank.creditaccount;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.retry.RetryPolicy;
@@ -34,9 +35,8 @@ public class CreditStatementJob {
             .includes(ConcurrencyFailureException.class)
             .build());
 
-    // the startup run catches up a night missed while the app was down
     @Scheduled(cron = "${credit-statements.cron:0 15 0 * * *}", zone = "UTC")
-    @EventListener(value = ApplicationReadyEvent.class, condition = "@environment.getProperty('scheduling.enabled', 'true') == 'true'")
+    @SchedulerLock(name = "credit-statements")
     public void generateDueStatementsAndChargeLateFees() {
         LocalDate today = LocalDate.now(clock);
 
@@ -47,5 +47,11 @@ public class CreditStatementJob {
                 log.error("Closing cycles and charging late fees failed for credit account {}", creditAccountId, e);
             }
         }
+    }
+
+    // the startup run catches up a night missed while the app was down; the self-call skips the lock, so every instance catches up
+    @EventListener(value = ApplicationReadyEvent.class, condition = "@environment.getProperty('scheduling.enabled', 'true') == 'true'")
+    public void catchUpOnStartup() {
+        generateDueStatementsAndChargeLateFees();
     }
 }
