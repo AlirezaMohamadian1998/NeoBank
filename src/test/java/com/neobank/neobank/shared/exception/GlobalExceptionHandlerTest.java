@@ -25,6 +25,7 @@ import com.neobank.neobank.card.payment.CardNotActiveException;
 import com.neobank.neobank.card.payment.CardAuthorizationNotFoundException;
 import com.neobank.neobank.card.payment.CardPurchaseNotFoundException;
 import com.neobank.neobank.card.payment.CardPurchaseNotRefundableException;
+import com.neobank.neobank.card.debit.InvalidFundingAccountException;
 import com.neobank.neobank.card.payment.InvalidCardPaymentException;
 import com.neobank.neobank.creditaccount.CreditAccountClosedException;
 import com.neobank.neobank.creditaccount.CreditAccountHasHoldsException;
@@ -131,6 +132,7 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new CardAuthorizationNotFoundException("detail"), HttpStatus.NOT_FOUND, "Card authorization not found"),
                 Arguments.of(new CardPurchaseNotRefundableException("detail"), HttpStatus.CONFLICT, "Card purchase not refundable"),
                 Arguments.of(new InvalidCardPaymentException("detail"), HttpStatus.BAD_REQUEST, "Invalid card payment"),
+                Arguments.of(new InvalidFundingAccountException("detail"), HttpStatus.BAD_REQUEST, "Invalid funding account"),
                 Arguments.of(new CreditAccountClosedException("detail"), HttpStatus.CONFLICT, "Credit account closed"),
                 Arguments.of(new CreditAccountHasHoldsException("detail"), HttpStatus.CONFLICT, "Credit account has holds"),
                 Arguments.of(new InvalidCardAuthorizationStatusException("detail"), HttpStatus.CONFLICT, "Invalid card authorization status"),

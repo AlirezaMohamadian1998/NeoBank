@@ -58,6 +58,7 @@ class DebitCardTest {
     @MethodSource("ineligibleFundingAccountsProvider")
     void ineligibleFundingAccountsAreRejected(
             Account fundingAccount,
+            Class<? extends RuntimeException> exceptionType,
             String exceptionMessage
     ) {
         assertThatThrownBy(() -> DebitCard.createNew(
@@ -68,7 +69,7 @@ class DebitCardTest {
                 fundingAccount,
                 TestCardLimits.generous()
         ))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(exceptionType)
                 .hasMessage(exceptionMessage);
     }
 
@@ -88,11 +89,13 @@ class DebitCardTest {
         return Stream.of(
                 Arguments.of(
                         null,
+                        IllegalArgumentException.class,
                         "Account cannot be null"
                 ),
                 Arguments.of(
                         createAccount(AccountType.SAVINGS),
-                        "Account must be type current."
+                        InvalidFundingAccountException.class,
+                        "Debit cards can only be funded by a current account"
                 )
         );
     }
