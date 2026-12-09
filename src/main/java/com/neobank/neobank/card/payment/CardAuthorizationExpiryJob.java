@@ -2,6 +2,7 @@ package com.neobank.neobank.card.payment;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.retry.RetryPolicy;
@@ -34,9 +35,8 @@ public class CardAuthorizationExpiryJob {
             .includes(ConcurrencyFailureException.class)
             .build());
 
-    // the startup run catches up holds that expired while the app was down
     @Scheduled(cron = "${card-authorizations.cron:0 */10 * * * *}", zone = "UTC")
-    @EventListener(value = ApplicationReadyEvent.class, condition = "@environment.getProperty('scheduling.enabled', 'true') == 'true'")
+    @SchedulerLock(name = "card-authorization-expiry")
     public void expireDueAuthorizations() {
         Instant now = Instant.now(clock);
 
@@ -47,5 +47,11 @@ public class CardAuthorizationExpiryJob {
                 log.error("Expiring card authorization {} failed", reference, e);
             }
         }
+    }
+
+    // the startup run catches up holds that expired while the app was down; the self-call skips the lock, so every instance catches up
+    @EventListener(value = ApplicationReadyEvent.class, condition = "@environment.getProperty('scheduling.enabled', 'true') == 'true'")
+    public void catchUpOnStartup() {
+        expireDueAuthorizations();
     }
 }

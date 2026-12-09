@@ -71,6 +71,7 @@ NeoBank is a Spring Boot monolith organized by feature.
 - Interest is a `SAVINGS_INTEREST` transaction that debits an internal interest expense account, a new `EXPENSE` ledger type, and credits the savings account. A period that earned 0.00 has a row but no transaction.
 - A daily scheduled job pays savings interest. It only picks savings accounts whose last period ended a month ago or earlier, and those never paid. Each account is handled in its own transaction under a pessimistic lock on the account row, and a unique constraint on the account and period start backs it up, so running the job twice never pays twice.
 - A daily scheduled job collects due installments. Each loan is handled in its own transaction under a pessimistic lock on the loan row, which the pay button and the payoff take too, so they can't collect the same installment twice. Applying locks the customer row, so parallel applications can't go over the maximum number of active loans.
+- With several application instances, each scheduled run of a job takes a lock in Redis (ShedLock), so only one instance runs it; the others skip that run. A lock is held for at least a minute, so instances whose clocks differ slightly don't run a fast job twice, and for at most 30 minutes, so a crashed run's lock expires. The startup catch-up run takes no lock and runs on every instance, so a lock left by a crashed run never stops a restarted instance from catching up. The row locks and unique constraints above keep that duplicate work from posting anything twice.
 
 ## Technology stack
 
@@ -81,6 +82,7 @@ NeoBank is a Spring Boot monolith organized by feature.
 - MySQL and Flyway
 - Spring `RestClient` and Open Exchange Rates
 - Caffeine cache
+- ShedLock
 - Maven and Docker Compose
 - JUnit 5, AssertJ, Mockito, MockMvc, and Testcontainers
 
@@ -105,7 +107,7 @@ Start MySQL and Redis:
 docker compose up -d
 ```
 
-Redis keeps the login sessions, the failed-login counters, the password versions, FX rate locks, and payoff quotes, with append-only persistence so they survive a Redis restart. Sessions are indexed by customer so they can be listed and ended; for that, Spring Session turns on Redis keyspace notifications at startup. A managed Redis that refuses the `CONFIG` command needs `notify-keyspace-events` set to `Egx` on the server and `spring.session.data.redis.configure-action: none` in the app. The local profile connects to `localhost:6379` with the compose password `redis-local`. Other environments set `REDIS_HOST`, `REDIS_PORT` (default 6379), and `REDIS_PASSWORD`; set `REDIS_PASSWORD` before `docker compose up` to change the compose password.
+Redis keeps the login sessions, the failed-login counters, the per-IP rate-limit counters, the password versions, FX rate locks, payoff quotes, and the scheduled job locks, with append-only persistence so they survive a Redis restart. Sessions are indexed by customer so they can be listed and ended; for that, Spring Session turns on Redis keyspace notifications at startup. A managed Redis that refuses the `CONFIG` command needs `notify-keyspace-events` set to `Egx` on the server and `spring.session.data.redis.configure-action: none` in the app. The local profile connects to `localhost:6379` with the compose password `redis-local`. Other environments set `REDIS_HOST`, `REDIS_PORT` (default 6379), and `REDIS_PASSWORD`; set `REDIS_PASSWORD` before `docker compose up` to change the compose password.
 
 Run the application with the local profile:
 
