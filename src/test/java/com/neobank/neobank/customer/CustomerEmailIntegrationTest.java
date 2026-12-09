@@ -18,6 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.UUID;
 
 import static com.neobank.neobank.support.TestFixtures.csrf;
+import static com.neobank.neobank.support.TestFixtures.signUp;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -45,7 +46,7 @@ class CustomerEmailIntegrationTest {
         email = "jose-" + id + "@example.com";
         accentedEmail = "josé-" + id + "@example.com";
 
-        register(email).andExpect(status().isCreated());
+        signUp(mockMvc, objectMapper, email, PASSWORD);
     }
 
     @Test

@@ -3,7 +3,6 @@ package com.neobank.neobank.customer;
 import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
 import com.neobank.neobank.customer.dto.ChangePasswordRequest;
-import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
 import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
 import jakarta.servlet.http.Cookie;
@@ -22,6 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.UUID;
 
+import static com.neobank.neobank.support.TestFixtures.signUp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -57,10 +57,7 @@ class ChangePasswordIntegrationTest {
     void setUp() throws Exception {
         email = "password-" + UUID.randomUUID() + "@example.com";
 
-        mockMvc.perform(withCsrf(post("/api/customers"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new RegisterCustomerRequest(email, PASSWORD, "Ada Lovelace"))))
-                .andExpect(status().isCreated());
+        signUp(mockMvc, objectMapper, email, PASSWORD);
     }
 
     @Test

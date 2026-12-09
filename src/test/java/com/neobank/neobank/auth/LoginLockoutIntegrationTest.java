@@ -2,7 +2,6 @@ package com.neobank.neobank.auth;
 
 import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.customer.CustomerRepository;
-import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
 import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +28,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static com.neobank.neobank.support.TestFixtures.csrf;
+import static com.neobank.neobank.support.TestFixtures.signUp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atMost;
@@ -69,10 +69,7 @@ class LoginLockoutIntegrationTest {
     void setUp() throws Exception {
         email = "lockout-" + UUID.randomUUID() + "@example.com";
 
-        mockMvc.perform(post("/api/customers").with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new RegisterCustomerRequest(email, PASSWORD, "Ada Lovelace"))))
-                .andExpect(status().isCreated());
+        signUp(mockMvc, objectMapper, email, PASSWORD);
     }
 
     @Test

@@ -11,7 +11,6 @@ import com.neobank.neobank.card.payment.CardPurchaseDetailsRepository;
 import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
 import com.neobank.neobank.customer.CustomerRepository;
-import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountRepository;
@@ -38,7 +37,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.Optional;
 
-import static com.neobank.neobank.support.TestFixtures.csrf;
+import static com.neobank.neobank.support.TestFixtures.signUp;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -121,7 +120,7 @@ class AccountIntegrationTest {
     @Test
     void authenticatedCustomerCanCreateAndRetrieveAccount() throws Exception {
         String email = "customer@example.com";
-        String accessToken = registerAndLogin(email, "raw-password-123", "Ada Lovelace");
+        String accessToken = registerAndLogin(email, "raw-password-123");
 
         CreateAccountRequest createAccountRequest = new CreateAccountRequest(
                 "Private Account",
@@ -230,7 +229,7 @@ class AccountIntegrationTest {
     @Test
     void customerCannotRetrieveAnotherCustomersAccount() throws Exception {
         String customer1Email = "customer1@example.com";
-        String customer1AccessToken = registerAndLogin(customer1Email, "raw-password-123", "Ada Lovelace");
+        String customer1AccessToken = registerAndLogin(customer1Email, "raw-password-123");
 
         CreateAccountRequest customer1CreateAccountRequest = new CreateAccountRequest(
                 "Private Account",
@@ -242,7 +241,7 @@ class AccountIntegrationTest {
         String accountNumber = customer1AccountResponse.accountNumber();
 
         String customer2Email = "customer2@example.com";
-        String customer2AccessToken = registerAndLogin(customer2Email, "raw-password-321", "Lovelace Ada");
+        String customer2AccessToken = registerAndLogin(customer2Email, "raw-password-321");
 
         assertThat(customerRepository.count())
                 .isEqualTo(2);
@@ -292,7 +291,7 @@ class AccountIntegrationTest {
     @Test
     void customerCanLogInAndUseTheirAccountsWithDifferentlyCasedEmail() throws Exception {
         String email = "customer@example.com";
-        createAccount(registerAndLogin(email, "raw-password-123", "Ada Lovelace"), new CreateAccountRequest(
+        createAccount(registerAndLogin(email, "raw-password-123"), new CreateAccountRequest(
                 "Private Account",
                 AccountType.CURRENT,
                 CurrencyCode.TRY
@@ -312,29 +311,10 @@ class AccountIntegrationTest {
                 .andExpect(jsonPath("$.size()").value(1));
     }
 
-    private String registerAndLogin(String email, String password, String fullName) throws Exception {
-        RegisterCustomerRequest registerRequest = new RegisterCustomerRequest(
-                email,
-                password,
-                fullName
-        );
+    private String registerAndLogin(String email, String password) throws Exception {
+        signUp(mockMvc, objectMapper, email, password);
 
-        mockMvc.perform(post("/api/customers")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(registerRequest)).with(csrf()))
-                .andExpect(status().isCreated())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.email").value(registerRequest.email()))
-                .andExpect(jsonPath("$.fullName").value(registerRequest.fullName()))
-                .andExpect(jsonPath("$.createdAt").exists())
-                .andExpect(jsonPath("$.password").doesNotHaveJsonPath())
-                .andExpect(jsonPath("$.passwordHash").doesNotHaveJsonPath())
-                .andExpect(content().string(not(containsString(registerRequest.password()))));
-
-        LoginRequest loginRequest = new LoginRequest(
-                registerRequest.email(),
-                registerRequest.password()
-        );
+        LoginRequest loginRequest = new LoginRequest(email, password);
 
         MvcResult mvcLoginResult = mockMvc.perform(post("/api/auth/token")
                         .contentType(MediaType.APPLICATION_JSON)

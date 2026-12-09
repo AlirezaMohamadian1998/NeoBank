@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.util.UUID;
 
 import static com.neobank.neobank.support.TestFixtures.csrf;
+import static com.neobank.neobank.support.TestFixtures.signUp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -59,10 +60,7 @@ class IpRateLimitIntegrationTest {
         redisTemplate.delete(redisTemplate.keys("ip-rate:*"));
         email = "rate-limit-" + UUID.randomUUID() + "@example.com";
 
-        mockMvc.perform(post("/api/customers").with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new RegisterCustomerRequest(email, PASSWORD, "Ada Lovelace"))))
-                .andExpect(status().isCreated());
+        signUp(mockMvc, objectMapper, email, PASSWORD);
     }
 
     @Test
