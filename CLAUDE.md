@@ -19,7 +19,7 @@ The spring-boot-template plugin's rules don't apply where they contradict this l
 - **No framework-independent domain layer and no service interfaces.** JPA entities carry their own domain logic; services are plain classes.
 - **Tests use descriptive method names** (`repaymentOverTheOutstandingBalanceIsRejected`) without `@DisplayName` or Given/When/Then comments. No coverage target: add tests that are valuable, not tests that just raise coverage.
 - **Auditing is timestamps only**, from the `Clock` bean. No `createdBy`/`updatedBy` or `AuditorAware`.
-- **POST returns 201 without a `Location` header** (an FX rate lock returns 200).
+- **POST returns 201 without a `Location` header** (an FX rate lock returns 200; starting signup and requesting a password reset return 202 with no body, the same for every email).
 - **Indexes are prefixed `idx_`**, not `ix_`.
 - **Auth has two filter chains:** cookie sessions in Redis with SPA-style CSRF for the web app, and a stateless bearer JWT for requests with an `Authorization: Bearer` header (issued by `POST /api/auth/token`). No refresh tokens, CORS or `@PreAuthorize`. Controllers take the customer email from `Principal`, and ownership is checked in queries by that email.
 - **`@Version` is internal.** Responses don't return it and requests don't send it. Version conflicts are retried with `@Retryable`, not returned to the client as 409.
