@@ -26,6 +26,12 @@ _Avoid_: Recovery link, reset token
 A customer's sign-in and password checks being refused for a while after too many wrong passwords, even with the right one.
 _Avoid_: Account lock, lock, block, freeze
 
+### Cards
+
+**Block**:
+Ending a lost or stolen card for good: a blocked card can't be used or unblocked and its spending limits can't be changed; it can only be closed.
+_Avoid_: Freeze, cancel, lock
+
 ### Card payments
 
 **Purchase**:
@@ -70,6 +76,28 @@ _Avoid_: Spendable balance, free balance
 On a credit account, the credit limit minus the Ledger balance and active Holds.
 _Avoid_: Remaining limit, open-to-buy
 
+### Credit cards
+
+**Repayment**:
+The customer paying money into a credit card to reduce what they owe; on a Loan, the customer paying an Installment themselves instead of waiting for Collection.
+_Avoid_: Payment (alone), top-up
+
+**Payout**:
+The bank paying a credit card's whole credit balance, money the customer has overpaid, out to a Deposit Account.
+_Avoid_: Refund, withdrawal, Payoff
+
+**Payoff**:
+The customer paying everything owed on a credit card or Loan at once, at the amount of a Payoff Quote.
+_Avoid_: Settlement, early repayment, Payout
+
+**Payoff Quote**:
+The amount needed for a Payoff, valid for a short time.
+_Avoid_: Settlement quote, payoff amount
+
+**Late Fee**:
+A one-off charge when a credit card statement's minimum payment, or a Loan Installment, is missed.
+_Avoid_: Penalty, overdue charge
+
 ### Deposit accounts
 
 **Deposit Account**:
@@ -78,7 +106,7 @@ _Avoid_: Account (alone), customer account
 
 **Freeze**:
 The owner stopping money from leaving a card or Deposit Account until they unfreeze it; a frozen Deposit Account still takes money in and its Accrued Interest keeps growing.
-_Avoid_: Block, lock, suspension
+_Avoid_: Lock, suspension
 
 **Closing**:
 The owner ending a Deposit Account for good, after its money is paid out to a Payout Account.
@@ -129,3 +157,24 @@ _Avoid_: Pending interest, unpaid interest
 **Interest Payment**:
 The monthly posting of a period's Savings Interest into the Savings Account, with its per-Tier breakdown.
 _Avoid_: Interest payout, interest credit
+
+### Loans
+
+**Loan**:
+Money lent once at Disbursement and paid back in fixed Installments.
+
+**Disbursement**:
+The loan amount being paid into the customer's Current Account.
+_Avoid_: Payout, drawdown
+
+**Installment**:
+One scheduled payment of a Loan, with fixed principal and interest parts.
+_Avoid_: EMI, payment
+
+**Collection**:
+The bank debiting a due Installment from the Loan's repayment account automatically.
+_Avoid_: Direct debit, auto-pay
+
+**Overdue Installment**:
+An Installment that is past its due date and not fully paid.
+_Avoid_: Late installment, missed payment
