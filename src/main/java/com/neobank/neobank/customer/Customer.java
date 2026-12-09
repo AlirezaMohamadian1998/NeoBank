@@ -6,6 +6,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import lombok.*;
 
+import java.util.Locale;
+
 @Entity
 @Getter
 @Table(name = "customers")
@@ -33,11 +35,8 @@ public class Customer extends BaseEntity {
             throw new IllegalArgumentException("Full name cannot be empty");
         }
 
-        email = email.toLowerCase();
-        email = email.trim();
-        fullName = fullName.trim();
-
-        return new Customer(email, passwordHash, fullName);
+        // Locale.ROOT: under a Turkish default locale, "I" would lowercase to a dotless "ı"
+        return new Customer(email.trim().toLowerCase(Locale.ROOT), passwordHash, fullName.trim());
     }
 
     public void changePassword(String newPasswordHash) {
