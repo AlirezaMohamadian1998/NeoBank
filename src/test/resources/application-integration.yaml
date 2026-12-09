@@ -2,9 +2,15 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
+  # Replaced by the Mailpit container's address; Boot's mail condition reads it before the container starts
+  mail:
+    host: localhost
 
 scheduling:
   enabled: false
+
+mail:
+  frontend-base-url: http://localhost:5173
 
 security:
   jwt:
@@ -14,6 +20,8 @@ security:
     login:
       max-requests: 1000000
     registration:
+      max-requests: 1000000
+    password-reset:
       max-requests: 1000000
 
 fx:

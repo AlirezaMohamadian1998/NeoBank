@@ -1,7 +1,11 @@
 package com.neobank.neobank.auth;
 
+import com.neobank.neobank.auth.dto.ForgotPasswordRequest;
 import com.neobank.neobank.auth.dto.LoginRequest;
-import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
+import com.neobank.neobank.auth.dto.ResetPasswordRequest;
+import com.neobank.neobank.customer.dto.CompleteSignupRequest;
+import com.neobank.neobank.customer.dto.StartSignupRequest;
+import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,14 +19,16 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.util.UUID;
 
+import static com.neobank.neobank.support.TestFixtures.csrf;
+import static com.neobank.neobank.support.TestFixtures.signUp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -30,7 +36,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "security.ip-rate-limit.login.max-requests=3",
-        "security.ip-rate-limit.registration.max-requests=3"
+        "security.ip-rate-limit.registration.max-requests=3",
+        "security.ip-rate-limit.password-reset.max-requests=3"
 })
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
@@ -50,6 +57,9 @@ class IpRateLimitIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Autowired
+    private MailpitClient mailpit;
+
+    @Autowired
     private StringRedisTemplate redisTemplate;
 
     private String email;
@@ -59,10 +69,7 @@ class IpRateLimitIntegrationTest {
         redisTemplate.delete(redisTemplate.keys("ip-rate:*"));
         email = "rate-limit-" + UUID.randomUUID() + "@example.com";
 
-        mockMvc.perform(post("/api/customers").with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new RegisterCustomerRequest(email, PASSWORD, "Ada Lovelace"))))
-                .andExpect(status().isCreated());
+        signUp(mockMvc, objectMapper, mailpit, email, PASSWORD);
     }
 
     @Test
@@ -147,25 +154,77 @@ class IpRateLimitIntegrationTest {
     @Test
     void aRegistrationOverTheLimitIsRejected() throws Exception {
         for (int i = 0; i < 3; i++) {
-            register(IP).andExpect(status().isCreated());
+            register(IP).andExpect(status().isAccepted());
         }
 
         register(IP)
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
                 .andExpect(jsonPath("$.instance").value("/api/customers"));
-        register(OTHER_IP).andExpect(status().isCreated());
+        register(OTHER_IP).andExpect(status().isAccepted());
     }
 
     @Test
     void registrationsAndLoginsHaveSeparateCounters() throws Exception {
         for (int i = 0; i < 3; i++) {
-            register(IP).andExpect(status().isCreated());
+            register(IP).andExpect(status().isAccepted());
         }
 
         for (int i = 0; i < 3; i++) {
             login("/api/auth/login", IP, PASSWORD).andExpect(status().isNoContent());
         }
+    }
+
+    @Test
+    void signupCompletionsCountTowardsTheRegistrationLimit() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            completeSignup(IP).andExpect(status().isBadRequest());
+        }
+
+        completeSignup(IP).andExpect(status().isTooManyRequests());
+        register(IP).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void passwordResetRequestsAndResetsShareALimitSeparateFromLogins() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            requestReset(IP).andExpect(status().isAccepted());
+        }
+        resetPassword(IP).andExpect(status().isBadRequest());
+
+        requestReset(IP)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
+        resetPassword(IP).andExpect(status().isTooManyRequests());
+        login("/api/auth/login", IP, PASSWORD).andExpect(status().isNoContent());
+    }
+
+    private ResultActions completeSignup(String clientIp) throws Exception {
+        return mockMvc.perform(post("/api/customers/signup-completion").with(csrf())
+                .with(remoteAddress(clientIp))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new CompleteSignupRequest("unknown-token", PASSWORD, "Ada Lovelace"))));
+    }
+
+    private ResultActions requestReset(String clientIp) throws Exception {
+        return mockMvc.perform(post("/api/auth/password-reset-requests").with(csrf())
+                .with(remoteAddress(clientIp))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new ForgotPasswordRequest("unknown-" + UUID.randomUUID() + "@example.com"))));
+    }
+
+    private ResultActions resetPassword(String clientIp) throws Exception {
+        return mockMvc.perform(post("/api/auth/password-reset").with(csrf())
+                .with(remoteAddress(clientIp))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new ResetPasswordRequest("unknown-token", PASSWORD))));
+    }
+
+    private static RequestPostProcessor remoteAddress(String clientIp) {
+        return request -> {
+            request.setRemoteAddr(clientIp);
+            return request;
+        };
     }
 
     private ResultActions register(String clientIp) throws Exception {
@@ -176,7 +235,7 @@ class IpRateLimitIntegrationTest {
                 })
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(
-                        new RegisterCustomerRequest("rate-limit-" + UUID.randomUUID() + "@example.com", PASSWORD, "Ada Lovelace"))));
+                        new StartSignupRequest("rate-limit-" + UUID.randomUUID() + "@example.com"))));
     }
 
     private ResultActions login(String endpoint, String clientIp, String password) throws Exception {

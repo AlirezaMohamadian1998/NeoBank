@@ -4,6 +4,7 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import java.sql.SQLException;
 import com.neobank.neobank.account.AccountNotFoundException;
+import com.neobank.neobank.auth.InvalidResetLinkException;
 import com.neobank.neobank.auth.SessionNotFoundException;
 import com.neobank.neobank.auth.TooManyRequestsException;
 import com.neobank.neobank.card.CardExpiredException;
@@ -35,6 +36,7 @@ import com.neobank.neobank.creditaccount.NothingToPayOutException;
 import com.neobank.neobank.creditaccount.RepaymentExceedsBalanceException;
 import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.IncorrectCurrentPasswordException;
+import com.neobank.neobank.customer.InvalidSignupLinkException;
 import com.neobank.neobank.customer.SamePasswordException;
 import com.neobank.neobank.customer.TooManyPasswordAttemptsException;
 import com.neobank.neobank.customer.EmailAlreadyRegisteredException;
@@ -110,6 +112,7 @@ class GlobalExceptionHandlerTest {
         return Stream.of(
                 Arguments.of(new AccountNotFoundException("detail"), HttpStatus.NOT_FOUND, "Account not found"),
                 Arguments.of(new SessionNotFoundException("detail"), HttpStatus.NOT_FOUND, "Session not found"),
+                Arguments.of(new InvalidResetLinkException("detail"), HttpStatus.BAD_REQUEST, "Invalid reset link"),
                 Arguments.of(new CardExpiredException("detail"), HttpStatus.CONFLICT, "Card expired"),
                 Arguments.of(new CardNotFoundException("detail"), HttpStatus.NOT_FOUND, "Card not found"),
                 Arguments.of(new InvalidCardStatusTransitionException("detail"), HttpStatus.CONFLICT, "Invalid card status transition"),
@@ -138,6 +141,7 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new RepaymentExceedsBalanceException("detail"), HttpStatus.CONFLICT, "Repayment exceeds balance"),
                 Arguments.of(new CustomerNotFoundException("detail"), HttpStatus.NOT_FOUND, "Customer not found"),
                 Arguments.of(new IncorrectCurrentPasswordException("detail"), HttpStatus.BAD_REQUEST, "Incorrect current password"),
+                Arguments.of(new InvalidSignupLinkException("detail"), HttpStatus.BAD_REQUEST, "Invalid signup link"),
                 Arguments.of(new SamePasswordException("detail"), HttpStatus.BAD_REQUEST, "Same password"),
                 Arguments.of(new TooManyPasswordAttemptsException("detail"), HttpStatus.TOO_MANY_REQUESTS, "Too many password attempts"),
                 Arguments.of(new TooManyRequestsException(30), HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),

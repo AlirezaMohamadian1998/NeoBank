@@ -2,7 +2,8 @@ package com.neobank.neobank.auth;
 
 import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
-import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
+import com.neobank.neobank.customer.dto.StartSignupRequest;
+import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +27,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 
+import static com.neobank.neobank.support.TestFixtures.signUp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -54,6 +56,9 @@ class AuthSessionIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Autowired
+    private MailpitClient mailpit;
+
+    @Autowired
     private StringRedisTemplate redisTemplate;
 
     @Autowired
@@ -70,7 +75,7 @@ class AuthSessionIntegrationTest {
     @BeforeEach
     void setUp() throws Exception {
         email = "session-" + UUID.randomUUID() + "@example.com";
-        register(email);
+        signUp(mockMvc, objectMapper, mailpit, email, PASSWORD);
     }
 
     @Test
@@ -111,7 +116,7 @@ class AuthSessionIntegrationTest {
         mockMvc.perform(post("/api/customers")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new RegisterCustomerRequest("other-" + email, PASSWORD, "Grace Hopper"))))
+                                new StartSignupRequest("other-" + email))))
                 .andExpect(status().isForbidden());
     }
 
@@ -231,7 +236,7 @@ class AuthSessionIntegrationTest {
     @Test
     void sessionListLeavesOutOtherCustomersSessions() throws Exception {
         String otherEmail = "other-" + email;
-        register(otherEmail);
+        signUp(mockMvc, objectMapper, mailpit, otherEmail, PASSWORD);
         loginAs(otherEmail, "Safari");
 
         mockMvc.perform(get("/api/auth/sessions").cookie(loginAs(email, "Firefox")))
@@ -314,7 +319,7 @@ class AuthSessionIntegrationTest {
     @Test
     void revokingAnotherCustomersSessionIsNotFound() throws Exception {
         String otherEmail = "other-" + email;
-        register(otherEmail);
+        signUp(mockMvc, objectMapper, mailpit, otherEmail, PASSWORD);
         Cookie otherCustomersSession = loginAs(otherEmail, "Safari");
         Cookie csrf = fetchCsrfCookie();
         Cookie current = login(csrf);
@@ -476,13 +481,6 @@ class AuthSessionIntegrationTest {
 
         mockMvc.perform(get("/api/customers/me").cookie(session))
                 .andExpect(status().isOk());
-    }
-
-    private void register(String customerEmail) throws Exception {
-        mockMvc.perform(withCsrf(post("/api/customers"), fetchCsrfCookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new RegisterCustomerRequest(customerEmail, PASSWORD, "Ada Lovelace"))))
-                .andExpect(status().isCreated());
     }
 
     private Cookie loginAs(String customerEmail, String userAgent) throws Exception {

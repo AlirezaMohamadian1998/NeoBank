@@ -3,7 +3,7 @@ package com.neobank.neobank.customer;
 import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
 import com.neobank.neobank.customer.dto.ChangePasswordRequest;
-import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
+import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.UUID;
 
+import static com.neobank.neobank.support.TestFixtures.signUp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -47,16 +48,16 @@ class ChangePasswordIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private MailpitClient mailpit;
+
     private String email;
 
     @BeforeEach
     void setUp() throws Exception {
         email = "password-" + UUID.randomUUID() + "@example.com";
 
-        mockMvc.perform(withCsrf(post("/api/customers"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new RegisterCustomerRequest(email, PASSWORD, "Ada Lovelace"))))
-                .andExpect(status().isCreated());
+        signUp(mockMvc, objectMapper, mailpit, email, PASSWORD);
     }
 
     @Test
@@ -137,6 +138,30 @@ class ChangePasswordIntegrationTest {
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/customers/me").header("Authorization", "Bearer " + laterToken))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void changingThePasswordMailsTheCustomer() throws Exception {
+        changePassword(new ChangePasswordRequest(PASSWORD, NEW_PASSWORD), login(PASSWORD))
+                .andExpect(status().isNoContent());
+
+        assertThat(mailpit.subjectsSentTo(email)).first().isEqualTo("Your password was changed");
+    }
+
+    @Test
+    void aFailedPasswordChangedMailStillChangesThePassword() throws Exception {
+        Cookie session = login(PASSWORD);
+
+        mailpit.rejectDeliveries();
+        try {
+            changePassword(new ChangePasswordRequest(PASSWORD, NEW_PASSWORD), session)
+                    .andExpect(status().isNoContent());
+        } finally {
+            mailpit.restoreDeliveries();
+        }
+
+        assertThat(mailpit.subjectsSentTo(email)).doesNotContain("Your password was changed");
+        loginRequest(NEW_PASSWORD).andExpect(status().isNoContent());
     }
 
     @Test

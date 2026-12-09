@@ -4,7 +4,9 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 
 ## Current features
 
-- Customer registration, cookie session login for the web app and bearer token login for API clients, with CSRF protection, a temporary lock after repeated failed logins, and per-IP rate limits on login and registration
+- Email-first signup: a customer first proves they own the address through a single-use link, and only then chooses a name and password. The answer never reveals whether an email is already a customer
+- Forgotten passwords reset through a single-use, short-lived email link, and an email to the customer whenever the password changes
+- Cookie session login for the web app and bearer token login for API clients, with CSRF protection, a temporary lock after repeated failed logins, per-IP rate limits on login, signup, and password resets, and a per-address cooldown on signup and reset emails
 - Account security self-service: a list of the customer's active sessions, ending one of them or all others, at most five sessions per customer, and password changes that end the other sessions and every earlier bearer token
 - Current and savings accounts in TRY, USD, EUR, and GBP
 - Savings accounts that earn tiered interest on each day's balance above a minimum, paid monthly by a daily scheduled job, with the accrued interest and its breakdown on the account and the bank's rates per currency
@@ -78,6 +80,7 @@ NeoBank is a Spring Boot monolith organized by feature.
 - Java 21 and Spring Boot 4
 - Spring MVC, Spring Security, OAuth2 Resource Server, and JWT
 - Spring Session and Redis
+- Spring Mail, with Mailpit as the local mail server
 - Spring Data JPA and Hibernate
 - MySQL and Flyway
 - Spring `RestClient` and Open Exchange Rates
@@ -101,13 +104,15 @@ JWT_SECRET=<Base64-encoded secret of at least 32 bytes>
 OPEN_EXCHANGE_RATES_APP_ID=<your app id>
 ```
 
-Start MySQL and Redis:
+Start MySQL, Redis, and Mailpit:
 
 ```bash
 docker compose up -d
 ```
 
-Redis keeps the login sessions, the failed-login counters, the per-IP rate-limit counters, the password versions, FX rate locks, payoff quotes, and the scheduled job locks, with append-only persistence so they survive a Redis restart. Sessions are indexed by customer so they can be listed and ended; for that, Spring Session turns on Redis keyspace notifications at startup. A managed Redis that refuses the `CONFIG` command needs `notify-keyspace-events` set to `Egx` on the server and `spring.session.data.redis.configure-action: none` in the app. The local profile connects to `localhost:6379` with the compose password `redis-local`. Other environments set `REDIS_HOST`, `REDIS_PORT` (default 6379), and `REDIS_PASSWORD`; set `REDIS_PASSWORD` before `docker compose up` to change the compose password.
+Redis keeps the login sessions, the failed-login counters, the per-IP rate-limit counters, the password versions, the signup and password-reset links and the mail cooldowns, FX rate locks, payoff quotes, and the scheduled job locks, with append-only persistence so they survive a Redis restart. Sessions are indexed by customer so they can be listed and ended; for that, Spring Session turns on Redis keyspace notifications at startup. A managed Redis that refuses the `CONFIG` command needs `notify-keyspace-events` set to `Egx` on the server and `spring.session.data.redis.configure-action: none` in the app. The local profile connects to `localhost:6379` with the compose password `redis-local`. Other environments set `REDIS_HOST`, `REDIS_PORT` (default 6379), and `REDIS_PASSWORD`; set `REDIS_PASSWORD` before `docker compose up` to change the compose password.
+
+Mailpit catches every email the app sends; read them at http://localhost:8025. The local profile sends to `localhost:1025` and builds links to a web app at `http://localhost:5173`. Other environments set `MAIL_HOST`, `MAIL_PORT` (default 587), `MAIL_FROM` (default `no-reply@neobank.example`), and `FRONTEND_BASE_URL`, the web app address that email links open.
 
 Run the application with the local profile:
 
@@ -121,8 +126,8 @@ On Windows, use `mvnw.cmd` instead of `bash mvnw`.
 
 | Area | Endpoint examples |
 |---|---|
-| Customers | `POST /api/customers`, `GET /api/customers/me` |
-| Authentication | `GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/token` |
+| Customers | `POST /api/customers`, `POST /api/customers/signup-completion`, `GET /api/customers/me`, `PUT /api/customers/me/password` |
+| Authentication | `GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/token`, `POST /api/auth/password-reset-requests`, `POST /api/auth/password-reset` |
 | Accounts | `POST /api/accounts`, `GET /api/accounts`, `GET /api/accounts/{accountNumber}` |
 | Account lifecycle | `POST /api/accounts/{accountNumber}/freeze`, `POST .../unfreeze`, `POST .../close` |
 | Deposits | `POST /api/accounts/{accountNumber}/deposits` |
@@ -158,11 +163,24 @@ There are two ways to log in, each with its own Spring Security filter chain (se
 
 - **Web app: cookie session.** `POST /api/auth/login` with `email` and `password` returns `204 No Content` and a `NEOBANK_SESSION` cookie (HttpOnly, Secure, SameSite=Lax). The session lives in Redis and ends after 15 minutes without a request, or at `POST /api/auth/logout`, which returns `204`. Logging in replaces any earlier session and CSRF token. A customer can have up to five sessions at once (see [Sessions](#sessions)).
 - **API clients (Postman, scripts): bearer token.** `POST /api/auth/token` with the same body returns a JWT (`accessToken`, `tokenType`, `expiresIn`). Send it as `Authorization: Bearer <token>`. It expires after 15 minutes. Only a password change ends it earlier.
-- A request with an `Authorization: Bearer` header goes to the token chain, which is stateless and needs no CSRF token. Every other request, including registration and login, goes to the session chain.
+- A request with an `Authorization: Bearer` header goes to the token chain, which is stateless and needs no CSRF token. Every other request, including signup, password resets, and login, goes to the session chain.
 - On the session chain, every `POST`, `PUT`, `PATCH`, and `DELETE` needs a CSRF token. `GET /api/auth/csrf` returns `204` and sets an `XSRF-TOKEN` cookie; send its value back in the `X-XSRF-TOKEN` header. Without it the request gets `403 Forbidden`.
 - Without a valid session or token, a protected endpoint returns `401 Unauthorized`.
 
-With Postman: call `GET /api/auth/csrf` once and register with the `X-XSRF-TOKEN` header, then use `POST /api/auth/token` and the bearer token for everything else.
+With Postman: call `GET /api/auth/csrf` once and sign up with the `X-XSRF-TOKEN` header, then use `POST /api/auth/token` and the bearer token for everything else.
+
+#### Signing up
+
+Signup is email first (see [ADR 0003](docs/adr/0003-email-first-signup.md)):
+
+1. `POST /api/customers` with `email` returns `202 Accepted` with no body, whatever the email. A new address gets a "Finish signing up" email with a link to `{FRONTEND_BASE_URL}/signup/complete?token=...`. An address that is already a customer gets a "Someone tried to sign up with your email" notice instead, so the answer never reveals who is a customer.
+2. The web app posts the token from the link to `POST /api/customers/signup-completion` with `token`, `password` (12 to 128 characters), and `fullName`. It returns `201 Created` with the customer. The customer then logs in as usual; completing signup doesn't log in.
+
+- The email comes from the link, never from the request, so only whoever reads that inbox can finish the signup. Until then no customer exists.
+- A link works once and for 24 hours (`signup.link-ttl`). An unknown, used, or expired link gets `400 Bad Request` (`Invalid signup link`); a request that fails validation leaves the link usable.
+- Asking again sends a new link; every unused link keeps working until one of them completes the signup, after which the others get `409 Conflict`.
+- Emails are trimmed and lowercased with a locale-independent rule, so a Turkish system locale doesn't turn `I` into a dotless `ı`.
+- If the email can't be sent, the request gets `500` and can simply be retried.
 
 #### Failed logins
 
@@ -173,7 +191,8 @@ With Postman: call `GET /api/auth/csrf` once and register with the `X-XSRF-TOKEN
 
 #### Rate limits per IP address
 
-- Session and token logins share one limit of 20 requests per minute per IP address (`security.ip-rate-limit.login`). Registration has its own limit of 10 requests per hour (`security.ip-rate-limit.registration`). Each counter lives in Redis.
+- Session and token logins share one limit of 20 requests per minute per IP address (`security.ip-rate-limit.login`). Signup, starting and completing alike, has its own limit of 10 requests per hour (`security.ip-rate-limit.registration`), and the two password-reset endpoints share another of 10 per hour (`security.ip-rate-limit.password-reset`). Each counter lives in Redis.
+- An email address gets at most one signup email and one reset email every two minutes (`mail.cooldown`), however many addresses the requests come from. A request inside the cooldown gets the same `202` but sends nothing. A failed send doesn't start the cooldown, so a retry after a `500` sends at once.
 - Every request counts, successful or malformed ones too. The window starts with the first request and refused requests don't extend it.
 - A request over the limit gets `429 Too Many Requests` with a `Retry-After` header (seconds until the window ends) and never reaches the password check, so it doesn't count toward the failed-login lock.
 - IPv6 addresses are counted per `/64` network, since one customer usually controls a whole `/64`.
@@ -191,12 +210,21 @@ With Postman: call `GET /api/auth/csrf` once and register with the `X-XSRF-TOKEN
 
 `PUT /api/customers/me/password` with `currentPassword` and `newPassword` returns `204`.
 
-- The new password follows the registration rules (12 to 128 characters) and must differ from the current one, otherwise `400`.
+- The new password follows the signup rules (12 to 128 characters) and must differ from the current one, otherwise `400`.
 - A wrong current password gets `400` and counts as a failed login, so a stolen session can't be used to guess the password. Once the account is locked, the change gets `429 Too Many Requests` even with the right password; the customer stays signed in.
 - A successful change resets the failed-login count, ends every other session, and moves the current session to a new id. From a bearer request it ends every session.
 - Bearer tokens issued before the change stop working at once, including the token that made the change; a bearer client asks for a new token with the new password.
 - How it works: each customer has a password version in Redis, raised by every change. A session and a token carry the version from their login, and a request whose version is behind gets `401` (the session is ended). Logins read the version before checking the password, so a login racing a change ends up behind too. Sessions and tokens from before versions existed count as version 0.
 - Ending a single bearer token, for example at logout, needs refresh tokens or a deny list, which aren't built yet.
+- The customer gets a "Your password was changed" email. If it can't be sent, the change still stands; the failure is only logged.
+
+#### Forgotten passwords
+
+1. `POST /api/auth/password-reset-requests` with `email` returns `202 Accepted` with no body, whatever the email. Only an existing customer gets a "Reset your NeoBank password" email with a link to `{FRONTEND_BASE_URL}/reset-password?token=...`.
+2. The web app posts the token to `POST /api/auth/password-reset` with `token` and `newPassword`. It returns `204 No Content`.
+
+- A link works once and for 30 minutes (`password-reset.link-ttl`). It also stops working as soon as the password changes in any other way, by a change or another reset, since it carries the password version it was sent with. A link that doesn't work gets `400 Bad Request` (`Invalid reset link`); a request that fails validation leaves it usable.
+- A reset ends every session and every bearer token, clears the failed-login lock, and sends the "Your password was changed" email. The new password may be the same as the old one, since the customer doesn't know it.
 
 ### Accounts
 
@@ -648,7 +676,11 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 - A loan can be paid one period ahead or paid off in full, but not partly paid off.
 - Penalty interest uses a 365-day year, also in leap years.
 - A loan's rate depends only on its currency and term, not on the customer.
-- A failed loan collection isn't reported to the customer; there are no email or app notifications.
+- A failed loan collection isn't reported to the customer; the only emails so far are the signup, password-reset, and password-changed ones, and there are no app notifications.
+- Emails are sent while the request waits. A password-reset request for an existing customer therefore takes longer than one for an unknown email, which can reveal who is a customer to someone measuring response times; the per-IP limit and the mail cooldown only slow this down.
+- Two reset links for one customer used at the same instant can both pass the password-version check, and the later reset wins. The mail cooldown keeps such links at least two minutes apart.
+- Signup and reset links live only in Redis. If Redis loses its data, unused links stop working and the customer asks for a new one.
+- The SMTP connection has no username, password, or TLS settings yet; a real mail provider needs them.
 - Savings interest is paid gross: no withholding tax.
 - The FX clearing balances are not revalued and no FX profit or loss is booked: rounding and rate changes, such as a refund at a worse rate than its purchase, simply stay in the clearing balances. Cross-currency transactions from before the clearing accounts existed keep their two entries.
 - Savings rates are per currency, not per customer or account, and time deposits aren't supported.
@@ -658,7 +690,7 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 
 ## Tests
 
-The test suite includes domain and service tests, controller tests, REST-client tests, MySQL and Redis integration tests for session login, logout, CSRF, the failed-login lock (including parallel logins) and the per-IP rate limits and for the FX rate lock and payoff quote caches, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists.
+The test suite includes domain and service tests, controller tests, REST-client tests, MySQL, Redis, and Mailpit integration tests for signup, password resets, password-changed emails and the mail cooldown (including failed sends, through Mailpit's chaos mode), session login, logout, CSRF, the failed-login lock (including parallel logins) and the per-IP rate limits and for the FX rate lock and payoff quote caches, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists.
 
 ```bash
 bash mvnw test
