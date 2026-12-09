@@ -5,6 +5,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import java.sql.SQLException;
 import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.auth.SessionNotFoundException;
+import com.neobank.neobank.auth.TooManyRequestsException;
 import com.neobank.neobank.card.CardExpiredException;
 import com.neobank.neobank.card.CardNotFoundException;
 import com.neobank.neobank.card.InvalidCardStatusTransitionException;
@@ -139,6 +140,7 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new IncorrectCurrentPasswordException("detail"), HttpStatus.BAD_REQUEST, "Incorrect current password"),
                 Arguments.of(new SamePasswordException("detail"), HttpStatus.BAD_REQUEST, "Same password"),
                 Arguments.of(new TooManyPasswordAttemptsException("detail"), HttpStatus.TOO_MANY_REQUESTS, "Too many password attempts"),
+                Arguments.of(new TooManyRequestsException(30), HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),
                 Arguments.of(new EmailAlreadyRegisteredException("detail"), HttpStatus.CONFLICT, "Email already registered"),
                 Arguments.of(new FxProviderUnavailableException("detail"), HttpStatus.SERVICE_UNAVAILABLE, "Fx provider unavailable"),
                 Arguments.of(new FxRateLockUnavailableException("detail"), HttpStatus.CONFLICT, "Fx rate lock unavailable"),

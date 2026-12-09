@@ -1,5 +1,6 @@
 package com.neobank.neobank.shared.exception;
 
+import com.neobank.neobank.auth.TooManyRequestsException;
 import com.neobank.neobank.card.limit.CardDailySpendRaceException;
 import com.neobank.neobank.fx.FxRateLockUnavailableException;
 import com.neobank.neobank.idempotency.IdempotencyKeyRaceException;
@@ -101,6 +102,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         problemDetail.setTitle(ex.getTitle());
 
         return ResponseEntity.status(ex.getStatus()).body(problemDetail);
+    }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ProblemDetail> handleTooManyRequestsException(
+            TooManyRequestsException ex,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity.status(ex.getStatus())
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(handleApiException(ex, request).getBody());
     }
 
     @ExceptionHandler(AuthenticationException.class)

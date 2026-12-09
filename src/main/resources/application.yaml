@@ -45,6 +45,13 @@ security:
   lockout:
     max-failed-attempts: 5
     lock-duration: 15m
+  ip-rate-limit:
+    login:
+      max-requests: 20
+      window: 1m
+    registration:
+      max-requests: 10
+      window: 1h
   session:
     max-per-customer: 5
 fx:

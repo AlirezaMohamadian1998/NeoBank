@@ -4,7 +4,7 @@ NeoBank is a work-in-progress banking backend built as a personal portfolio proj
 
 ## Current features
 
-- Customer registration, cookie session login for the web app and bearer token login for API clients, with CSRF protection and a temporary lock after repeated failed logins
+- Customer registration, cookie session login for the web app and bearer token login for API clients, with CSRF protection, a temporary lock after repeated failed logins, and per-IP rate limits on login and registration
 - Account security self-service: a list of the customer's active sessions, ending one of them or all others, at most five sessions per customer, and password changes that end the other sessions and every earlier bearer token
 - Current and savings accounts in TRY, USD, EUR, and GBP
 - Savings accounts that earn tiered interest on each day's balance above a minimum, paid monthly by a daily scheduled job, with the accrued interest and its breakdown on the account and the bank's rates per currency
@@ -168,6 +168,14 @@ With Postman: call `GET /api/auth/csrf` once and register with the `X-XSRF-TOKEN
 - A locked account gets the same `401` as a wrong password, and unknown emails are never counted, so the answer doesn't reveal which emails have accounts. The web app should therefore show the rule as a fixed notice rather than a count of attempts left.
 - Attempts are counted in Redis before the password is checked, so parallel logins can't get more guesses than the limit.
 - Emails match without regard to case, but accents count: `jose@example.com` and `josé@example.com` are different customers.
+
+#### Rate limits per IP address
+
+- Session and token logins share one limit of 20 requests per minute per IP address (`security.ip-rate-limit.login`). Registration has its own limit of 10 requests per hour (`security.ip-rate-limit.registration`). Each counter lives in Redis.
+- Every request counts, successful or malformed ones too. The window starts with the first request and refused requests don't extend it.
+- A request over the limit gets `429 Too Many Requests` with a `Retry-After` header (seconds until the window ends) and never reaches the password check, so it doesn't count toward the failed-login lock.
+- IPv6 addresses are counted per `/64` network, since one customer usually controls a whole `/64`.
+- A request rejected for a missing CSRF token (`403`) never reaches the rate limit and isn't counted.
 
 #### Sessions
 
@@ -625,7 +633,9 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 - A cross-currency payment keeps the rates of its authorization, even if it is captured days later.
 - Authorizations made before the hold period was changed keep their original `expiresAt`.
 - Bearer tokens can't be revoked or refreshed; they are valid until they expire after 15 minutes.
-- Anyone who knows a customer's email can lock their login for 15 minutes with five wrong passwords. Existing sessions keep working.
+- Anyone who knows a customer's email can lock their login for 15 minutes with five wrong passwords. Existing sessions keep working. The per-IP limit doesn't stop this for one customer (five tries fit easily in it); it only slows locking many customers from one address.
+- The client IP is the connection's address. `X-Forwarded-For` isn't trusted, so behind a proxy or load balancer every request would share the proxy's limit until the trusted proxy is configured.
+- Customers behind one shared address, such as an office network or a mobile carrier, share its limits.
 - The daily card limit resets at midnight UTC for every customer; there is no per-customer time zone.
 - A payment already in progress uses the limits it read. A limit change made at the same moment applies from the next payment.
 - Interest is posted when the job closes the cycle. If the job was down, the catch-up posts it late, though the amounts are the same.
@@ -646,7 +656,7 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 
 ## Tests
 
-The test suite includes domain and service tests, controller tests, REST-client tests, MySQL and Redis integration tests for session login, logout, CSRF and the failed-login lock (including parallel logins) and for the FX rate lock and payoff quote caches, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists.
+The test suite includes domain and service tests, controller tests, REST-client tests, MySQL and Redis integration tests for session login, logout, CSRF, the failed-login lock (including parallel logins) and the per-IP rate limits and for the FX rate lock and payoff quote caches, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists.
 
 ```bash
 bash mvnw test
