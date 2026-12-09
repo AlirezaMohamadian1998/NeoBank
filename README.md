@@ -192,7 +192,7 @@ Signup is email first (see [ADR 0003](docs/adr/0003-email-first-signup.md)):
 #### Rate limits per IP address
 
 - Session and token logins share one limit of 20 requests per minute per IP address (`security.ip-rate-limit.login`). Signup, starting and completing alike, has its own limit of 10 requests per hour (`security.ip-rate-limit.registration`), and the two password-reset endpoints share another of 10 per hour (`security.ip-rate-limit.password-reset`). Each counter lives in Redis.
-- An email address gets at most one signup email and one reset email per minute (`mail.cooldown`), however many addresses the requests come from. A request inside the cooldown gets the same `202` but sends nothing. A failed send doesn't start the cooldown, so a retry after a `500` sends at once.
+- An email address gets at most one signup email and one reset email every two minutes (`mail.cooldown`), however many addresses the requests come from. A request inside the cooldown gets the same `202` but sends nothing. A failed send doesn't start the cooldown, so a retry after a `500` sends at once.
 - Every request counts, successful or malformed ones too. The window starts with the first request and refused requests don't extend it.
 - A request over the limit gets `429 Too Many Requests` with a `Retry-After` header (seconds until the window ends) and never reaches the password check, so it doesn't count toward the failed-login lock.
 - IPv6 addresses are counted per `/64` network, since one customer usually controls a whole `/64`.
@@ -678,7 +678,7 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 - A loan's rate depends only on its currency and term, not on the customer.
 - A failed loan collection isn't reported to the customer; the only emails so far are the signup, password-reset, and password-changed ones, and there are no app notifications.
 - Emails are sent while the request waits. A password-reset request for an existing customer therefore takes longer than one for an unknown email, which can reveal who is a customer to someone measuring response times; the per-IP limit and the mail cooldown only slow this down.
-- Two reset links for one customer used at the same instant can both pass the password-version check, and the later reset wins. The mail cooldown keeps such links at least a minute apart.
+- Two reset links for one customer used at the same instant can both pass the password-version check, and the later reset wins. The mail cooldown keeps such links at least two minutes apart.
 - Signup and reset links live only in Redis. If Redis loses its data, unused links stop working and the customer asks for a new one.
 - The SMTP connection has no username, password, or TLS settings yet; a real mail provider needs them.
 - Savings interest is paid gross: no withholding tax.

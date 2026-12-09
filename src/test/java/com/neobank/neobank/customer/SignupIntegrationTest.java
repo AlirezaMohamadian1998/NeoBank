@@ -3,6 +3,7 @@ package com.neobank.neobank.customer;
 import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.customer.dto.CompleteSignupRequest;
 import com.neobank.neobank.customer.dto.StartSignupRequest;
+import com.neobank.neobank.mail.OutgoingMailProperties;
 import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +51,9 @@ class SignupIntegrationTest {
 
     @Autowired
     private StringRedisTemplate redisTemplate;
+
+    @Autowired
+    private OutgoingMailProperties mailProperties;
 
     @Autowired
     private CustomerRepository customerRepository;
@@ -167,7 +171,7 @@ class SignupIntegrationTest {
                 .andExpect(content().string(""));
 
         assertThat(mailpit.subjectsSentTo(email)).containsExactly(SIGNUP_LINK_SUBJECT);
-        assertThat(redisTemplate.getExpire("mail-cooldown:signup:" + email)).isBetween(1L, 60L);
+        assertThat(redisTemplate.getExpire("mail-cooldown:signup:" + email)).isBetween(1L, mailProperties.cooldown().toSeconds());
     }
 
     @Test

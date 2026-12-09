@@ -36,6 +36,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 import java.util.Optional;
 
 import static com.neobank.neobank.support.TestFixtures.signUp;
@@ -123,7 +124,7 @@ class AccountIntegrationTest {
 
     @Test
     void authenticatedCustomerCanCreateAndRetrieveAccount() throws Exception {
-        String email = "customer@example.com";
+        String email = "customer-" + UUID.randomUUID() + "@example.com";
         String accessToken = registerAndLogin(email, "raw-password-123");
 
         CreateAccountRequest createAccountRequest = new CreateAccountRequest(
@@ -294,7 +295,7 @@ class AccountIntegrationTest {
 
     @Test
     void customerCanLogInAndUseTheirAccountsWithDifferentlyCasedEmail() throws Exception {
-        String email = "customer@example.com";
+        String email = "customer-" + UUID.randomUUID() + "@example.com";
         createAccount(registerAndLogin(email, "raw-password-123"), new CreateAccountRequest(
                 "Private Account",
                 AccountType.CURRENT,
@@ -303,7 +304,7 @@ class AccountIntegrationTest {
 
         MvcResult loginResult = mockMvc.perform(post("/api/auth/token")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new LoginRequest("Customer@Example.COM", "raw-password-123"))))
+                        .content(objectMapper.writeValueAsString(new LoginRequest(email.toUpperCase(), "raw-password-123"))))
                 .andExpect(status().isOk())
                 .andReturn();
 
