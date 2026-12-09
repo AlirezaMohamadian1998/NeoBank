@@ -9,6 +9,10 @@ scheduling:
 security:
   jwt:
     secret: MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE
+  # Every MockMvc request comes from 127.0.0.1
+  ip-rate-limit:
+    login:
+      max-requests: 1000000
 
 fx:
   provider:
