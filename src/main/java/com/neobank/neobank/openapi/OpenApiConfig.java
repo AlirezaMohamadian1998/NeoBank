@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.headers.Header;
 import io.swagger.v3.oas.models.media.Content;
@@ -24,6 +25,7 @@ import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -37,7 +39,7 @@ import java.util.List;
                         A retail bank: Deposit Accounts, debit and credit cards, card payments, loans, savings and FX.
 
                         **Signing in.** API clients get a bearer token from `POST /api/auth/token` and send it as \
-                        `Authorization: Bearer <token>`; a token is valid for 15 minutes. The web app signs in with \
+                        `Authorization: Bearer <token>`; a token is valid for ${security.jwt.access-token-ttl}. The web app signs in with \
                         `POST /api/auth/login`, which sets the `NEOBANK_SESSION` cookie. Requests with the cookie that \
                         change data also need an `X-XSRF-TOKEN` header with the value of the `XSRF-TOKEN` cookie, which \
                         `GET /api/auth/csrf` sets.
@@ -69,7 +71,7 @@ import java.util.List;
         type = SecuritySchemeType.HTTP,
         scheme = "bearer",
         bearerFormat = "JWT",
-        description = "A token from `POST /api/auth/token`, valid for 15 minutes."
+        description = "A token from `POST /api/auth/token`, valid for ${security.jwt.access-token-ttl}."
 )
 @SecurityScheme(
         name = "session",
@@ -86,10 +88,22 @@ public class OpenApiConfig {
     @Bean
     public OpenApiCustomizer sharedApiDocs(
             @Value("${spring.data.web.pageable.max-page-size}") int maxPageSize,
-            IdempotencyProperties idempotencyProperties
+            IdempotencyProperties idempotencyProperties,
+            Environment environment
     ) {
         return openApi -> {
             openApi.getComponents().addSchemas("ProblemDetail", problemDetailSchema());
+            // springdoc fills ${...} in info and operations, but not in security scheme descriptions
+            openApi.getComponents().getSecuritySchemes().values()
+                    .forEach(scheme -> scheme.setDescription(environment.resolvePlaceholders(scheme.getDescription())));
+            // Spring Security's logout filter serves this path, so springdoc can't find it in a controller
+            openApi.getPaths().addPathItem("/api/auth/logout", new PathItem().post(new Operation()
+                    .operationId("logout")
+                    .addTagsItem("Authentication")
+                    .summary("Sign out of the session")
+                    .description("Ends the current session and clears its cookie. A bearer token can't be signed out; it expires.")
+                    .security(List.of())
+                    .responses(new ApiResponses().addApiResponse("204", new ApiResponse().description("Signed out.")))));
 
             openApi.getPaths().forEach((path, pathItem) -> pathItem.readOperationsMap().forEach((method, operation) -> {
                 List<Parameter> parameters = operation.getParameters() == null ? List.of() : operation.getParameters();
@@ -111,6 +125,13 @@ public class OpenApiConfig {
                     }
                 }
 
+                // springdoc gives a declared error the success body of the return type; errors are Problem Details
+                responses.forEach((code, response) -> {
+                    if (code.startsWith("4") || code.startsWith("5")) {
+                        response.setContent(problemContent());
+                    }
+                });
+
                 if (operation.getRequestBody() != null || !parameters.isEmpty()) {
                     responses.putIfAbsent("400", problem("The body or a parameter is invalid. For field errors, `errors` maps each field to its message."));
                 }
@@ -130,9 +151,7 @@ public class OpenApiConfig {
                     responses.putIfAbsent("503", problem(
                             "Another request on the same data is in progress. Retry after the `Retry-After` seconds"
                                     + (idempotent ? ", with the same `Idempotency-Key`." : "."))
-                            .addHeaderObject("Retry-After", new Header()
-                                    .description("Seconds to wait before retrying.")
-                                    .schema(new IntegerSchema())));
+                            .addHeaderObject("Retry-After", retryAfterHeader()));
                 }
             }));
         };
@@ -152,11 +171,17 @@ public class OpenApiConfig {
     }
 
     private static ApiResponse problem(String description) {
-        return new ApiResponse()
-                .description(description)
-                .content(new Content().addMediaType(
-                        org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                        new MediaType().schema(new Schema<>().$ref("#/components/schemas/ProblemDetail"))
-                ));
+        return new ApiResponse().description(description).content(problemContent());
+    }
+
+    private static Content problemContent() {
+        return new Content().addMediaType(
+                org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                new MediaType().schema(new Schema<>().$ref("#/components/schemas/ProblemDetail"))
+        );
+    }
+
+    private static Header retryAfterHeader() {
+        return new Header().description("Seconds to wait before retrying.").schema(new IntegerSchema());
     }
 }

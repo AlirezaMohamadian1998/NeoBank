@@ -45,6 +45,7 @@ server:
 
 springdoc:
   default-flat-param-object: true
+  default-produces-media-type: application/json
   swagger-ui:
     csrf:
       enabled: true
