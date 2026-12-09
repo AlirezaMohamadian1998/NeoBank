@@ -26,6 +26,9 @@ spring:
     data:
       redis:
         repository-type: indexed
+  mail:
+    host: ${MAIL_HOST}
+    port: ${MAIL_PORT:587}
 
 server:
   servlet:
@@ -54,6 +57,9 @@ security:
       window: 1h
   session:
     max-per-customer: 5
+mail:
+  from: ${MAIL_FROM:no-reply@neobank.example}
+
 fx:
   provider:
     app-id: ${OPEN_EXCHANGE_RATES_APP_ID}

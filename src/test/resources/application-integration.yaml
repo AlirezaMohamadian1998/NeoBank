@@ -2,6 +2,9 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
+  # Replaced by the Mailpit container's address; Boot's mail condition reads it before the container starts
+  mail:
+    host: localhost
 
 scheduling:
   enabled: false

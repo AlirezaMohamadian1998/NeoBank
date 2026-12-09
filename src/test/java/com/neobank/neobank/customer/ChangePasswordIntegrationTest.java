@@ -4,6 +4,7 @@ import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
 import com.neobank.neobank.customer.dto.ChangePasswordRequest;
 import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
+import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,6 +47,9 @@ class ChangePasswordIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private MailpitClient mailpit;
 
     private String email;
 
@@ -137,6 +141,30 @@ class ChangePasswordIntegrationTest {
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/customers/me").header("Authorization", "Bearer " + laterToken))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void changingThePasswordMailsTheCustomer() throws Exception {
+        changePassword(new ChangePasswordRequest(PASSWORD, NEW_PASSWORD), login(PASSWORD))
+                .andExpect(status().isNoContent());
+
+        assertThat(mailpit.subjectsSentTo(email)).containsExactly("Your password was changed");
+    }
+
+    @Test
+    void aFailedPasswordChangedMailStillChangesThePassword() throws Exception {
+        Cookie session = login(PASSWORD);
+
+        mailpit.rejectDeliveries();
+        try {
+            changePassword(new ChangePasswordRequest(PASSWORD, NEW_PASSWORD), session)
+                    .andExpect(status().isNoContent());
+        } finally {
+            mailpit.restoreDeliveries();
+        }
+
+        assertThat(mailpit.subjectsSentTo(email)).isEmpty();
+        loginRequest(NEW_PASSWORD).andExpect(status().isNoContent());
     }
 
     @Test

@@ -6,6 +6,22 @@ A retail bank: customers hold accounts, cards, credit accounts and loans, and mo
 
 ### Sign-in
 
+**Signup**:
+Becoming a customer: asking for a Signup Link for an email address, then using it to choose a name and password.
+_Avoid_: Registration, onboarding, sign-up
+
+**Signup Link**:
+A single-use, time-limited link mailed to an email address; whoever opens it can finish Signup for that address.
+_Avoid_: Verification link, activation link, confirmation link
+
+**Password Reset**:
+A customer choosing a new password through a Reset Link without knowing the old one; it signs them out everywhere and ends any Login Lockout.
+_Avoid_: Password recovery, forgot password
+
+**Reset Link**:
+A single-use link mailed to a customer that allows one Password Reset, valid for a short time and only until the password next changes.
+_Avoid_: Recovery link, reset token
+
 **Login Lockout**:
 A customer's sign-in and password checks being refused for a while after too many wrong passwords, even with the right one.
 _Avoid_: Account lock, lock, block, freeze

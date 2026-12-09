@@ -5,6 +5,7 @@ import com.neobank.neobank.auth.SessionService;
 import com.neobank.neobank.customer.dto.ChangePasswordRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
 import com.neobank.neobank.customer.dto.RegisterCustomerRequest;
+import com.neobank.neobank.mail.MailService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
@@ -21,6 +22,7 @@ public class CustomerController {
     private final CustomerService customerService;
     private final SessionService sessionService;
     private final PasswordVersionService passwordVersionService;
+    private final MailService mailService;
 
     @PostMapping
     public ResponseEntity<CustomerResponse> register(@RequestBody @Valid RegisterCustomerRequest request) {
@@ -48,6 +50,7 @@ public class CustomerController {
             session.setAttribute(PasswordVersionService.SESSION_ATTRIBUTE, passwordVersion);
         }
         sessionService.revokeOtherSessions(principal.getName(), currentSessionId);
+        mailService.sendPasswordChanged(principal.getName());
         // Rotate last: until the response is sent, the store still has this session under its old id
         if (session != null) {
             httpRequest.changeSessionId();

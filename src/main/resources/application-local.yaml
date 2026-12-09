@@ -7,6 +7,9 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       password: ${REDIS_PASSWORD:redis-local}
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
 
   jpa:
     show-sql: true
