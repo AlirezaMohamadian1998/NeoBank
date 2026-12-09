@@ -1,6 +1,8 @@
 package com.neobank.neobank.customer;
 
 import com.neobank.neobank.auth.LoginLockoutService;
+import com.neobank.neobank.auth.PasswordResetProperties;
+import com.neobank.neobank.auth.PasswordVersionService;
 import com.neobank.neobank.customer.dto.CompleteSignupRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
 import com.neobank.neobank.mail.MailService;
@@ -48,6 +50,9 @@ class CustomerServiceTest {
     @Mock
     private MailService mailService;
 
+    @Mock
+    private PasswordVersionService passwordVersionService;
+
     private CustomerService customerService;
 
     @BeforeEach
@@ -59,7 +64,9 @@ class CustomerServiceTest {
                 loginLockoutService,
                 redisTemplate,
                 mailService,
-                new SignupProperties(Duration.ofHours(24))
+                new SignupProperties(Duration.ofHours(24)),
+                passwordVersionService,
+                new PasswordResetProperties(Duration.ofMinutes(30))
         );
     }
 

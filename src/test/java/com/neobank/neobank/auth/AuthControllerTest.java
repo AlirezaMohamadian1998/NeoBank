@@ -1,7 +1,11 @@
 package com.neobank.neobank.auth;
 
+import com.neobank.neobank.auth.dto.ForgotPasswordRequest;
 import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
+import com.neobank.neobank.auth.dto.ResetPasswordRequest;
+import com.neobank.neobank.customer.CustomerService;
+import com.neobank.neobank.mail.MailService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -12,6 +16,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
+import static com.neobank.neobank.support.TestFixtures.csrf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.BDDMockito.given;
@@ -38,6 +43,15 @@ class AuthControllerTest {
 
     @MockitoBean
     private PasswordVersionService passwordVersionService;
+
+    @MockitoBean
+    private CustomerService customerService;
+
+    @MockitoBean
+    private LoginLockoutService loginLockoutService;
+
+    @MockitoBean
+    private MailService mailService;
 
     @MockitoBean
     JwtDecoder jwtDecoder;
@@ -88,4 +102,27 @@ class AuthControllerTest {
         verifyNoInteractions(authService);
     }
 
+    @Test
+    void passwordResetRequestRejectsAnInvalidEmail() throws Exception {
+        mockMvc.perform(post("/api/auth/password-reset-requests").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ForgotPasswordRequest("not-an-email"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.email").exists());
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void passwordResetReturnsProblemDetailForInvalidRequestWithoutExposingPassword() throws Exception {
+        mockMvc.perform(post("/api/auth/password-reset").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ResetPasswordRequest(" ", "too-short"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.token").exists())
+                .andExpect(jsonPath("$.errors.newPassword").exists())
+                .andExpect(content().string(not(containsString("too-short"))));
+
+        verifyNoInteractions(customerService);
+    }
 }

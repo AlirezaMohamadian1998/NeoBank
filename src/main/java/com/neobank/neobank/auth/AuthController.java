@@ -1,8 +1,12 @@
 package com.neobank.neobank.auth;
 
+import com.neobank.neobank.auth.dto.ForgotPasswordRequest;
 import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
+import com.neobank.neobank.auth.dto.ResetPasswordRequest;
 import com.neobank.neobank.auth.dto.SessionResponse;
+import com.neobank.neobank.customer.CustomerService;
+import com.neobank.neobank.mail.MailService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -44,6 +48,30 @@ public class AuthController {
     private final SecurityContextRepository securityContextRepository;
 
     private final CsrfTokenRepository csrfTokenRepository;
+
+    private final CustomerService customerService;
+
+    private final LoginLockoutService loginLockoutService;
+
+    private final MailService mailService;
+
+    @PostMapping("/password-reset-requests")
+    public ResponseEntity<Void> requestPasswordReset(@RequestBody @Valid ForgotPasswordRequest request) {
+        customerService.requestPasswordReset(request.email());
+        return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/password-reset")
+    public ResponseEntity<Void> resetPassword(@RequestBody @Valid ResetPasswordRequest request) {
+        String email = customerService.resetPassword(request);
+        // Bump only after the commit, like a password change: bumping earlier lets a login with the old password survive
+        passwordVersionService.increment(email);
+        sessionService.revokeOtherSessions(email, null);
+        loginLockoutService.clearAttempts(email);
+        mailService.sendPasswordChanged(email);
+
+        return ResponseEntity.noContent().build();
+    }
 
     @PostMapping("/token")
     public ResponseEntity<LoginResponse> issueToken(@RequestBody @Valid LoginRequest request) {

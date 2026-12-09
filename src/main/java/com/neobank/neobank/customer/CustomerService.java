@@ -1,6 +1,11 @@
 package com.neobank.neobank.customer;
 
+import com.neobank.neobank.auth.InvalidResetLinkException;
+import com.neobank.neobank.auth.LinkTokens;
 import com.neobank.neobank.auth.LoginLockoutService;
+import com.neobank.neobank.auth.PasswordResetProperties;
+import com.neobank.neobank.auth.PasswordVersionService;
+import com.neobank.neobank.auth.dto.ResetPasswordRequest;
 import com.neobank.neobank.customer.dto.ChangePasswordRequest;
 import com.neobank.neobank.customer.dto.CompleteSignupRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
@@ -13,17 +18,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
-import java.util.Base64;
-
 @Service
 @RequiredArgsConstructor
 public class CustomerService {
     private static final String EMAIL_CONSTRAINT = "uk_customers_email";
-    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String SIGNUP_TOKEN_PREFIX = "signup-token:";
+    private static final String RESET_TOKEN_PREFIX = "reset-token:";
 
     private final CustomerRepository customerRepository;
     private final PasswordEncoder passwordEncoder;
@@ -31,6 +31,8 @@ public class CustomerService {
     private final StringRedisTemplate redisTemplate;
     private final MailService mailService;
     private final SignupProperties signupProperties;
+    private final PasswordVersionService passwordVersionService;
+    private final PasswordResetProperties passwordResetProperties;
 
     // Answers the same way for every email, so signup can't be used to find out who is a customer
     public void startSignup(String email) {
@@ -40,18 +42,15 @@ public class CustomerService {
             return;
         }
 
-        byte[] tokenBytes = new byte[32];
-        RANDOM.nextBytes(tokenBytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
-
-        redisTemplate.opsForValue().set(signupTokenKey(token), normalizedEmail, signupProperties.linkTtl());
+        String token = LinkTokens.generate();
+        redisTemplate.opsForValue().set(SIGNUP_TOKEN_PREFIX + LinkTokens.hash(token), normalizedEmail, signupProperties.linkTtl());
         mailService.sendSignupLink(normalizedEmail, token);
     }
 
     // The email comes from the link, never the request, so only the inbox's owner can sign up with it
     @Transactional
     public CustomerResponse completeSignup(CompleteSignupRequest request) {
-        String email = redisTemplate.opsForValue().getAndDelete(signupTokenKey(request.token()));
+        String email = redisTemplate.opsForValue().getAndDelete(SIGNUP_TOKEN_PREFIX + LinkTokens.hash(request.token()));
         if (email == null) {
             throw new InvalidSignupLinkException("Signup link is invalid or expired");
         }
@@ -89,21 +88,48 @@ public class CustomerService {
         customer.changePassword(passwordEncoder.encode(request.newPassword()));
     }
 
+    // Answers the same way for every email, so it can't be used to find out who is a customer
+    public void requestPasswordReset(String email) {
+        String normalizedEmail = Customer.normalizeEmail(email);
+        if (!customerRepository.existsByEmail(normalizedEmail)) {
+            return;
+        }
+
+        String token = LinkTokens.generate();
+
+        // The password version in the value makes any later password change or reset end this link
+        String value = normalizedEmail + ":" + passwordVersionService.currentVersion(normalizedEmail);
+        redisTemplate.opsForValue().set(RESET_TOKEN_PREFIX + LinkTokens.hash(token), value, passwordResetProperties.linkTtl());
+        mailService.sendPasswordResetLink(normalizedEmail, token);
+    }
+
+    // Returns the customer's email, for the caller's after-commit work
+    @Transactional
+    public String resetPassword(ResetPasswordRequest request) {
+        String value = redisTemplate.opsForValue().getAndDelete(RESET_TOKEN_PREFIX + LinkTokens.hash(request.token()));
+        if (value == null) {
+            throw new InvalidResetLinkException("Reset link is invalid or expired");
+        }
+
+        int separator = value.lastIndexOf(':');
+        String email = value.substring(0, separator);
+        long linkVersion = Long.parseLong(value.substring(separator + 1));
+        // The password changed since this link was sent, so an older, possibly leaked link can't undo that change
+        if (linkVersion != passwordVersionService.currentVersion(email)) {
+            throw new InvalidResetLinkException("Reset link is invalid or expired");
+        }
+
+        Customer customer = customerRepository.findByEmail(email)
+                .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
+        customer.changePassword(passwordEncoder.encode(request.newPassword()));
+        return email;
+    }
+
     @Transactional(readOnly = true)
     public CustomerResponse getCurrentCustomer(String email) {
         Customer customer = customerRepository.findByEmail(email)
                 .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
 
         return CustomerMapper.toResponse(customer);
-    }
-
-    // Only a hash is stored, so reading Redis doesn't hand out working links
-    private static String signupTokenKey(String token) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
-            return "signup-token:" + Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

@@ -25,6 +25,16 @@ public class MailService {
                 """.formatted(properties.frontendBaseUrl(), token));
     }
 
+    public void sendPasswordResetLink(String email, String token) {
+        send(email, "Reset your NeoBank password", """
+                Use this link to choose a new password. It works once and only for a short time:
+
+                %s/reset-password?token=%s
+
+                If you didn't ask to reset your password, you can ignore this email; your password stays the same.
+                """.formatted(properties.frontendBaseUrl(), token));
+    }
+
     // Answers a signup for an email that is already a customer, so the signup response can't reveal who is one
     public void sendSignupAttempt(String email) {
         send(email, "Someone tried to sign up with your email", """

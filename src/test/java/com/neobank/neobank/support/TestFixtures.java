@@ -14,7 +14,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.Arrays;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -50,7 +52,9 @@ public class TestFixtures {
     public static RequestPostProcessor csrf() {
         String token = UUID.randomUUID().toString();
         return request -> {
-            request.setCookies(new Cookie("XSRF-TOKEN", token));
+            Cookie[] cookies = request.getCookies() == null ? new Cookie[0] : request.getCookies();
+            request.setCookies(Stream.concat(Arrays.stream(cookies), Stream.of(new Cookie("XSRF-TOKEN", token)))
+                    .toArray(Cookie[]::new));
             request.addHeader("X-XSRF-TOKEN", token);
             return request;
         };

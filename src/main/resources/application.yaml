@@ -67,6 +67,9 @@ mail:
 signup:
   link-ttl: 24h
 
+password-reset:
+  link-ttl: 30m
+
 fx:
   provider:
     app-id: ${OPEN_EXCHANGE_RATES_APP_ID}
