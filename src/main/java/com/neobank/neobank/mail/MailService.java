@@ -1,19 +1,50 @@
 package com.neobank.neobank.mail;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
+import org.springframework.boot.http.client.HttpClientSettings;
+import org.springframework.http.MediaType;
 import org.springframework.mail.MailException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MailService {
+
+    private static final String BREVO_SEND_URL = "https://api.brevo.com/v3/smtp/email";
 
     private final JavaMailSender mailSender;
     private final OutgoingMailProperties properties;
+    private final RestClient brevoRestClient;
+    private final String brevoApiKey;
+
+    public MailService(
+            JavaMailSender mailSender,
+            OutgoingMailProperties properties,
+            RestClient.Builder restClientBuilder,
+            @Value("${mail.brevo-api-key:}") String brevoApiKey
+    ) {
+        this.mailSender = mailSender;
+        this.properties = properties;
+        this.brevoApiKey = brevoApiKey;
+        var settings = HttpClientSettings.defaults()
+                .withConnectTimeout(Duration.ofSeconds(5))
+                .withReadTimeout(Duration.ofSeconds(10));
+        this.brevoRestClient = restClientBuilder
+                .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings))
+                .build();
+    }
 
     public void sendSignupLink(String email, String token) {
         send(email, "Finish signing up to NeoBank", """
@@ -60,11 +91,35 @@ public class MailService {
     }
 
     private void send(String to, String subject, String text) {
+        if (StringUtils.hasText(brevoApiKey)) {
+            sendViaBrevo(to, subject, text);
+            return;
+        }
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(properties.from());
         message.setTo(to);
         message.setSubject(subject);
         message.setText(text);
         mailSender.send(message);
+    }
+
+    private void sendViaBrevo(String to, String subject, String text) {
+        Map<String, Object> body = Map.of(
+                "sender", Map.of("email", properties.from(), "name", "NeoBank"),
+                "to", List.of(Map.of("email", to)),
+                "subject", subject,
+                "textContent", text
+        );
+        try {
+            brevoRestClient.post()
+                    .uri(BREVO_SEND_URL)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("api-key", brevoApiKey)
+                    .body(body)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientException e) {
+            throw new MailSendException("Failed to send email via Brevo API", e);
+        }
     }
 }

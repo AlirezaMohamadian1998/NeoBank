@@ -27,7 +27,7 @@ spring:
       redis:
         repository-type: indexed
   mail:
-    host: ${MAIL_HOST}
+    host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:587}
     properties:
       # Emails may have accented local parts, which need SMTPUTF8
@@ -74,6 +74,7 @@ mail:
   from: ${MAIL_FROM:no-reply@neobank.example}
   frontend-base-url: ${FRONTEND_BASE_URL}
   cooldown: 120s
+  brevo-api-key: ${BREVO_API_KEY:}
 
 signup:
   link-ttl: 24h
