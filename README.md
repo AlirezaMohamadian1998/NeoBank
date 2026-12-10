@@ -2,6 +2,8 @@
 
 NeoBank is a work-in-progress banking backend built as a personal portfolio project with Java and Spring Boot. The project focuses on reliable money movement, ledger integrity, transaction safety, and clean domain boundaries rather than production banking integrations.
 
+The companion React + TypeScript frontend lives in [NeoBank-Web](https://github.com/AlirezaMohamadian1998/NeoBank-Web).
+
 ## Current features
 
 - Email-first signup: a customer first proves they own the address through a single-use link, and only then chooses a name and password. The answer never reveals whether an email is already a customer
