@@ -15,6 +15,7 @@ import com.neobank.neobank.ledger.AccountClosedException;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.loan.LoanRepository;
+import com.neobank.neobank.loan.LoanStatus;
 import com.neobank.neobank.savings.SavingsInterestService;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
@@ -139,7 +140,8 @@ public class AccountClosingService {
             throw new AccountNotClosableException("Account has card payments waiting for capture");
         }
 
-        if(loanRepository.existsByRepaymentAccountAndLedgerAccount_Status(account, LedgerAccountStatus.ACTIVE)) {
+        // a locking read sees a loan moved to this account while the closing waited for its lock; a plain read uses an older snapshot
+        if(loanRepository.findAllForShareByRepaymentAccount(account).stream().anyMatch(loan -> loan.getStatus() == LoanStatus.ACTIVE)) {
             throw new AccountNotClosableException("Account repays an active loan; change the loan's repayment account first");
         }
 

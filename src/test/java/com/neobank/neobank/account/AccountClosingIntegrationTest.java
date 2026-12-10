@@ -10,6 +10,7 @@ import com.neobank.neobank.fx.ProviderRateCache;
 import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.loan.Loan;
+import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -44,6 +45,7 @@ import static org.mockito.BDDMockito.given;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -476,6 +478,87 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void movingALoanToAnAccountThatIsClosingWaitsForTheClosingAndIsRejected() throws Exception {
+        Loan loan = savedLoanRepaidFrom(payoutAccount);
+
+        CountDownLatch accountLocked = new CountDownLatch(1);
+        CountDownLatch changeSent = new CountDownLatch(1);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+
+        try {
+            // closes the account the way the closing service does, and holds its lock while the change arrives
+            Future<?> closing = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                Account locked = accountRepository.findAndLockById(account.getId()).orElseThrow();
+                locked.close(accountRepository.findById(payoutAccount.getId()).orElseThrow());
+                accountRepository.flush();
+                accountLocked.countDown();
+
+                try {
+                    assertThat(changeSent.await(20, TimeUnit.SECONDS)).isTrue();
+                    Thread.sleep(1000);
+                } catch(InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+
+            assertThat(accountLocked.await(20, TimeUnit.SECONDS)).isTrue();
+            changeSent.countDown();
+
+            changeRepaymentAccount(loan, account)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.detail").value("Account is closed"));
+
+            closing.get(20, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(repaymentAccountNumberOf(loan)).isEqualTo(payoutAccount.getAccountNumber());
+    }
+
+    @Test
+    void closingWaitsForALoanMovingToTheAccountAndThenRefuses() throws Exception {
+        Loan loan = savedLoanRepaidFrom(payoutAccount);
+
+        CountDownLatch accountLocked = new CountDownLatch(1);
+        CountDownLatch closingSent = new CountDownLatch(1);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+
+        try {
+            // moves the loan the way the loan service does, and holds the account's share lock while the closing arrives
+            Future<?> change = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                Account locked = accountRepository
+                        .findForShareByAccountNumberAndCustomer_Email(account.getAccountNumber(), customer.getEmail())
+                        .orElseThrow();
+                loanRepository.findById(loan.getId()).orElseThrow().changeRepaymentAccount(locked);
+                loanRepository.flush();
+                accountLocked.countDown();
+
+                try {
+                    assertThat(closingSent.await(20, TimeUnit.SECONDS)).isTrue();
+                    Thread.sleep(1000);
+                } catch(InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+
+            assertThat(accountLocked.await(20, TimeUnit.SECONDS)).isTrue();
+            closingSent.countDown();
+
+            close(account, payoutAccount.getAccountNumber(), null, "1".repeat(32), customer.getEmail())
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.detail").value("Account repays an active loan; change the loan's repayment account first"));
+
+            change.get(20, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(statusOf(account)).isEqualTo(LedgerAccountStatus.ACTIVE);
+        assertThat(repaymentAccountNumberOf(loan)).isEqualTo(account.getAccountNumber());
+    }
+
+    @Test
     void closingClosesTheDebitCardsOfTheAccount() throws Exception {
         savedActiveDebitCard(CARD_REFERENCE, TestCardLimits.generous());
 
@@ -500,6 +583,32 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
     private Account merchantPayoutAccount(Account merchantAccount) {
         return accountRepository.save(
                 TestFixtures.currentAccount("98765432100001", "e".repeat(32), merchantAccount.getCustomer(), CurrencyCode.TRY));
+    }
+
+    private Loan savedLoanRepaidFrom(Account repaymentAccount) {
+        return loanRepository.save(Loan.createNew(
+                "a".repeat(32),
+                "b".repeat(32),
+                customer,
+                repaymentAccount,
+                repaymentAccount,
+                new BigDecimal("20000.00"),
+                new BigDecimal("0.4499"),
+                12,
+                LocalDate.of(2026, 1, 15)
+        ));
+    }
+
+    private String repaymentAccountNumberOf(Loan loan) {
+        return transactionTemplate.execute(status ->
+                loanRepository.findById(loan.getId()).orElseThrow().getRepaymentAccount().getAccountNumber());
+    }
+
+    private ResultActions changeRepaymentAccount(Loan loan, Account newRepaymentAccount) throws Exception {
+        return mockMvc.perform(put("/api/loans/{loanReference}/repayment-account", loan.getLoanReference())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new LoanRepaymentAccountChangeRequest(newRepaymentAccount.getAccountNumber())))
+                .with(user(customer.getEmail())).with(csrf()));
     }
 
     private void credit(Account target, String amount) {

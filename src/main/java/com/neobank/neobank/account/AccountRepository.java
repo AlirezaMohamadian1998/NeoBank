@@ -49,6 +49,9 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     @Lock(LockModeType.PESSIMISTIC_READ)
     Optional<Account> findForShareByAccountNumber(String accountNumber);
 
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    Optional<Account> findForShareByAccountNumberAndCustomer_Email(String accountNumber, String email);
+
     @Query("select a.id from Account a where a.accountNumber = :accountNumber and a.customer.email = :email")
     Optional<Long> findIdByAccountNumberAndCustomerEmail(@Param("accountNumber") String accountNumber, @Param("email") String email);
 }

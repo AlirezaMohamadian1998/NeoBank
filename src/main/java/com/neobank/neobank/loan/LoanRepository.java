@@ -51,7 +51,9 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
 
     long countByCustomerAndLedgerAccount_Status(Customer customer, LedgerAccountStatus status);
 
-    boolean existsByRepaymentAccountAndLedgerAccount_Status(Account repaymentAccount, LedgerAccountStatus status);
+    // No status filter: joining the loans' ledgers would lock them too.
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    List<Loan> findAllForShareByRepaymentAccount(Account repaymentAccount);
 
     @Query("""
             select count(installment) > 0 from LoanInstallment installment
