@@ -121,20 +121,7 @@ public class LoanService {
 
         int termMonths = request.termMonths();
 
-        if(termMonths < loanProperties.minTermMonths() || termMonths > loanProperties.maxTermMonths()) {
-            throw new InvalidLoanApplicationException(
-                    "Term must be between " + loanProperties.minTermMonths() + " and " + loanProperties.maxTermMonths() + " months"
-            );
-        }
-
-        BigDecimal minPrincipal = loanProperties.getMinPrincipal(currency);
-        BigDecimal maxPrincipal = loanProperties.getMaxPrincipal(currency);
-
-        if(request.principal().compareTo(minPrincipal) < 0 || request.principal().compareTo(maxPrincipal) > 0) {
-            throw new InvalidLoanApplicationException(
-                    "Principal must be between " + minPrincipal.toPlainString() + " and " + maxPrincipal.toPlainString() + " " + currency
-            );
-        }
+        ensureWithinLoanLimits(currency, request.principal(), termMonths);
 
         if(loanRepository.countByCustomerAndLedgerAccount_Status(customer, LedgerAccountStatus.ACTIVE) >= loanProperties.maxActiveLoans()) {
             throw new LoanLimitReachedException("A customer can have at most " + loanProperties.maxActiveLoans() + " active loans");
@@ -228,6 +215,23 @@ public class LoanService {
 
         return loanRepository.findAllByCustomer_EmailOrderByCreatedAtDescIdDesc(email, pageable)
                 .map(loan -> LoanMapper.toSummaryResponse(loan, today));
+    }
+
+    private void ensureWithinLoanLimits(CurrencyCode currency, BigDecimal principal, int termMonths) {
+        if(termMonths < loanProperties.minTermMonths() || termMonths > loanProperties.maxTermMonths()) {
+            throw new InvalidLoanApplicationException(
+                    "Term must be between " + loanProperties.minTermMonths() + " and " + loanProperties.maxTermMonths() + " months"
+            );
+        }
+
+        BigDecimal minPrincipal = loanProperties.getMinPrincipal(currency);
+        BigDecimal maxPrincipal = loanProperties.getMaxPrincipal(currency);
+
+        if(principal.compareTo(minPrincipal) < 0 || principal.compareTo(maxPrincipal) > 0) {
+            throw new InvalidLoanApplicationException(
+                    "Principal must be between " + minPrincipal.toPlainString() + " and " + maxPrincipal.toPlainString() + " " + currency
+            );
+        }
     }
 
     private Account findOwnedCurrentAccount(String accountNumber, String customerEmail) {

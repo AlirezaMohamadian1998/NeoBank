@@ -262,7 +262,7 @@ public class Loan extends BaseEntity {
     }
 
     // Standard amortization: equal installments, and the last one takes the rounding remainder.
-    private void buildRepaymentSchedule(LocalDate disbursedOn) {
+    static List<ScheduledInstallment> amortize(BigDecimal principal, BigDecimal annualInterestRate, int termMonths) {
         BigDecimal monthlyRate = annualInterestRate.divide(MONTHS_PER_YEAR, MathContext.DECIMAL128);
         BigDecimal growth = BigDecimal.ONE.add(monthlyRate).pow(termMonths, MathContext.DECIMAL128);
         BigDecimal installmentAmount = principal
@@ -270,7 +270,7 @@ public class Loan extends BaseEntity {
                 .multiply(growth)
                 .divide(growth.subtract(BigDecimal.ONE), 2, RoundingMode.HALF_UP);
 
-        LocalDate firstPeriodStart = disbursedOn.withDayOfMonth(Math.min(disbursedOn.getDayOfMonth(), 28));
+        List<ScheduledInstallment> schedule = new ArrayList<>();
         BigDecimal remainingPrincipal = principal;
 
         for(int number = 1; number <= termMonths; number++) {
@@ -283,15 +283,31 @@ public class Loan extends BaseEntity {
                 throw new IllegalArgumentException("Principal is too small for the term");
             }
 
+            schedule.add(new ScheduledInstallment(principalPart, interest));
+
+            remainingPrincipal = remainingPrincipal.subtract(principalPart);
+        }
+
+        return schedule;
+    }
+
+    private void buildRepaymentSchedule(LocalDate disbursedOn) {
+        LocalDate firstPeriodStart = disbursedOn.withDayOfMonth(Math.min(disbursedOn.getDayOfMonth(), 28));
+        List<ScheduledInstallment> schedule = amortize(principal, annualInterestRate, termMonths);
+
+        for(int number = 1; number <= schedule.size(); number++) {
+            ScheduledInstallment scheduled = schedule.get(number - 1);
+
             installments.add(new LoanInstallment(
                     this,
                     number,
                     firstPeriodStart.plusMonths(number),
-                    principalPart,
-                    interest
+                    scheduled.principalAmount(),
+                    scheduled.interestAmount()
             ));
-
-            remainingPrincipal = remainingPrincipal.subtract(principalPart);
         }
+    }
+
+    record ScheduledInstallment(BigDecimal principalAmount, BigDecimal interestAmount) {
     }
 }
