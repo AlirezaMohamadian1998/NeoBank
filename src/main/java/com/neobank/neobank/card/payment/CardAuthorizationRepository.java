@@ -36,9 +36,7 @@ public interface CardAuthorizationRepository extends JpaRepository<CardAuthoriza
             where (:status is null or a.status = :status)
               and (
                     (:outgoing = true and a.card.id in :cardIds)
-                 or (:incoming = true
-                        and a.merchantLedgerAccount.id in :ledgerIds
-                        and a.card.id not in :cardIds)
+                 or (:incoming = true and a.merchantLedgerAccount.id in :ledgerIds)
               )
             """)
     Page<CardAuthorization> findVisibleTo(

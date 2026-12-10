@@ -140,7 +140,7 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
-    void paymentIntoOwnAccountIsListedOnceAsOutgoing() throws Exception {
+    void paymentIntoOwnAccountIsOutgoingUnfilteredAndIncomingWhenFilteredByCredit() throws Exception {
         accountRepository.save(Account.createNew(
                 "55".repeat(7), "5".repeat(32), "shop", AccountType.CURRENT, customer, CurrencyCode.TRY));
 
@@ -154,7 +154,19 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
 
         list(customer.getEmail(), "CREDIT", null)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.page.totalElements").value(0));
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].authorizationReference").value(own))
+                .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
+                .andExpect(jsonPath("$.content[0].amount").value(50.00))
+                .andExpect(jsonPath("$.content[0].heldAmount").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.content[0].cardReference").doesNotHaveJsonPath());
+
+        list(customer.getEmail(), "DEBIT", null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(4))
+                .andExpect(jsonPath("$.content[0].authorizationReference").value(own))
+                .andExpect(jsonPath("$.content[0].direction").value("DEBIT"))
+                .andExpect(jsonPath("$.content[0].heldAmount").value(50.00));
 
         listForAccount(customer.getEmail(), "55".repeat(7))
                 .andExpect(status().isOk())
