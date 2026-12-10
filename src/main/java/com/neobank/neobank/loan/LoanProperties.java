@@ -1,5 +1,6 @@
 package com.neobank.neobank.loan;
 
+import com.neobank.neobank.shared.money.ConfiguredAmounts;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -102,6 +103,9 @@ public record LoanProperties(
     ) {
 
         public CurrencyLoanTerms {
+            minPrincipal = ConfiguredAmounts.withCents(minPrincipal);
+            maxPrincipal = ConfiguredAmounts.withCents(maxPrincipal);
+            lateFee = ConfiguredAmounts.withCents(lateFee);
             rateBands = rateBands == null ? null : List.copyOf(rateBands);
         }
 

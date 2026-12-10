@@ -18,8 +18,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -108,7 +110,9 @@ class LoanApiIntegrationTest extends TransactionApiIntegrationTestSupport {
                 .andExpect(jsonPath(turkishLira + ".lateFee").value(750.00))
                 .andExpect(jsonPath(turkishLira + ".rateBands[*].maxTermMonths").value(contains(12, 36, 60)))
                 .andExpect(jsonPath(turkishLira + ".rateBands[*].annualInterestRate").value(contains(0.4499, 0.4999, 0.5499)))
-                .andExpect(jsonPath("$.currencies[?(@.currency == 'USD')].maxPrincipal").value(50000.00));
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'USD')].maxPrincipal").value(50000.00))
+                .andExpect(content().string(containsString("\"minPrincipal\":15000.00,")))
+                .andExpect(content().string(containsString("\"lateFee\":750.00,")));
     }
 
     @Test

@@ -122,6 +122,13 @@ class LoanApplicationIntegrationTest extends TransactionApiIntegrationTestSuppor
     }
 
     @Test
+    void principalOutsideTheBanksRangeIsRejectedWithTheLimitsInCents() throws Exception {
+        apply(request("14999.99", 12, account, account), IDEMPOTENCY_KEY)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Principal must be between 15000.00 and 1500000.00 TRY"));
+    }
+
+    @Test
     void applyingTwiceWithTheSameKeyPaysOutOnce() throws Exception {
         String loanReference = objectMapper.readValue(
                 apply(request("20000.00", 12, account, account), IDEMPOTENCY_KEY)

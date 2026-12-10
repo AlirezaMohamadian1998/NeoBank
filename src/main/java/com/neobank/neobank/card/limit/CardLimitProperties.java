@@ -1,5 +1,6 @@
 package com.neobank.neobank.card.limit;
 
+import com.neobank.neobank.shared.money.ConfiguredAmounts;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -64,6 +65,13 @@ public record CardLimitProperties(
             @NotNull @Positive @Digits(integer = 17, fraction = 2)
             BigDecimal maxDaily
     ) {
+
+        CurrencyLimits {
+            defaultPerTransaction = ConfiguredAmounts.withCents(defaultPerTransaction);
+            defaultDaily = ConfiguredAmounts.withCents(defaultDaily);
+            maxPerTransaction = ConfiguredAmounts.withCents(maxPerTransaction);
+            maxDaily = ConfiguredAmounts.withCents(maxDaily);
+        }
 
         @AssertTrue(message = "default per-transaction limit must not exceed the maximum per-transaction limit")
         public boolean isDefaultPerTransactionWithinMax() {

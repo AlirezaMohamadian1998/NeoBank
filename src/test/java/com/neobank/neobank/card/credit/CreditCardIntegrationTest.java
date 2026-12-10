@@ -24,6 +24,7 @@ import java.math.BigDecimal;
 
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -145,7 +146,9 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.currencies[?(@.currency == 'TRY')].minimumPaymentFloor").value(750.00))
                 .andExpect(jsonPath("$.currencies[?(@.currency == 'TRY')].lateFee").value(750.00))
                 .andExpect(jsonPath("$.currencies[?(@.currency == 'USD')].creditLimit").value(5000.00))
-                .andExpect(jsonPath("$.currencies[?(@.currency == 'USD')].annualInterestRate").value(0.2499));
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'USD')].annualInterestRate").value(0.2499))
+                .andExpect(content().string(containsString("\"creditLimit\":150000.00,")))
+                .andExpect(content().string(containsString("\"minimumPaymentFloor\":750.00,")));
     }
 
     @Test
