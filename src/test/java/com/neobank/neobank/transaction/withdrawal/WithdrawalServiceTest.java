@@ -409,6 +409,7 @@ class WithdrawalServiceTest {
 
         given(fxRateService.getCachedRate(email, lockId))
                 .willReturn(fxResponse);
+        given(fxRateService.getLockedFxInfo(any(), any(), any(), any(), any())).willCallRealMethod();
 
         given(referenceGenerator.generate())
                 .willReturn(transactionReference);

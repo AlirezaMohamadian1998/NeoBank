@@ -67,7 +67,8 @@ public class CardAuthorizationController {
             summary = "List Authorizations",
             description = "A page of the Authorizations that touch the customer, newest first; a requested sort is ignored. "
                     + "`direction=DEBIT` lists those made with the customer's cards, `direction=CREDIT` those to the "
-                    + "customer's Deposit Accounts as a merchant; without it, both."
+                    + "customer's Deposit Accounts as a merchant; without it, both. A payment with the customer's own card "
+                    + "into their own account is a single `DEBIT` item without a filter, and a `CREDIT` item with `direction=CREDIT`."
     )
     @ApiResponse(responseCode = "200", description = "A page of Authorizations; each item's `direction` tells which side it is.")
     @ApiResponse(responseCode = "404", description = "The customer has no Deposit Account or credit account with `accountNumber`.")

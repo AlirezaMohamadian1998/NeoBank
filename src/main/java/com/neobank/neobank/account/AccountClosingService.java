@@ -7,7 +7,6 @@ import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.debit.DebitCardRepository;
 import com.neobank.neobank.card.payment.CardAuthorizationRepository;
 import com.neobank.neobank.card.payment.CardAuthorizationStatus;
-import com.neobank.neobank.fx.dto.FxRateLockResponse;
 import com.neobank.neobank.fx.FxRateLockUnavailableException;
 import com.neobank.neobank.fx.FxRateService;
 import com.neobank.neobank.idempotency.*;
@@ -15,6 +14,7 @@ import com.neobank.neobank.ledger.AccountClosedException;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.loan.LoanRepository;
+import com.neobank.neobank.loan.LoanStatus;
 import com.neobank.neobank.savings.SavingsInterestService;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
@@ -30,7 +30,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Optional;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -139,7 +138,8 @@ public class AccountClosingService {
             throw new AccountNotClosableException("Account has card payments waiting for capture");
         }
 
-        if(loanRepository.existsByRepaymentAccountAndLedgerAccount_Status(account, LedgerAccountStatus.ACTIVE)) {
+        // a locking read sees a loan moved to this account while the closing waited for its lock; a plain read uses an older snapshot
+        if(loanRepository.findAllForShareByRepaymentAccount(account).stream().anyMatch(loan -> loan.getStatus() == LoanStatus.ACTIVE)) {
             throw new AccountNotClosableException("Account repays an active loan; change the loan's repayment account first");
         }
 
@@ -201,23 +201,12 @@ public class AccountClosingService {
         FxInfo fxInfo = null;
 
         if(lockId != null) {
-            FxRateLockResponse fxRateLock = fxRateService.getCachedRate(customerEmail, lockId);
-
-            if(fxRateLock.baseCurrency() != account.getCurrency()) {
-                throw new FxRateLockUnavailableException("The base currency in the cached fx rate must be the closing account's currency");
-            }
-
-            fxInfo = FxInfo.createNew(
+            fxInfo = fxRateService.getLockedFxInfo(
+                    customerEmail,
                     lockId,
-                    Set.of(
-                            FxRate.createNew(CurrencyContext.REQUEST, account.getCurrency(), BigDecimal.ONE),
-                            FxRate.createNew(CurrencyContext.SOURCE, account.getCurrency(), BigDecimal.ONE),
-                            FxRate.createNew(
-                                    CurrencyContext.DESTINATION,
-                                    payoutAccount.getCurrency(),
-                                    fxRateLock.rates().get(payoutAccount.getCurrency())
-                            )
-                    )
+                    account.getCurrency(),
+                    account.getCurrency(),
+                    payoutAccount.getCurrency()
             );
 
             payout.addFxInfo(fxInfo);

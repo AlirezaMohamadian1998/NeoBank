@@ -164,7 +164,7 @@ public class CardAuthorizationService {
             return Page.empty(newestFirst(pageable));
         }
 
-        // -1 matches no id, so an empty list can't turn not in into "no rows"
+        // -1 matches no id, so an empty list never reaches the query
         Collection<Long> cardIds = scope.cardIds().isEmpty() ? List.of(-1L) : scope.cardIds();
         Collection<Long> ledgerIds = scope.ledgerIds().isEmpty() ? List.of(-1L) : scope.ledgerIds();
 
@@ -176,7 +176,8 @@ public class CardAuthorizationService {
                         status,
                         newestFirst(pageable)
                 )
-                .map(authorization -> scope.cardIds().contains(authorization.getCard().getId())
+                // a payment with an own card into an own account matches both sides; it is outgoing unless only incoming was asked for
+                .map(authorization -> outgoing && scope.cardIds().contains(authorization.getCard().getId())
                         ? CardPaymentMapper.toCardAuthorizationResponse(authorization)
                         : CardPaymentMapper.toMerchantCardAuthorizationResponse(authorization));
     }

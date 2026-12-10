@@ -5,7 +5,6 @@ import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.fx.FxRateLockUnavailableException;
 import com.neobank.neobank.fx.FxRateService;
-import com.neobank.neobank.fx.dto.FxRateLockResponse;
 import com.neobank.neobank.idempotency.*;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
@@ -22,7 +21,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.RoundingMode;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -136,37 +134,12 @@ public class DepositService {
         FxInfo fxInfo = null;
 
         if(account.getCurrency() != request.requestedCurrency() && request.lockId() != null) {
-            FxRateLockResponse cachedRate = fxRateService.getCachedRate(customerEmail, request.lockId());
-
-            if(cachedRate.baseCurrency() != request.requestedCurrency()) {
-                throw new FxRateLockUnavailableException("The base currency in the cached fx rate must be the same as the requested currency");
-            }
-
-            FxRate requestFxRate = FxRate.createNew(
-                    CurrencyContext.REQUEST,
-                    request.requestedCurrency(),
-                    cachedRate.rates().get(request.requestedCurrency())
-            );
-
-            FxRate sourceFxRate = FxRate.createNew(
-                    CurrencyContext.SOURCE,
-                    settlementAccount.getCurrency(),
-                    cachedRate.rates().get(settlementAccount.getCurrency())
-            );
-
-            FxRate destinationFxRate = FxRate.createNew(
-                    CurrencyContext.DESTINATION,
-                    account.getCurrency(),
-                    cachedRate.rates().get(account.getCurrency())
-            );
-
-            fxInfo = FxInfo.createNew(
+            fxInfo = fxRateService.getLockedFxInfo(
+                    customerEmail,
                     request.lockId(),
-                    Set.of(
-                            requestFxRate,
-                            sourceFxRate,
-                            destinationFxRate
-                    )
+                    request.requestedCurrency(),
+                    settlementAccount.getCurrency(),
+                    account.getCurrency()
             );
 
             bankTransaction.addFxInfo(fxInfo);

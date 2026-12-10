@@ -157,6 +157,7 @@ class CreditCardBalanceServicePayoutTest {
         givenCardAndDestinationAccount(creditCard, destinationAccount);
         given(idempotencyService.findAndValidateRecord(eq(IDEMPOTENCY_KEY), eq(EMAIL), any())).willReturn(Optional.empty());
         given(fxRateService.getCachedRate(EMAIL, LOCK_ID)).willReturn(rateLock(CurrencyCode.USD));
+        given(fxRateService.getLockedFxInfo(any(), any(), any(), any(), any())).willCallRealMethod();
         given(referenceGenerator.generate()).willReturn("a".repeat(32), "b".repeat(32), "c".repeat(32));
         given(bankTransactionRepository.save(any(BankTransaction.class))).willAnswer(invocation -> invocation.getArgument(0));
 
@@ -207,11 +208,12 @@ class CreditCardBalanceServicePayoutTest {
         givenCardAndDestinationAccount(creditCard, destinationAccount);
         given(idempotencyService.findAndValidateRecord(eq(IDEMPOTENCY_KEY), eq(EMAIL), any())).willReturn(Optional.empty());
         given(fxRateService.getCachedRate(EMAIL, LOCK_ID)).willReturn(rateLock(CurrencyCode.TRY));
+        given(fxRateService.getLockedFxInfo(any(), any(), any(), any(), any())).willCallRealMethod();
         given(referenceGenerator.generate()).willReturn("a".repeat(32));
 
         assertThatThrownBy(() -> creditCardBalanceService.payOut(CARD_REFERENCE, request(LOCK_ID), IDEMPOTENCY_KEY, EMAIL))
                 .isInstanceOf(FxRateLockUnavailableException.class)
-                .hasMessage("The base currency in the cached fx rate must be the same as the credit card currency");
+                .hasMessage("The base currency in the cached fx rate must be the same as the requested currency");
 
         assertThat(destinationAccount.getBalance()).isEqualByComparingTo("1000.00");
     }

@@ -62,6 +62,7 @@ NeoBank is a Spring Boot monolith organized by feature.
 - A credit account is closed when its ledger account is closed; there is no separate status. A closed ledger account rejects every posting.
 - A close takes a pessimistic lock on the credit account as the first query of its transaction, so two closes of the same card run one after the other and the second sees the first one's result.
 - Closing a current or savings account locks it and its payout account in id order, so two closings paying out to each other can't deadlock, and the payout account can't close in between.
+- Applying for a loan and changing a loan's repayment account read the account with a shared lock, and closing looks for loans repaying from the account with a locking read, so a loan can't start repaying from an account that is closing at the same moment.
 - FX rate locks and payoff quotes are kept in Redis as JSON, so every application instance sees them and they survive an application restart. Locks are keyed by customer and lock ID and expire after the lock duration. Quotes are keyed by customer, card (or loan), and quote ID, and each expires at its own `expiresAt`; a quote that has already expired is not stored.
 - Audit timestamps come from the application's `Clock` bean, so tests can move time.
 - Every transaction list is a page of ledger entries mapped to the same row types, so a purchase, refund, or repayment looks the same whichever list it appears in. Card details and authorization times for purchase and refund rows, and the loan and installment for loan rows, are loaded with one query per page for each.
@@ -314,7 +315,7 @@ A card payment has two steps. An **authorization** holds the money on the card's
 - `GET /api/card-authorizations` lists the customer's authorizations on both sides, newest first, with optional `accountNumber`, `direction`, and `status` filters:
   - `DEBIT` rows are outgoing, paid with one of their cards. They show the `heldAmount`, the card, and the linked account.
   - `CREDIT` rows are incoming, paid into one of their accounts with someone else's card. They show the amount, the card's last four digits, the times, and once captured the `capturedAmount` and `purchaseReference`, but not the payer's account or held amount.
-  - A payment with their own card into their own account is listed once, as outgoing.
+  - A payment with their own card into their own account is listed once, as outgoing, without a `direction` filter. With `direction=CREDIT` it is listed as incoming, shown like any other `CREDIT` row.
   - `accountNumber` keeps one of their current, savings, or credit accounts: payments with the cards on it, and payments into it. Each row is then shown from that account's side, so a payment with their own card into their own shop account is `CREDIT` under the shop account. Another customer's account, or an unknown one, gives `404 Not Found`.
 
 #### Capture and release

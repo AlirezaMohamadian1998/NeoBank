@@ -12,6 +12,7 @@ import com.neobank.neobank.idempotency.IdempotencyRecord;
 import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.RequestHasher;
+import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
@@ -50,6 +51,8 @@ public class LoanService {
     private final CustomerRepository customerRepository;
 
     private final AccountRepository accountRepository;
+
+    private final LedgerAccountRepository ledgerAccountRepository;
 
     private final BankTransactionRepository bankTransactionRepository;
 
@@ -182,8 +185,7 @@ public class LoanService {
         Loan loan = loanRepository.findByLoanReferenceAndCustomer_Email(loanReference, email)
                 .orElseThrow(() -> new LoanNotFoundException("Loan not found"));
 
-        Account newRepaymentAccount = accountRepository.findByAccountNumberAndCustomer_Email(request.accountNumber(), email)
-                .orElseThrow(AccountNotFoundException::new);
+        Account newRepaymentAccount = findOwnedAccountForShare(request.accountNumber(), email);
 
         loan.changeRepaymentAccount(newRepaymentAccount);
 
@@ -224,8 +226,7 @@ public class LoanService {
     }
 
     private Account findOwnedCurrentAccount(String accountNumber, String customerEmail) {
-        Account account = accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, customerEmail)
-                .orElseThrow(AccountNotFoundException::new);
+        Account account = findOwnedAccountForShare(accountNumber, customerEmail);
 
         if(account.getAccountType() != AccountType.CURRENT) {
             throw new InvalidLoanApplicationException("Loans can only be paid out to and repaid from a current account");
@@ -233,6 +234,17 @@ public class LoanService {
 
         // a frozen account can't take a new loan, even as the account it's paid out to
         account.getLedgerAccount().ensureCanDebit();
+
+        return account;
+    }
+
+    // closing locks the account row for update, so this waits for a parallel closing and then sees it;
+    // the ledger is read with a lock too, so its status is the committed one, not this transaction's snapshot
+    private Account findOwnedAccountForShare(String accountNumber, String customerEmail) {
+        Account account = accountRepository.findForShareByAccountNumberAndCustomer_Email(accountNumber, customerEmail)
+                .orElseThrow(AccountNotFoundException::new);
+
+        ledgerAccountRepository.findForShareById(account.getLedgerAccount().getId()).orElseThrow();
 
         return account;
     }

@@ -4,7 +4,6 @@ import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.fx.FxRateLockUnavailableException;
 import com.neobank.neobank.fx.FxRateService;
-import com.neobank.neobank.fx.dto.FxRateLockResponse;
 import com.neobank.neobank.idempotency.*;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
@@ -19,9 +18,7 @@ import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -124,31 +121,12 @@ public class WithdrawalService {
         FxInfo fxInfo = null;
 
         if(isCrossCurrency) {
-            FxRateLockResponse fxResponse = fxRateService.getCachedRate(customerEmail, request.lockId());
-
-            if(fxResponse.baseCurrency() != request.requestedCurrency()) {
-                throw new FxRateLockUnavailableException("The base currency in the cached fx rate must be the same as the requested currency");
-            }
-
-            fxInfo = FxInfo.createNew(
+            fxInfo = fxRateService.getLockedFxInfo(
+                    customerEmail,
                     request.lockId(),
-                    Set.of(
-                            FxRate.createNew(
-                                    CurrencyContext.REQUEST,
-                                    request.requestedCurrency(),
-                                    BigDecimal.ONE
-                            ),
-                            FxRate.createNew(
-                                    CurrencyContext.SOURCE,
-                                    account.getCurrency(),
-                                    fxResponse.rates().get(account.getCurrency())
-                            ),
-                            FxRate.createNew(
-                                    CurrencyContext.DESTINATION,
-                                    request.requestedCurrency(),
-                                    BigDecimal.ONE
-                            )
-                    )
+                    request.requestedCurrency(),
+                    account.getCurrency(),
+                    request.requestedCurrency()
             );
 
             bankTransaction.addFxInfo(fxInfo);
