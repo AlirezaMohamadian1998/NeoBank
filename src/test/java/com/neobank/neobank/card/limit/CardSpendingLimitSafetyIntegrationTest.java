@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mockingDetails;
 
 class CardSpendingLimitSafetyIntegrationTest extends CardIntegrationTestSupport {
 
@@ -47,6 +48,9 @@ class CardSpendingLimitSafetyIntegrationTest extends CardIntegrationTestSupport 
 
     @MockitoSpyBean
     private CardDailySpendService cardDailySpendService;
+
+    @MockitoSpyBean
+    private CardDailySpendRepository cardDailySpendRepositorySpy;
 
     private DebitCard debitCard;
 
@@ -106,31 +110,38 @@ class CardSpendingLimitSafetyIntegrationTest extends CardIntegrationTestSupport 
     }
 
     private AtomicInteger gateSecondPurchaseBehindFirstCommit() {
-        IdempotencyService spy = AopTestUtils.getUltimateTargetObject(idempotencyService);
+        IdempotencyService idempotencySpy = AopTestUtils.getUltimateTargetObject(idempotencyService);
 
-        CountDownLatch bothStarted = new CountDownLatch(2);
+        CountDownLatch bothRead = new CountDownLatch(2);
         AtomicInteger attemptCount = new AtomicInteger();
+        ThreadLocal<String> currentKey = new ThreadLocal<>();
 
         doAnswer(invocation -> {
-            String key = invocation.getArgument(0);
-
-            if (bothStarted.getCount() > 0) {
-                bothStarted.countDown();
-                assertThat(bothStarted.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-                        .as("Both purchases should start within the timeout")
-                        .isTrue();
-            }
-
-            if (key.equals(SECOND_KEY)) {
-                assertThat(firstCommitted.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-                        .as("The first purchase should commit before the second continues")
-                        .isTrue();
-            }
-
+            currentKey.set(invocation.getArgument(0));
             attemptCount.getAndIncrement();
-
             return invocation.callRealMethod();
-        }).when(spy).findAndValidateRecord(anyString(), anyString(), anyString());
+        }).when(idempotencySpy).findAndValidateRecord(anyString(), anyString(), anyString());
+
+        var defaultAnswer = mockingDetails(cardDailySpendRepositorySpy).getMockCreationSettings().getDefaultAnswer();
+
+        doAnswer(invocation -> {
+            Object result = defaultAnswer.answer(invocation);
+
+            if (bothRead.getCount() > 0) {
+                bothRead.countDown();
+                assertThat(bothRead.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                        .as("Both purchases should read daily spend before either commits")
+                        .isTrue();
+
+                if (SECOND_KEY.equals(currentKey.get())) {
+                    assertThat(firstCommitted.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                            .as("The first purchase should commit before the second continues")
+                            .isTrue();
+                }
+            }
+
+            return result;
+        }).when(cardDailySpendRepositorySpy).findByCardAndSpendDate(any(Card.class), any(LocalDate.class));
 
         return attemptCount;
     }

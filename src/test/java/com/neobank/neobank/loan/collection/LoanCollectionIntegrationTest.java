@@ -16,7 +16,7 @@ import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
-import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
+import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.support.TestFixtures;
 import com.neobank.neobank.transaction.TransactionIntegrationTestSupport;
@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 @SpringBootTest
 @ActiveProfiles("integration")
-@Import({MySqlTestContainerConfiguration.class, MutableClockConfiguration.class})
+@Import({PostgresTestContainerConfiguration.class, MutableClockConfiguration.class})
 class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
 
     @Autowired

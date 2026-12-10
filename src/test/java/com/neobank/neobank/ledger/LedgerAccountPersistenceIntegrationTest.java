@@ -2,7 +2,7 @@ package com.neobank.neobank.ledger;
 
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
-import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
+import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.TransactionIntegrationTestSupport;
 import org.junit.jupiter.api.Test;
@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @ActiveProfiles("integration")
-@Import(MySqlTestContainerConfiguration.class)
+@Import(PostgresTestContainerConfiguration.class)
 class LedgerAccountPersistenceIntegrationTest extends TransactionIntegrationTestSupport {
 
     @Autowired

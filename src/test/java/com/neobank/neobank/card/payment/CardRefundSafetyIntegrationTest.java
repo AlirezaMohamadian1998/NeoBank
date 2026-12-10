@@ -12,7 +12,7 @@ import com.neobank.neobank.transaction.TransactionStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.testcontainers.mysql.MySQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 
@@ -51,7 +51,7 @@ class CardRefundSafetyIntegrationTest extends CardIntegrationTestSupport {
     private CardRefundService cardRefundService;
 
     @Autowired
-    private MySQLContainer mysql;
+    private PostgreSQLContainer postgres;
 
     @MockitoSpyBean
     private IdempotencyService idempotencyService;
@@ -172,7 +172,7 @@ class CardRefundSafetyIntegrationTest extends CardIntegrationTestSupport {
     }
 
     /**
-     * Makes the refund that holds the purchase lock pause just before it commits, until MySQL reports
+     * Makes the refund that holds the purchase lock pause just before it commits, until PostgreSQL reports
      * the given number of other transactions blocked on a row lock. This guarantees a real overlap
      * instead of requests that happen to run one after another.
      */
@@ -193,15 +193,15 @@ class CardRefundSafetyIntegrationTest extends CardIntegrationTestSupport {
     }
 
     /**
-     * Polls MySQL's lock-wait table over a separate root connection: the application's test user
-     * has no privileges on performance_schema.
+     * Polls PostgreSQL's lock table over a separate connection to confirm the expected number of
+     * other transactions are blocked waiting on the purchase row lock.
      */
     private void awaitLockWaiters(int expectedWaiters) throws Exception {
         Instant deadline = Instant.now().plus(Duration.ofSeconds(TIMEOUT_SECONDS));
 
-        try (Connection rootConnection = DriverManager.getConnection(mysql.getJdbcUrl(), "root", mysql.getPassword());
-             PreparedStatement statement = rootConnection.prepareStatement(
-                     "select count(*) from performance_schema.data_lock_waits"
+        try (Connection connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+             PreparedStatement statement = connection.prepareStatement(
+                     "select count(*) from pg_locks where not granted"
              )) {
 
             while(Instant.now().isBefore(deadline)) {

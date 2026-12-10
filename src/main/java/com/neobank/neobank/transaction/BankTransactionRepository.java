@@ -18,7 +18,7 @@ public interface BankTransactionRepository extends JpaRepository<BankTransaction
     /**
      * Loads a transaction with {@code SELECT ... FOR UPDATE}, so concurrent callers queue on this row
      * until the holder commits and then read its committed state.
-     * Nothing is fetched by join on purpose: MySQL would otherwise lock the joined rows as well.
+     * Nothing is fetched by join on purpose: PostgreSQL would otherwise lock the joined rows as well.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

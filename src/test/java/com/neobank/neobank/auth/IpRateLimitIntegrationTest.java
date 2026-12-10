@@ -6,7 +6,7 @@ import com.neobank.neobank.auth.dto.ResetPasswordRequest;
 import com.neobank.neobank.customer.dto.CompleteSignupRequest;
 import com.neobank.neobank.customer.dto.StartSignupRequest;
 import com.neobank.neobank.shared.MailpitClient;
-import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
+import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import(MySqlTestContainerConfiguration.class)
+@Import(PostgresTestContainerConfiguration.class)
 class IpRateLimitIntegrationTest {
 
     private static final String PASSWORD = "raw-password-123";

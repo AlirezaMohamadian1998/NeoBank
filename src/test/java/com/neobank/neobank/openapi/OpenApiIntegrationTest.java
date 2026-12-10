@@ -1,6 +1,6 @@
 package com.neobank.neobank.openapi;
 
-import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
+import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import(MySqlTestContainerConfiguration.class)
+@Import(PostgresTestContainerConfiguration.class)
 class OpenApiIntegrationTest {
 
     @Autowired

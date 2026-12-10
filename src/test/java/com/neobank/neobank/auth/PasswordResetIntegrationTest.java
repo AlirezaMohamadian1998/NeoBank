@@ -6,7 +6,7 @@ import com.neobank.neobank.auth.dto.LoginResponse;
 import com.neobank.neobank.auth.dto.ResetPasswordRequest;
 import com.neobank.neobank.customer.dto.ChangePasswordRequest;
 import com.neobank.neobank.shared.MailpitClient;
-import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
+import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import(MySqlTestContainerConfiguration.class)
+@Import(PostgresTestContainerConfiguration.class)
 class PasswordResetIntegrationTest {
 
     private static final String SESSION_COOKIE = "NEOBANK_SESSION";

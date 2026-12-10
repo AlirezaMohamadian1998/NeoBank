@@ -2,7 +2,7 @@ package com.neobank.neobank.card.payment;
 
 import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.support.TestCardLimits;
-import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
+import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.TransactionIntegrationTestSupport;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @ActiveProfiles("integration")
-@Import(MySqlTestContainerConfiguration.class)
+@Import(PostgresTestContainerConfiguration.class)
 class CardAuthorizationPersistenceIntegrationTest extends TransactionIntegrationTestSupport {
 
     private static final String REFERENCE = "d".repeat(32);

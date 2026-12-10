@@ -1,18 +1,17 @@
 services:
-  mysql-db:
-    image: mysql:9.7.2
+  postgres-db:
+    image: postgres:17-alpine
     restart: unless-stopped
     ports:
-      - "3306:3306"
+      - "5432:5432"
     environment:
-      MYSQL_DATABASE: ${DB_NAME:-neobank}
-      MYSQL_USER: ${DB_USERNAME:-neobank}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-neobank-local}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root-local}
+      POSTGRES_DB: ${DB_NAME:-neobank}
+      POSTGRES_USER: ${DB_USERNAME:-neobank}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-neobank-local}
     volumes:
-      - mysql_data:/var/lib/mysql
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-neobank} -d ${DB_NAME:-neobank}"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -35,9 +34,9 @@ services:
     image: axllent/mailpit:v1.34.1
     restart: unless-stopped
     ports:
-      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:${MAIL_PORT:-1025}:1025"
       - "127.0.0.1:8025:8025"
 
 volumes:
-  mysql_data:
+  postgres_data:
   redis_data:

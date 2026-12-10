@@ -26,7 +26,7 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
 
     boolean existsByLoanReferenceAndCustomer_Email(String loanReference, String email);
 
-    // No entity graph: MySQL would lock the joined rows as well.
+    // No entity graph: PostgreSQL would lock the joined rows as well.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Loan> findAndLockById(Long id);
 

@@ -1,6 +1,6 @@
 package com.neobank.neobank.savings;
 
-import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
+import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 // USD has the seeded schedule from 2026-12-04; the tests add rate changes on 1 Jan, 1 Feb and 1 Mar 2027
 @SpringBootTest
 @ActiveProfiles("integration")
-@Import(MySqlTestContainerConfiguration.class)
+@Import(PostgresTestContainerConfiguration.class)
 class InterestRateScheduleRepositoryIntegrationTest {
 
     @Autowired

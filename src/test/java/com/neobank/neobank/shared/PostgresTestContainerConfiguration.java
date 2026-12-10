@@ -6,18 +6,18 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.mysql.MySQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @TestConfiguration(proxyBeanMethods = false)
-public class MySqlTestContainerConfiguration {
+public class PostgresTestContainerConfiguration {
 
     private static final int MAILPIT_SMTP_PORT = 1025;
     private static final int MAILPIT_API_PORT = 8025;
 
     @Bean
     @ServiceConnection
-    public MySQLContainer mysql() {
-        return new MySQLContainer("mysql:9.7.2");
+    public PostgreSQLContainer postgres() {
+        return new PostgreSQLContainer("postgres:17-alpine");
     }
 
     @Bean
