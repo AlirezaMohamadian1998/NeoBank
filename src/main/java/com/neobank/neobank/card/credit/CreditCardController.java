@@ -10,6 +10,7 @@ import com.neobank.neobank.card.credit.dto.CreditCardPayoutResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRepaymentRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardRepaymentResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
+import com.neobank.neobank.card.credit.dto.CreditCardTermsResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTransactionFilter;
 import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.credit.dto.PayoffQuoteResponse;
@@ -61,6 +62,19 @@ public class CreditCardController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(creditCardService.issueCreditCard(principal.getName(), request, idempotencyKey));
+    }
+
+    @Operation(
+            summary = "Show the terms of a new credit card",
+            description = "The credit limit, interest rate and fees a card issued now gets in each currency. Each statement's "
+                    + "minimum payment is `minimumPaymentPercent` of its closing balance, at least the currency's "
+                    + "`minimumPaymentFloor` and at most the closing balance, and is due `paymentDueDays` days after the "
+                    + "statement date. Missing it charges the currency's `lateFee`."
+    )
+    @ApiResponse(responseCode = "200", description = "The terms.")
+    @GetMapping("/terms")
+    public ResponseEntity<CreditCardTermsResponse> getCreditCardTerms() {
+        return ResponseEntity.ok(creditCardService.getTerms());
     }
 
     @Operation(summary = "Get a credit card", description = "One of the customer's credit cards, with its credit account's balance, Available credit, interest rate, next statement date and spending limits.")

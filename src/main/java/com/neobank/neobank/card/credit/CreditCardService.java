@@ -5,6 +5,7 @@ import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
+import com.neobank.neobank.card.credit.dto.CreditCardTermsResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTransactionFilter;
 import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.issuing.CardIssuer;
@@ -159,6 +160,10 @@ public class CreditCardService {
         BigDecimal spentToday = cardDailySpendService.getAmountSpent(creditCard, LocalDate.now(clock));
 
         return CreditCardMapper.toRetrieveResponse(creditCard, spentToday);
+    }
+
+    public CreditCardTermsResponse getTerms() {
+        return CreditCardMapper.toTermsResponse(creditAccountProperties);
     }
 
     @Transactional(readOnly = true)

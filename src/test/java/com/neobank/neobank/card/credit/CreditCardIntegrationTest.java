@@ -133,6 +133,32 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void termsShowTheLimitRateAndFeesOfANewCardInEachCurrency() throws Exception {
+        mockMvc.perform(get("/api/credit-cards/terms")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minimumPaymentPercent").value(0.03))
+                .andExpect(jsonPath("$.paymentDueDays").value(25))
+                .andExpect(jsonPath("$.currencies.length()").value(CurrencyCode.values().length))
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'TRY')].creditLimit").value(150000.00))
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'TRY')].annualInterestRate").value(0.51))
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'TRY')].minimumPaymentFloor").value(750.00))
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'TRY')].lateFee").value(750.00))
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'USD')].creditLimit").value(5000.00))
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'USD')].annualInterestRate").value(0.2499));
+    }
+
+    @Test
+    void aCardIsIssuedOnTheTermsShown() throws Exception {
+        CreditCardIssueResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
+
+        mockMvc.perform(get("/api/credit-cards/terms")
+                        .with(user(customer.getEmail())))
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'TRY')].creditLimit")
+                        .value(issued.creditLimit().doubleValue()));
+    }
+
+    @Test
     void customerCannotSeeAnotherCustomersCreditCard() throws Exception {
         CreditCardIssueResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
