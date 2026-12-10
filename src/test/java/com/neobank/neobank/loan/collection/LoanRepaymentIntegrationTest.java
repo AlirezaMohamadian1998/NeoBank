@@ -148,6 +148,29 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
     }
 
     @Test
+    void aPaidInstallmentLinksToTheRepaymentThatPaidIt() throws Exception {
+        today("2026-02-15T10:00:00Z");
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+
+        pay(LoanRepaymentScope.DUE_AND_OVERDUE, IDEMPOTENCY_KEY)
+                .andExpect(status().isCreated());
+
+        String repaymentReference = transactionTemplate.execute(status ->
+                loanRepository.findAll().getFirst().getInstallments().getFirst().getRepaymentTransaction().getReference());
+
+        mockMvc.perform(get("/api/loans/{loanReference}/installments", loanReference)
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].repaymentTransactionReference").value(repaymentReference))
+                .andExpect(jsonPath("$.content[1].repaymentTransactionReference").isEmpty());
+
+        mockMvc.perform(get("/api/transactions/{transactionReference}", repaymentReference)
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transactionType").value("LOAN_REPAYMENT"));
+    }
+
+    @Test
     void lateFeeIsPartOfTheAllOrNothingTotal() throws Exception {
         today("2026-03-20T10:00:00Z");
         BigDecimal installmentsOnly = amountOf(1).add(amountOf(2));

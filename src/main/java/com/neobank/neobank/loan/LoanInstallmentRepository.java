@@ -14,6 +14,7 @@ import java.util.Optional;
 @Repository
 public interface LoanInstallmentRepository extends JpaRepository<LoanInstallment, Long> {
 
+    @EntityGraph(attributePaths = "repaymentTransaction")
     Page<LoanInstallment> findByLoan_LoanReferenceOrderByInstallmentNumber(String loanReference, Pageable pageable);
 
     @EntityGraph(attributePaths = "loan")

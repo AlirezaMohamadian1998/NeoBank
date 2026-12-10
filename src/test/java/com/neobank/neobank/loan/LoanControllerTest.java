@@ -243,7 +243,8 @@ class LoanControllerTest {
                         new BigDecimal("888.49"),
                         new BigDecimal("0.00"),
                         new BigDecimal("0.00"),
-                        LoanInstallmentStatus.SCHEDULED
+                        LoanInstallmentStatus.SCHEDULED,
+                        null
                 ))));
 
         mockMvc.perform(get("/api/loans/{loanReference}/installments", LOAN_REFERENCE)
