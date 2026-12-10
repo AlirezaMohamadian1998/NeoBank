@@ -155,6 +155,12 @@ public class LoanInstallment extends BaseEntity {
                 .divide(DAYS_PER_YEAR, 2, RoundingMode.HALF_UP);
     }
 
+    public BigDecimal getAmountToCollect(LocalDate today, LoanProperties loanProperties) {
+        return getAmount()
+                .add(getLateFee(today, loanProperties))
+                .add(getPenaltyInterest(today, loanProperties));
+    }
+
     public LoanInstallmentStatus getStatus(LocalDate today) {
         if(today == null) {
             throw new IllegalArgumentException("Today must not be null");
