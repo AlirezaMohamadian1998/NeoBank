@@ -24,6 +24,7 @@ import java.math.BigDecimal;
 
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -83,6 +84,81 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
         assertThat(balanceOf(account.getAccountNumber()))
                 .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void listCanBeFilteredByOneOrSeveralStatusesAndPaged() throws Exception {
+        CreditCardIssueResponse active = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardIssueResponse inactive = issueCreditCard(CurrencyCode.TRY, "2".repeat(32));
+        CreditCardIssueResponse frozen = issueAndActivateCreditCard(CurrencyCode.TRY, "3".repeat(32));
+
+        mockMvc.perform(patch("/api/credit-cards/{cardReference}/status/{status}", frozen.cardReference(), "FROZEN")
+                        .with(user(customer.getEmail())).with(csrf()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/credit-cards")
+                        .param("status", "ACTIVE")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].cardReference").value(active.cardReference()));
+
+        mockMvc.perform(get("/api/credit-cards")
+                        .param("status", "FROZEN", "INACTIVE")
+                        .param("page", "0")
+                        .param("size", "1")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.page.totalPages").value(2))
+                .andExpect(jsonPath("$.content[0].cardReference").value(frozen.cardReference()));
+
+        mockMvc.perform(get("/api/credit-cards")
+                        .param("status", "FROZEN", "INACTIVE")
+                        .param("page", "1")
+                        .param("size", "1")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].cardReference").value(inactive.cardReference()));
+
+        mockMvc.perform(get("/api/credit-cards")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(3));
+
+        mockMvc.perform(get("/api/credit-cards")
+                        .param("status", "FROZEN")
+                        .with(user("other@example.com")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(0));
+    }
+
+    @Test
+    void termsShowTheLimitRateAndFeesOfANewCardInEachCurrency() throws Exception {
+        mockMvc.perform(get("/api/credit-cards/terms")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minimumPaymentPercent").value(0.03))
+                .andExpect(jsonPath("$.paymentDueDays").value(25))
+                .andExpect(jsonPath("$.currencies.length()").value(CurrencyCode.values().length))
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'TRY')].creditLimit").value(150000.00))
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'TRY')].annualInterestRate").value(0.51))
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'TRY')].minimumPaymentFloor").value(750.00))
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'TRY')].lateFee").value(750.00))
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'USD')].creditLimit").value(5000.00))
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'USD')].annualInterestRate").value(0.2499))
+                .andExpect(content().string(containsString("\"creditLimit\":150000.00,")))
+                .andExpect(content().string(containsString("\"minimumPaymentFloor\":750.00,")));
+    }
+
+    @Test
+    void aCardIsIssuedOnTheTermsShown() throws Exception {
+        CreditCardIssueResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
+
+        mockMvc.perform(get("/api/credit-cards/terms")
+                        .with(user(customer.getEmail())))
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'TRY')].creditLimit")
+                        .value(issued.creditLimit().doubleValue()));
     }
 
     @Test

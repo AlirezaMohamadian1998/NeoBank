@@ -2,20 +2,25 @@ package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.card.credit.dto.CreditCardClosingResponse;
+import com.neobank.neobank.card.credit.dto.CreditCardCurrencyTermsResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRepaymentResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
+import com.neobank.neobank.card.credit.dto.CreditCardTermsResponse;
 import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.limit.CardSpendingLimits;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsResponse;
 import com.neobank.neobank.creditaccount.CreditAccount;
+import com.neobank.neobank.creditaccount.CreditAccountProperties;
 import com.neobank.neobank.creditaccount.CreditStatement;
+import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.LedgerEntry;
 import lombok.experimental.UtilityClass;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
 
 @UtilityClass
 public class CreditCardMapper {
@@ -29,6 +34,22 @@ public class CreditCardMapper {
                 creditAccount.getAccountNumber(),
                 creditAccount.getCreditLimit(),
                 creditAccount.getCurrency()
+        );
+    }
+
+    public static CreditCardTermsResponse toTermsResponse(CreditAccountProperties properties) {
+        return new CreditCardTermsResponse(
+                properties.minimumPaymentPercent(),
+                properties.paymentDueDays(),
+                Arrays.stream(CurrencyCode.values())
+                        .map(currency -> new CreditCardCurrencyTermsResponse(
+                                currency,
+                                properties.getDefaultCreditLimit(currency),
+                                properties.getDefaultAnnualInterestRate(currency),
+                                properties.getMinimumPaymentFloor(currency),
+                                properties.getLateFee(currency)
+                        ))
+                        .toList()
         );
     }
 

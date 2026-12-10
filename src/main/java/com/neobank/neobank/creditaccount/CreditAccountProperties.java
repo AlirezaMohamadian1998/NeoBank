@@ -1,5 +1,6 @@
 package com.neobank.neobank.creditaccount;
 
+import com.neobank.neobank.shared.money.ConfiguredAmounts;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMax;
@@ -43,17 +44,14 @@ public record CreditAccountProperties(
 ) {
 
     public CreditAccountProperties {
-        defaultCreditLimits =
-                defaultCreditLimits == null ? null : Map.copyOf(defaultCreditLimits);
+        defaultCreditLimits = ConfiguredAmounts.allWithCents(defaultCreditLimits);
 
         defaultAnnualInterestRates =
                 defaultAnnualInterestRates == null ? null : Map.copyOf(defaultAnnualInterestRates);
 
-        minimumPaymentFloors =
-                minimumPaymentFloors == null ? null : Map.copyOf(minimumPaymentFloors);
+        minimumPaymentFloors = ConfiguredAmounts.allWithCents(minimumPaymentFloors);
 
-        lateFees =
-                lateFees == null ? null : Map.copyOf(lateFees);
+        lateFees = ConfiguredAmounts.allWithCents(lateFees);
     }
 
     @AssertTrue(message = "credit-account.default-credit-limits must define a limit for every currency")

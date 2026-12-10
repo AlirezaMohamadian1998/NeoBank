@@ -5,6 +5,7 @@ import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
+import com.neobank.neobank.card.credit.dto.CreditCardTermsResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTransactionFilter;
 import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.issuing.CardIssuer;
@@ -45,9 +46,11 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -159,10 +162,17 @@ public class CreditCardService {
         return CreditCardMapper.toRetrieveResponse(creditCard, spentToday);
     }
 
+    public CreditCardTermsResponse getTerms() {
+        return CreditCardMapper.toTermsResponse(creditAccountProperties);
+    }
+
     @Transactional(readOnly = true)
-    public Page<CreditCardRetrieveResponse> getCreditCards(String email, Pageable pageable) {
-        Page<CreditCard> creditCards =
-                creditCardRepository.findAllByCreditAccount_Customer_EmailOrderByCreatedAtDescIdDesc(email, pageable);
+    public Page<CreditCardRetrieveResponse> getCreditCards(String email, Set<CardStatus> statuses, Pageable pageable) {
+        Page<CreditCard> creditCards = creditCardRepository.findAllByCreditAccount_Customer_EmailAndStatusInOrderByCreatedAtDescIdDesc(
+                email,
+                statuses == null || statuses.isEmpty() ? EnumSet.allOf(CardStatus.class) : statuses,
+                pageable
+        );
 
         Map<Long, BigDecimal> spentTodayByCardId =
                 cardDailySpendService.getAmountSpentPerCard(creditCards.getContent(), LocalDate.now(clock));

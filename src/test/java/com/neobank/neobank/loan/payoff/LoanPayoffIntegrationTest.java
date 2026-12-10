@@ -39,6 +39,7 @@ import java.time.Instant;
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -239,6 +240,13 @@ class LoanPayoffIntegrationTest extends TransactionApiIntegrationTestSupport {
         assertThat(reloaded(usdAccount).getBalance()).isEqualByComparingTo("916.75");
         assertThat(payoffTransactionAmount()).isEqualByComparingTo("9204.14");
         assertThat(countOf(TransactionType.LOAN_REPAYMENT)).isOne();
+
+        mockMvc.perform(get("/api/loans/{loanReference}/installments", loanReference)
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].repaymentTransactionReference").isNotEmpty())
+                .andExpect(jsonPath("$.content[1].status").value("PAID"))
+                .andExpect(jsonPath("$.content[1].repaymentTransactionReference").isEmpty());
     }
 
     @Test

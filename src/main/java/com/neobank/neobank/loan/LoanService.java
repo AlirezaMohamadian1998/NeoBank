@@ -17,9 +17,11 @@ import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
+import com.neobank.neobank.loan.dto.LoanPreviewResponse;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
+import com.neobank.neobank.loan.dto.LoanTermsResponse;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.BankTransaction;
@@ -106,7 +108,7 @@ public class LoanService {
                     .findByLoanReferenceAndCustomer_Email(existingIdempotencyRecord.get().getResultReference(), customerEmail)
                     .orElseThrow(() -> new IdempotencyResultNotFoundException("Idempotency result not found"));
 
-            return LoanMapper.toResponse(existingLoan, today);
+            return LoanMapper.toResponse(existingLoan, today, loanProperties);
         }
 
         Account disbursementAccount = findOwnedCurrentAccount(request.disbursementAccountNumber(), customerEmail);
@@ -120,20 +122,7 @@ public class LoanService {
 
         int termMonths = request.termMonths();
 
-        if(termMonths < loanProperties.minTermMonths() || termMonths > loanProperties.maxTermMonths()) {
-            throw new InvalidLoanApplicationException(
-                    "Term must be between " + loanProperties.minTermMonths() + " and " + loanProperties.maxTermMonths() + " months"
-            );
-        }
-
-        BigDecimal minPrincipal = loanProperties.getMinPrincipal(currency);
-        BigDecimal maxPrincipal = loanProperties.getMaxPrincipal(currency);
-
-        if(request.principal().compareTo(minPrincipal) < 0 || request.principal().compareTo(maxPrincipal) > 0) {
-            throw new InvalidLoanApplicationException(
-                    "Principal must be between " + minPrincipal.toPlainString() + " and " + maxPrincipal.toPlainString() + " " + currency
-            );
-        }
+        ensureWithinLoanLimits(currency, request.principal(), termMonths);
 
         if(loanRepository.countByCustomerAndLedgerAccount_Status(customer, LedgerAccountStatus.ACTIVE) >= loanProperties.maxActiveLoans()) {
             throw new LoanLimitReachedException("A customer can have at most " + loanProperties.maxActiveLoans() + " active loans");
@@ -177,7 +166,7 @@ public class LoanService {
                 loan.getLoanReference()
         ));
 
-        return LoanMapper.toResponse(loan, today);
+        return LoanMapper.toResponse(loan, today, loanProperties);
     }
 
     @Transactional
@@ -189,7 +178,7 @@ public class LoanService {
 
         loan.changeRepaymentAccount(newRepaymentAccount);
 
-        return LoanMapper.toResponse(loan, LocalDate.now(clock));
+        return LoanMapper.toResponse(loan, LocalDate.now(clock), loanProperties);
     }
 
     @Transactional(readOnly = true)
@@ -197,7 +186,7 @@ public class LoanService {
         Loan loan = loanRepository.findByLoanReferenceAndCustomer_Email(loanReference, email)
                 .orElseThrow(() -> new LoanNotFoundException("Loan not found"));
 
-        return LoanMapper.toResponse(loan, LocalDate.now(clock));
+        return LoanMapper.toResponse(loan, LocalDate.now(clock), loanProperties);
     }
 
     @Transactional(readOnly = true)
@@ -217,12 +206,47 @@ public class LoanService {
                 ));
     }
 
+    public LoanPreviewResponse previewLoan(CurrencyCode currency, BigDecimal principal, int termMonths) {
+        ensureWithinLoanLimits(currency, principal, termMonths);
+
+        BigDecimal scaledPrincipal = principal.setScale(2, RoundingMode.UNNECESSARY);
+        BigDecimal annualInterestRate = loanProperties.getAnnualInterestRate(currency, termMonths);
+
+        return LoanMapper.toPreviewResponse(
+                currency,
+                scaledPrincipal,
+                annualInterestRate,
+                Loan.amortize(scaledPrincipal, annualInterestRate, termMonths)
+        );
+    }
+
+    public LoanTermsResponse getTerms() {
+        return LoanMapper.toTermsResponse(loanProperties);
+    }
+
     @Transactional(readOnly = true)
     public Page<LoanSummaryResponse> getLoans(String email, Pageable pageable) {
         LocalDate today = LocalDate.now(clock);
 
         return loanRepository.findAllByCustomer_EmailOrderByCreatedAtDescIdDesc(email, pageable)
                 .map(loan -> LoanMapper.toSummaryResponse(loan, today));
+    }
+
+    private void ensureWithinLoanLimits(CurrencyCode currency, BigDecimal principal, int termMonths) {
+        if(termMonths < loanProperties.minTermMonths() || termMonths > loanProperties.maxTermMonths()) {
+            throw new InvalidLoanApplicationException(
+                    "Term must be between " + loanProperties.minTermMonths() + " and " + loanProperties.maxTermMonths() + " months"
+            );
+        }
+
+        BigDecimal minPrincipal = loanProperties.getMinPrincipal(currency);
+        BigDecimal maxPrincipal = loanProperties.getMaxPrincipal(currency);
+
+        if(principal.compareTo(minPrincipal) < 0 || principal.compareTo(maxPrincipal) > 0) {
+            throw new InvalidLoanApplicationException(
+                    "Principal must be between " + minPrincipal.toPlainString() + " and " + maxPrincipal.toPlainString() + " " + currency
+            );
+        }
     }
 
     private Account findOwnedCurrentAccount(String accountNumber, String customerEmail) {

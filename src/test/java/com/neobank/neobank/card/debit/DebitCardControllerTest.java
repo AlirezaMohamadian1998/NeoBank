@@ -26,6 +26,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Set;
 
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -207,7 +208,7 @@ class DebitCardControllerTest {
                 2
         );
 
-        given(debitCardService.getDebitCards(email, pageable))
+        given(debitCardService.getDebitCards(email, null, pageable))
                 .willReturn(responses);
 
         mockMvc.perform(get("/api/debit-cards")
@@ -247,27 +248,30 @@ class DebitCardControllerTest {
                 .andExpect(jsonPath("$.page.totalElements").value(2))
                 .andExpect(jsonPath("$.page.totalPages").value(1));
 
-        verify(debitCardService).getDebitCards(email, pageable);
+        verify(debitCardService).getDebitCards(email, null, pageable);
     }
 
     @Test
-    void getDebitCardsBindsPaginationAndCustomerEmail() throws Exception {
+    @SuppressWarnings("unchecked")
+    void getDebitCardsBindsPaginationStatusesAndCustomerEmail() throws Exception {
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
         ArgumentCaptor<String> emailCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Set<CardStatus>> statusesCaptor = ArgumentCaptor.forClass(Set.class);
 
         String email = "customer@example.com";
 
-        given(debitCardService.getDebitCards(anyString(), any()))
+        given(debitCardService.getDebitCards(anyString(), any(), any()))
                 .willReturn(Page.empty());
 
         mockMvc.perform(get("/api/debit-cards")
                         .param("page", "1")
                         .param("size", "2")
+                        .param("status", "FROZEN", "INACTIVE")
                         .with(user(email)))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON));
 
-        verify(debitCardService).getDebitCards(emailCaptor.capture(), pageableCaptor.capture());
+        verify(debitCardService).getDebitCards(emailCaptor.capture(), statusesCaptor.capture(), pageableCaptor.capture());
 
         String capturedEmail = emailCaptor.getValue();
         Pageable capturedPageable = pageableCaptor.getValue();
@@ -277,6 +281,9 @@ class DebitCardControllerTest {
 
         assertThat(capturedPageable)
                 .isEqualTo(PageRequest.of(1, 2));
+
+        assertThat(statusesCaptor.getValue())
+                .containsExactlyInAnyOrder(CardStatus.FROZEN, CardStatus.INACTIVE);
     }
 
     @Test

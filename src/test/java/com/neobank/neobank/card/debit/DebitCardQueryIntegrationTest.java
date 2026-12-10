@@ -273,6 +273,69 @@ class DebitCardQueryIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void listCanBeFilteredByOneOrSeveralStatusesAndPaged() throws Exception {
+        DebitCard inactive = debitCardRepository.save(newDebitCard("7".repeat(32), account));
+
+        DebitCard frozen = newDebitCard("8".repeat(32), account);
+        frozen.activateCard(YearMonth.now(clock));
+        frozen.freezeCard(YearMonth.now(clock));
+        frozen = debitCardRepository.save(frozen);
+
+        DebitCard closed = newDebitCard("9".repeat(32), account);
+        closed.closeCard();
+        debitCardRepository.save(closed);
+
+        Customer otherCustomer = customerRepository.save(
+                Customer.createNew("example@customer.com", "{bcrypt}password-hash", "Lovelace Ada")
+        );
+        Account otherAccount = accountRepository.save(
+                Account.createNew("14725836906542", "5".repeat(32), "Customer 2", AccountType.CURRENT, otherCustomer, CurrencyCode.EUR)
+        );
+        DebitCard otherCustomersCard = newDebitCard("6".repeat(32), otherAccount);
+        otherCustomersCard.activateCard(YearMonth.now(clock));
+        otherCustomersCard.freezeCard(YearMonth.now(clock));
+        debitCardRepository.save(otherCustomersCard);
+
+        mockMvc.perform(get("/api/debit-cards")
+                        .param("status", "ACTIVE")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].cardReference").value(debitCard.getCardReference()));
+
+        mockMvc.perform(get("/api/debit-cards")
+                        .param("status", "FROZEN", "INACTIVE")
+                        .param("page", "0")
+                        .param("size", "1")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.page.totalPages").value(2))
+                .andExpect(jsonPath("$.content[0].cardReference").value(frozen.getCardReference()));
+
+        mockMvc.perform(get("/api/debit-cards")
+                        .param("status", "FROZEN", "INACTIVE")
+                        .param("page", "1")
+                        .param("size", "1")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].cardReference").value(inactive.getCardReference()));
+
+        mockMvc.perform(get("/api/debit-cards")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(4));
+    }
+
+    @Test
+    void unknownStatusFilterIsRejected() throws Exception {
+        mockMvc.perform(get("/api/debit-cards")
+                        .param("status", "LOST")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void customerWithNoDebitCardsReceivesEmptyPage() throws Exception {
         Customer secondCustomer = customerRepository.save(
                 Customer.createNew(
@@ -317,6 +380,17 @@ class DebitCardQueryIntegrationTest extends CardIntegrationTestSupport {
                 new BigDecimal("5000000.00"),
                 new BigDecimal("0.00"),
                 currency
+        );
+    }
+
+    private DebitCard newDebitCard(String cardReference, Account fundingAccount) {
+        return DebitCard.createNew(
+                cardReference,
+                cardReference.substring(0, 4),
+                YearMonth.now(clock).plusYears(5),
+                YearMonth.now(clock),
+                fundingAccount,
+                TestCardLimits.generous()
         );
     }
 }

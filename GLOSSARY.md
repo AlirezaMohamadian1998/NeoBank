@@ -163,6 +163,14 @@ _Avoid_: Interest payout, interest credit
 **Loan**:
 Money lent once at Disbursement and paid back in fixed Installments.
 
+**Loan Preview**:
+What a Loan with given values would cost, worked out the way applying does, without taking it.
+_Avoid_: Loan quote, quote, estimate
+
+**Rate Band**:
+A range of terms that shares one fixed annual rate; a Loan gets the rate of the first band its term fits in.
+_Avoid_: Rate tier, pricing tier
+
 **Disbursement**:
 The loan amount being paid into the customer's Current Account.
 _Avoid_: Payout, drawdown
@@ -178,3 +186,7 @@ _Avoid_: Direct debit, auto-pay
 **Overdue Installment**:
 An Installment that is past its due date and not fully paid.
 _Avoid_: Late installment, missed payment
+
+**Penalty Interest**:
+Extra interest an Overdue Installment owes for each day past its due date, at the Loan's rate plus a margin.
+_Avoid_: Default interest, late interest

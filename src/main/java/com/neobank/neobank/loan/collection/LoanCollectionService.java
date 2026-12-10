@@ -75,7 +75,7 @@ public class LoanCollectionService {
         }
 
         for(LoanInstallment installment : loan.getUnpaidInstallmentsDueBy(today)) {
-            if(loan.getRepaymentAccount().getAvailableBalance().compareTo(getAmountToCollect(installment, today)) < 0) {
+            if(loan.getRepaymentAccount().getAvailableBalance().compareTo(installment.getAmountToCollect(today, loanProperties)) < 0) {
                 break;
             }
 
@@ -112,7 +112,7 @@ public class LoanCollectionService {
         ));
 
         if(idempotencyService.findAndValidateRecord(idempotencyKey, customerEmail, requestHash).isPresent()) {
-            return LoanMapper.toResponse(loan, today);
+            return LoanMapper.toResponse(loan, today, loanProperties);
         }
 
         loan.ensureActive();
@@ -128,7 +128,7 @@ public class LoanCollectionService {
         }
 
         BigDecimal total = installmentsToPay.stream()
-                .map(installment -> getAmountToCollect(installment, today))
+                .map(installment -> installment.getAmountToCollect(today, loanProperties))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         loan.getRepaymentAccount().getLedgerAccount().ensureCanDebit();
@@ -146,17 +146,11 @@ public class LoanCollectionService {
                 loan.getLoanReference()
         ));
 
-        return LoanMapper.toResponse(loan, today);
-    }
-
-    private BigDecimal getAmountToCollect(LoanInstallment installment, LocalDate today) {
-        return installment.getAmount()
-                .add(installment.getLateFee(today, loanProperties))
-                .add(installment.getPenaltyInterest(today, loanProperties));
+        return LoanMapper.toResponse(loan, today, loanProperties);
     }
 
     private void collectInstallment(Loan loan, LoanInstallment installment, LocalDate today) {
-        BigDecimal amountToCollect = getAmountToCollect(installment, today);
+        BigDecimal amountToCollect = installment.getAmountToCollect(today, loanProperties);
         LoanInstallmentCharges charges = loanChargePostingService.postCharges(loan, installment, today);
 
         BankTransaction repaymentTransaction = BankTransaction.createNew(

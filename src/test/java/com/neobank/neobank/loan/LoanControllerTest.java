@@ -243,7 +243,8 @@ class LoanControllerTest {
                         new BigDecimal("888.49"),
                         new BigDecimal("0.00"),
                         new BigDecimal("0.00"),
-                        LoanInstallmentStatus.SCHEDULED
+                        LoanInstallmentStatus.SCHEDULED,
+                        null
                 ))));
 
         mockMvc.perform(get("/api/loans/{loanReference}/installments", LOAN_REFERENCE)
@@ -371,6 +372,8 @@ class LoanControllerTest {
                 LocalDate.of(2026, 2, 15),
                 new BigDecimal("888.49"),
                 false,
+                new BigDecimal("0.00"),
+                new BigDecimal("888.49"),
                 "12345678900987",
                 "12345678900988"
         );

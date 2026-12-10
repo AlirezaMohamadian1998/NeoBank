@@ -23,6 +23,9 @@ public record LoanInstallmentResponse(
         @Schema(description = "Penalty interest for the days past the due date: as charged, or so far if unpaid; zero when none.", example = "0.00")
         BigDecimal penaltyInterest,
         @Schema(description = "Where the Installment is.")
-        LoanInstallmentStatus status
+        LoanInstallmentStatus status,
+        @Schema(description = "The reference of the Loan Repayment that paid the Installment; null until paid, and for "
+                + "Installments settled by a Payoff, which has no Repayment of its own.", example = "9f1c2d3e4b5a69788796a5b4c3d2e1f0")
+        String repaymentTransactionReference
 ) {
 }

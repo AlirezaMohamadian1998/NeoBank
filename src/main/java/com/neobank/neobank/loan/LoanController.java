@@ -4,18 +4,23 @@ import com.neobank.neobank.loan.collection.LoanCollectionService;
 import com.neobank.neobank.loan.collection.dto.LoanRepaymentRequest;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
+import com.neobank.neobank.loan.dto.LoanPreviewResponse;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
+import com.neobank.neobank.loan.dto.LoanTermsResponse;
 import com.neobank.neobank.loan.payoff.LoanPayoffService;
 import com.neobank.neobank.loan.payoff.dto.LoanPayoffQuoteResponse;
 import com.neobank.neobank.loan.payoff.dto.LoanPayoffRequest;
+import com.neobank.neobank.shared.money.CurrencyCode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -24,6 +29,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.security.Principal;
 
 @Tag(name = "Loans")
@@ -37,6 +43,52 @@ public class LoanController {
     private final LoanCollectionService loanCollectionService;
 
     private final LoanPayoffService loanPayoffService;
+
+    @Operation(
+            summary = "Show the terms of a new Loan",
+            description = """
+                    The term range, limits, rates and fees a Loan taken now gets.
+
+                    - The fixed annual interest rate is that of the first rate band whose `maxTermMonths` reaches the term.
+                    - An Installment still unpaid `lateFeeGraceDays` days after its due date is charged the currency's `lateFee`.
+                    - An Overdue Installment also accrues penalty interest each day on its amount, at the Loan's rate plus
+                      `penaltyInterestMargin`.
+                    """
+    )
+    @ApiResponse(responseCode = "200", description = "The terms.")
+    @GetMapping("/terms")
+    public ResponseEntity<LoanTermsResponse> getLoanTerms() {
+        return ResponseEntity.ok(loanService.getTerms());
+    }
+
+    @Operation(
+            summary = "Preview a Loan",
+            description = """
+                    What a Loan with these values would cost, worked out the way applying for it does, so a Loan taken
+                    with the same values gets exactly these amounts. Nothing is saved.
+
+                    - The rate is that of the term's band, as in `GET /api/loans/terms`.
+                    - The term and principal must be within the bank's range for the currency, as when applying.
+                    """
+    )
+    @ApiResponse(responseCode = "200", description = "The preview.")
+    @ApiResponse(responseCode = "400", description = "A value is missing or invalid, or the term or principal is outside the bank's range.")
+    @GetMapping("/preview")
+    public ResponseEntity<LoanPreviewResponse> previewLoan(
+            @Parameter(description = "The Loan's currency.", example = "USD")
+            @RequestParam CurrencyCode currency,
+            @Parameter(description = "The amount to borrow, with at most 2 decimals.", example = "12000.00")
+            @RequestParam
+            @Positive(message = "Principal must be a positive number")
+            @Digits(integer = 17, fraction = 2, message = "Principal must be a valid decimal number")
+            BigDecimal principal,
+            @Parameter(description = "The number of monthly Installments.", example = "24")
+            @RequestParam
+            @Positive(message = "Term must be a positive number of months")
+            int termMonths
+    ) {
+        return ResponseEntity.ok(loanService.previewLoan(currency, principal, termMonths));
+    }
 
     @Operation(
             summary = "Take a Loan",
