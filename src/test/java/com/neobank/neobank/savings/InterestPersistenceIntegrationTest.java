@@ -2,7 +2,7 @@ package com.neobank.neobank.savings;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
-import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
+import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.TransactionIntegrationTestSupport;
@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 @SpringBootTest
 @ActiveProfiles("integration")
-@Import(MySqlTestContainerConfiguration.class)
+@Import(PostgresTestContainerConfiguration.class)
 class InterestPersistenceIntegrationTest extends TransactionIntegrationTestSupport {
 
     private static final LocalDate PERIOD_START = LocalDate.of(2027, 1, 5);

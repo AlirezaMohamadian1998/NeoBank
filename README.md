@@ -86,7 +86,7 @@ NeoBank is a Spring Boot monolith organized by feature.
 - Spring Session and Redis
 - Spring Mail, with Mailpit as the local mail server
 - Spring Data JPA and Hibernate
-- MySQL and Flyway
+- PostgreSQL and Flyway
 - Spring `RestClient` and Open Exchange Rates
 - Caffeine cache
 - ShedLock
@@ -109,7 +109,7 @@ JWT_SECRET=<Base64-encoded secret of at least 32 bytes>
 OPEN_EXCHANGE_RATES_APP_ID=<your app id>
 ```
 
-Start MySQL, Redis, and Mailpit:
+Start PostgreSQL, Redis, and Mailpit:
 
 ```bash
 docker compose up -d
@@ -713,7 +713,7 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 
 ## Tests
 
-The test suite includes domain and service tests, controller tests, REST-client tests, MySQL, Redis, and Mailpit integration tests for signup, password resets, password-changed emails and the mail cooldown (including failed sends, through Mailpit's chaos mode), session login, logout, CSRF, the failed-login lock (including parallel logins) and the per-IP rate limits and for the FX rate lock and payoff quote caches, and MySQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists, plus a test that the OpenAPI description renders, stays public, and documents every area.
+The test suite includes domain and service tests, controller tests, REST-client tests, PostgreSQL, Redis, and Mailpit integration tests for signup, password resets, password-changed emails and the mail cooldown (including failed sends, through Mailpit's chaos mode), session login, logout, CSRF, the failed-login lock (including parallel logins) and the per-IP rate limits and for the FX rate lock and payoff quote caches, and PostgreSQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists, plus a test that the OpenAPI description renders, stays public, and documents every area.
 
 ```bash
 bash mvnw test

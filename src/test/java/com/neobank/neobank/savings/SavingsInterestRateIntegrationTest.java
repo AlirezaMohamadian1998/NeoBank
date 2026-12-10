@@ -2,7 +2,7 @@ package com.neobank.neobank.savings;
 
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
-import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
+import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import({MySqlTestContainerConfiguration.class, MutableClockConfiguration.class})
+@Import({PostgresTestContainerConfiguration.class, MutableClockConfiguration.class})
 class SavingsInterestRateIntegrationTest {
 
     @Autowired

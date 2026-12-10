@@ -1,7 +1,7 @@
 package com.neobank.neobank.loan;
 
 import com.neobank.neobank.ledger.LedgerAccountType;
-import com.neobank.neobank.shared.MySqlTestContainerConfiguration;
+import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import com.neobank.neobank.transaction.TransactionIntegrationTestSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
 @ActiveProfiles("integration")
-@Import(MySqlTestContainerConfiguration.class)
+@Import(PostgresTestContainerConfiguration.class)
 class LoanPersistenceIntegrationTest extends TransactionIntegrationTestSupport {
 
     @Autowired
