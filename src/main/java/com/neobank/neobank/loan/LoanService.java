@@ -17,6 +17,7 @@ import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
+import com.neobank.neobank.loan.dto.LoanPreviewResponse;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
@@ -203,6 +204,20 @@ public class LoanService {
                         installment.getLateFee(today, loanProperties),
                         installment.getPenaltyInterest(today, loanProperties)
                 ));
+    }
+
+    public LoanPreviewResponse previewLoan(CurrencyCode currency, BigDecimal principal, int termMonths) {
+        ensureWithinLoanLimits(currency, principal, termMonths);
+
+        BigDecimal scaledPrincipal = principal.setScale(2, RoundingMode.UNNECESSARY);
+        BigDecimal annualInterestRate = loanProperties.getAnnualInterestRate(currency, termMonths);
+
+        return LoanMapper.toPreviewResponse(
+                currency,
+                scaledPrincipal,
+                annualInterestRate,
+                Loan.amortize(scaledPrincipal, annualInterestRate, termMonths)
+        );
     }
 
     public LoanTermsResponse getTerms() {

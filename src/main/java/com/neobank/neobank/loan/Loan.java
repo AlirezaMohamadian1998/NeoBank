@@ -309,5 +309,9 @@ public class Loan extends BaseEntity {
     }
 
     record ScheduledInstallment(BigDecimal principalAmount, BigDecimal interestAmount) {
+
+        BigDecimal amount() {
+            return principalAmount.add(interestAmount);
+        }
     }
 }

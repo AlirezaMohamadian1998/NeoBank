@@ -2,6 +2,7 @@ package com.neobank.neobank.loan;
 
 import com.neobank.neobank.loan.dto.LoanCurrencyTermsResponse;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
+import com.neobank.neobank.loan.dto.LoanPreviewResponse;
 import com.neobank.neobank.loan.dto.LoanRateBandResponse;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
@@ -12,6 +13,7 @@ import lombok.experimental.UtilityClass;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 
 @UtilityClass
@@ -39,6 +41,28 @@ public class LoanMapper {
                             );
                         })
                         .toList()
+        );
+    }
+
+    public static LoanPreviewResponse toPreviewResponse(
+            CurrencyCode currency,
+            BigDecimal principal,
+            BigDecimal annualInterestRate,
+            List<Loan.ScheduledInstallment> schedule
+    ) {
+        BigDecimal totalInterest = schedule.stream()
+                .map(Loan.ScheduledInstallment::interestAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        return new LoanPreviewResponse(
+                currency,
+                principal,
+                schedule.size(),
+                annualInterestRate,
+                schedule.getFirst().amount(),
+                schedule.getLast().amount(),
+                totalInterest,
+                principal.add(totalInterest)
         );
     }
 

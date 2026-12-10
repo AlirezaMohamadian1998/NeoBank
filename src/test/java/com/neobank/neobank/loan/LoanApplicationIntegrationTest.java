@@ -4,6 +4,7 @@ import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
+import com.neobank.neobank.loan.dto.LoanPreviewResponse;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
@@ -40,6 +41,7 @@ import static com.neobank.neobank.support.TestFixtures.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -105,6 +107,76 @@ class LoanApplicationIntegrationTest extends TransactionApiIntegrationTestSuppor
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.annualInterestRate").value(expectedRate))
                 .andExpect(jsonPath("$.termMonths").value(termMonths));
+    }
+
+    @Test
+    void previewShowsExactlyWhatTheLoanThenCharges() throws Exception {
+        String body = preview("TRY", "23456.78", "24")
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        LoanPreviewResponse preview = objectMapper.readValue(body, LoanPreviewResponse.class);
+
+        assertThat(loanRepository.count()).isZero();
+
+        apply(request("23456.78", 24, account, account), IDEMPOTENCY_KEY)
+                .andExpect(status().isCreated());
+
+        transactionTemplate.executeWithoutResult(status -> {
+            Loan loan = loanRepository.findAll().getFirst();
+            List<LoanInstallment> installments = loan.getInstallments();
+            BigDecimal totalInterest = installments.stream()
+                    .map(LoanInstallment::getInterestAmount)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            assertThat(preview.currency()).isEqualTo(CurrencyCode.TRY);
+            assertThat(preview.principal()).isEqualByComparingTo(loan.getPrincipal());
+            assertThat(preview.termMonths()).isEqualTo(24);
+            assertThat(preview.annualInterestRate()).isEqualByComparingTo(loan.getAnnualInterestRate());
+            assertThat(preview.installmentAmount()).isEqualByComparingTo(loan.getInstallmentAmount());
+            assertThat(preview.lastInstallmentAmount()).isEqualByComparingTo(installments.getLast().getAmount());
+            assertThat(preview.totalInterest()).isEqualByComparingTo(totalInterest);
+            assertThat(preview.totalRepayment()).isEqualByComparingTo(loan.getPrincipal().add(totalInterest));
+        });
+    }
+
+    @Test
+    void previewAndApplicationRejectTheSameOutOfRangeValues() throws Exception {
+        preview("TRY", "14999.99", "12")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Principal must be between 15000.00 and 1500000.00 TRY"));
+
+        preview("TRY", "20000.00", "61")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Term must be between 6 and 60 months"));
+
+        apply(request("20000.00", 61, account, account), "2".repeat(32))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Term must be between 6 and 60 months"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "XYZ, 20000.00, 12",
+            "TRY, 20000.001, 12",
+            "TRY, -20000.00, 12",
+            "TRY, 20000.00, 0",
+            "TRY, 20000.00, twelve"
+    })
+    void previewRejectsInvalidValues(String currency, String principal, String termMonths) throws Exception {
+        preview(currency, principal, termMonths)
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void previewNeedsEveryValue() throws Exception {
+        mockMvc.perform(get("/api/loans/preview")
+                        .param("currency", "TRY")
+                        .param("principal", "20000.00")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -336,6 +408,14 @@ class LoanApplicationIntegrationTest extends TransactionApiIntegrationTestSuppor
 
         assertThat(loanRepository.count()).isEqualTo(2);
         assertThat(balanceOf(account)).isEqualByComparingTo("20000.00");
+    }
+
+    private ResultActions preview(String currency, String principal, String termMonths) throws Exception {
+        return mockMvc.perform(get("/api/loans/preview")
+                .param("currency", currency)
+                .param("principal", principal)
+                .param("termMonths", termMonths)
+                .with(user(customer.getEmail())));
     }
 
     private ResultActions apply(LoanApplicationRequest request, String idempotencyKey) throws Exception {
