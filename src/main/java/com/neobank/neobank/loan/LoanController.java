@@ -7,6 +7,7 @@ import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
+import com.neobank.neobank.loan.dto.LoanTermsResponse;
 import com.neobank.neobank.loan.payoff.LoanPayoffService;
 import com.neobank.neobank.loan.payoff.dto.LoanPayoffQuoteResponse;
 import com.neobank.neobank.loan.payoff.dto.LoanPayoffRequest;
@@ -37,6 +38,23 @@ public class LoanController {
     private final LoanCollectionService loanCollectionService;
 
     private final LoanPayoffService loanPayoffService;
+
+    @Operation(
+            summary = "Show the terms of a new Loan",
+            description = """
+                    The term range, limits, rates and fees a Loan taken now gets.
+
+                    - The fixed annual interest rate is that of the first rate band whose `maxTermMonths` reaches the term.
+                    - An Installment still unpaid `lateFeeGraceDays` days after its due date is charged the currency's `lateFee`.
+                    - An Overdue Installment also accrues penalty interest each day on its amount, at the Loan's rate plus
+                      `penaltyInterestMargin`.
+                    """
+    )
+    @ApiResponse(responseCode = "200", description = "The terms.")
+    @GetMapping("/terms")
+    public ResponseEntity<LoanTermsResponse> getLoanTerms() {
+        return ResponseEntity.ok(loanService.getTerms());
+    }
 
     @Operation(
             summary = "Take a Loan",

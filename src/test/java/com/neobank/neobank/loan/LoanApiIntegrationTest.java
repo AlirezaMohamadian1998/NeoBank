@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -87,6 +88,27 @@ class LoanApiIntegrationTest extends TransactionApiIntegrationTestSupport {
                 .andExpect(jsonPath("$.content[0].installmentNumber").value(13))
                 .andExpect(jsonPath("$.content[11].installmentNumber").value(24))
                 .andExpect(jsonPath("$.content[11].dueDate").value("2028-01-15"));
+    }
+
+    @Test
+    void termsShowTheLimitsRatesAndFeesOfANewLoanInEachCurrency() throws Exception {
+        String turkishLira = "$.currencies[?(@.currency == 'TRY')]";
+
+        mockMvc.perform(get("/api/loans/terms")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minTermMonths").value(6))
+                .andExpect(jsonPath("$.maxTermMonths").value(60))
+                .andExpect(jsonPath("$.maxActiveLoans").value(2))
+                .andExpect(jsonPath("$.lateFeeGraceDays").value(5))
+                .andExpect(jsonPath("$.penaltyInterestMargin").value(0.05))
+                .andExpect(jsonPath("$.currencies.length()").value(CurrencyCode.values().length))
+                .andExpect(jsonPath(turkishLira + ".minPrincipal").value(15000.00))
+                .andExpect(jsonPath(turkishLira + ".maxPrincipal").value(1500000.00))
+                .andExpect(jsonPath(turkishLira + ".lateFee").value(750.00))
+                .andExpect(jsonPath(turkishLira + ".rateBands[*].maxTermMonths").value(contains(12, 36, 60)))
+                .andExpect(jsonPath(turkishLira + ".rateBands[*].annualInterestRate").value(contains(0.4499, 0.4999, 0.5499)))
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'USD')].maxPrincipal").value(50000.00));
     }
 
     @Test

@@ -1,16 +1,46 @@
 package com.neobank.neobank.loan;
 
+import com.neobank.neobank.loan.dto.LoanCurrencyTermsResponse;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
+import com.neobank.neobank.loan.dto.LoanRateBandResponse;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
+import com.neobank.neobank.loan.dto.LoanTermsResponse;
+import com.neobank.neobank.shared.money.CurrencyCode;
 import lombok.experimental.UtilityClass;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.Optional;
 
 @UtilityClass
 public class LoanMapper {
+
+    public static LoanTermsResponse toTermsResponse(LoanProperties properties) {
+        return new LoanTermsResponse(
+                properties.minTermMonths(),
+                properties.maxTermMonths(),
+                properties.maxActiveLoans(),
+                properties.lateFeeGraceDays(),
+                properties.penaltyInterestMargin(),
+                Arrays.stream(CurrencyCode.values())
+                        .map(currency -> {
+                            LoanProperties.CurrencyLoanTerms terms = properties.currencies().get(currency);
+
+                            return new LoanCurrencyTermsResponse(
+                                    currency,
+                                    terms.minPrincipal(),
+                                    terms.maxPrincipal(),
+                                    terms.lateFee(),
+                                    terms.rateBands().stream()
+                                            .map(band -> new LoanRateBandResponse(band.maxTermMonths(), band.annualInterestRate()))
+                                            .toList()
+                            );
+                        })
+                        .toList()
+        );
+    }
 
     public static LoanSummaryResponse toSummaryResponse(Loan loan, LocalDate today) {
         Optional<LoanInstallment> nextUnpaidInstallment = loan.getNextUnpaidInstallment();

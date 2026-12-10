@@ -20,6 +20,7 @@ import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
+import com.neobank.neobank.loan.dto.LoanTermsResponse;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.BankTransaction;
@@ -215,6 +216,10 @@ public class LoanService {
                         installment.getLateFee(today, loanProperties),
                         installment.getPenaltyInterest(today, loanProperties)
                 ));
+    }
+
+    public LoanTermsResponse getTerms() {
+        return LoanMapper.toTermsResponse(loanProperties);
     }
 
     @Transactional(readOnly = true)
