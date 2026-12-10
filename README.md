@@ -298,6 +298,7 @@ New cards start as `INACTIVE`. `PATCH /api/debit-cards/{cardReference}/status/{s
 
 - Expired cards can only be closed.
 - A card can't go back to `INACTIVE`.
+- `GET /api/debit-cards` and `GET /api/credit-cards` list cards of every status, or only those given in `status`, which can be repeated: `?status=FROZEN&status=INACTIVE`.
 - Other changes are rejected with `409 Conflict`.
 
 A debit card is funded by a current account; a savings account is rejected with `400 Bad Request` (`Invalid funding account`).
