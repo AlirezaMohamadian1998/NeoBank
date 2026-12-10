@@ -150,7 +150,7 @@ Requests that need an `Idempotency-Key` show it as a header field; any 32 lowerc
 | Transaction history | `GET /api/transactions`, `GET /api/transactions/{transactionReference}`, `GET /api/credit-cards/{cardReference}/transactions`, `GET /api/cards/{cardReference}/transactions` |
 | FX rate locks | `POST /api/fx/rate-locks?base=USD` |
 | Debit cards | `POST /api/debit-cards/{accountNumber}`, `GET /api/debit-cards`, `GET /api/debit-cards/{cardReference}` |
-| Credit cards | `POST /api/credit-cards`, `GET /api/credit-cards`, `GET /api/credit-cards/{cardReference}` |
+| Credit cards | `GET /api/credit-cards/terms`, `POST /api/credit-cards`, `GET /api/credit-cards`, `GET /api/credit-cards/{cardReference}` |
 | Card lifecycle | `PATCH /api/debit-cards/{cardReference}/status/{status}`, `PATCH /api/credit-cards/{cardReference}/status/{status}` |
 | Card spending limits | `PUT /api/debit-cards/{cardReference}/spending-limits`, `PUT /api/credit-cards/{cardReference}/spending-limits` |
 | Card payments | `POST /api/cards/{cardReference}/payments`, `GET /api/card-authorizations` |
@@ -160,7 +160,7 @@ Requests that need an `Idempotency-Key` show it as a header field; any 32 lowerc
 | Credit card payouts | `POST /api/credit-cards/{cardReference}/payouts` |
 | Credit account closing | `POST /api/credit-cards/{cardReference}/payoff-quotes`, `POST /api/credit-cards/{cardReference}/close` |
 | Credit card statements | `GET /api/credit-cards/{cardReference}/statements`, `GET /api/credit-cards/{cardReference}/statements/{statementReference}`, `GET /api/credit-cards/{cardReference}/statements/{statementReference}/lines` |
-| Loans | `POST /api/loans`, `GET /api/loans`, `GET /api/loans/{loanReference}`, `GET /api/loans/{loanReference}/installments` |
+| Loans | `GET /api/loans/terms`, `GET /api/loans/preview`, `POST /api/loans`, `GET /api/loans`, `GET /api/loans/{loanReference}`, `GET /api/loans/{loanReference}/installments` |
 | Loan repayments | `POST /api/loans/{loanReference}/repayments`, `PUT /api/loans/{loanReference}/repayment-account` |
 | Loan payoff | `POST /api/loans/{loanReference}/payoff-quotes`, `POST /api/loans/{loanReference}/payoff` |
 | Savings interest rates | `GET /api/savings/interest-rates` |
@@ -332,6 +332,7 @@ A card payment has two steps. An **authorization** holds the money on the card's
 
 ### Credit cards
 
+- `GET /api/credit-cards/terms` shows, before issuing, what a new card gets in each currency: the credit limit, the annual interest rate, the minimum payment floor, and the late fee, plus the minimum payment percent and how many days after a statement its payment is due.
 - `POST /api/credit-cards` with a `currency` issues a credit card together with a new credit account in that currency. The credit limit is the bank default for the currency, configured under `credit-account.default-credit-limits`. Customers can't change it.
 - The credit account holds the debt, so it carries on when a card is frozen, blocked, or closed. Closing a card doesn't require a zero balance. To close the credit account itself, see [Closing a credit account](#closing-a-credit-account).
 - Card responses include `creditLimit`, `balance` (what the customer owes), `availableCredit` (limit minus balance minus holds), `annualInterestRate`, and `nextStatementDate`.
@@ -459,6 +460,8 @@ A loan is a fixed amount paid out once and paid back in equal monthly installmen
 
 #### Applying
 
+- `GET /api/loans/terms` shows, before applying, the term range, the most active loans, the late fee grace days and penalty margin, and for each currency the principal range, late fee, and rate bands.
+- `GET /api/loans/preview` with a `currency`, `principal`, and `termMonths` shows what that loan would cost: the rate, the regular and last installment, the total interest, and the total repaid. It runs the same calculation and limit checks as applying, so a loan taken with the same values gets exactly these amounts, and it saves nothing. Values outside the limits are rejected with `400 Bad Request`, with the same messages as an application.
 - `POST /api/loans` with a `principal`, a `termMonths`, a `disbursementAccountNumber`, and a `repaymentAccountNumber`. The decision is instant: an approved loan is paid out at once and returned with `201 Created`.
 - Both accounts must be the customer's own open, unfrozen current accounts in the same currency, which becomes the loan's currency. They can be the same account. There is no FX on loans; a customer with money in another currency transfers it first.
 - The principal must be within the currency's limits (`loan.currencies.<CCY>.min-principal` / `max-principal`, for example 500 to 50,000 USD) and the term between 6 and 60 months (`loan.min-term-months` / `max-term-months`). Otherwise the application is rejected with `400 Bad Request`.
@@ -514,6 +517,7 @@ For example, installment 1 of the loan above (879.11, due February 15) collected
   - `DUE_OVERDUE_AND_CURRENT` also pays the current period's installment, the next one due, ahead of time. Only one period can be paid ahead; to pay more, pay the loan off.
 - There is no amount: the bank adds up what the scope covers, including late fees and penalty interest. It's all or nothing. If the repayment account can't cover the total, nothing is paid and the request is rejected with `409 Conflict`. Nothing to pay, or a paid-off loan, is rejected with `409 Conflict` too.
 - A prepaid installment is skipped by the job on its due date. The schedule and its interest don't change.
+- The loan shows what each scope would take today, in `dueAndOverdueAmount` and `dueOverdueAndCurrentAmount`, worked out the same way as the repayment. Penalty interest grows daily, so the amounts can rise the next day. They are 0 when there is nothing to pay, and on a paid-off loan.
 - Repeating a request with the same `Idempotency-Key` returns the loan's current state without paying again.
 
 #### Paying off early
@@ -542,7 +546,7 @@ The interest of installments 5 to 12, 256.35 in all, is never charged.
 #### Viewing and changing a loan
 
 - `GET /api/loans` lists the customer's loans, newest first, with the `installmentAmount`, `outstandingPrincipal`, the `nextDueDate` and `nextInstallmentAmount` (the oldest unpaid installment), and an `overdue` flag.
-- `GET /api/loans/{loanReference}` adds the payout and repayment account numbers. `GET /api/loans/{loanReference}/installments` returns the schedule with each installment's status, `lateFee`, and `penaltyInterest` (owed so far while unpaid, charged once paid), 12 per page by default, in order.
+- `GET /api/loans/{loanReference}` adds the payout and repayment account numbers. `GET /api/loans/{loanReference}/installments` returns the schedule with each installment's status, `lateFee`, and `penaltyInterest` (owed so far while unpaid, charged once paid), 12 per page by default, in order. A paid installment carries the `repaymentTransactionReference` of the `LOAN_REPAYMENT` that paid it, which opens with `GET /api/transactions/{transactionReference}`; it's null for installments settled by a payoff.
 - `PUT /api/loans/{loanReference}/repayment-account` with an `accountNumber` moves collection to another of the customer's current accounts in the loan's currency, from the next collection on. It's rejected with `400 Bad Request` for another kind of account or currency and with `409 Conflict` for a paid-off loan. The payout account never changes.
 - Another customer's loan gives `404 Not Found`.
 - In account history, the payout shows as `LOAN_DISBURSEMENT`, each collected installment as one `LOAN_REPAYMENT` with its `installmentNumber` (its late fee and penalty interest included), and a payoff as one `LOAN_PAYOFF`. Their details add the `loanReference`, the installment of a repayment, and the breakdown of a payoff (see [Transaction detail](#transaction-detail)).
