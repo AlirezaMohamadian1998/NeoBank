@@ -315,6 +315,7 @@ class TransferServiceTest {
 
         given(fxRateService.getCachedRate(sourceCustomer.getEmail(), lockId))
                 .willReturn(fxResponse);
+        given(fxRateService.getLockedFxInfo(any(), any(), any(), any(), any())).willCallRealMethod();
 
         given(idempotencyService.findAndValidateRecord(idempotencyKey, sourceCustomer.getEmail(), requestHash))
                 .willReturn(Optional.empty());
@@ -775,6 +776,7 @@ class TransferServiceTest {
 
         given(fxRateService.getCachedRate(sourceCustomer.getEmail(), lockId))
                 .willReturn(fxResponse);
+        given(fxRateService.getLockedFxInfo(any(), any(), any(), any(), any())).willCallRealMethod();
 
         assertThatThrownBy(() -> transferService.transfer(
                 request,

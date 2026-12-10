@@ -2,7 +2,10 @@ package com.neobank.neobank.fx;
 
 import com.neobank.neobank.fx.dto.FxRateLockResponse;
 import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.transaction.CurrencyContext;
+import com.neobank.neobank.transaction.FxInfo;
 import com.neobank.neobank.transaction.FxInfoRepository;
+import com.neobank.neobank.transaction.FxRate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -12,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -56,6 +60,30 @@ public class FxRateService {
         }
 
         return rateLock;
+    }
+
+    // a lock's rates are per unit of its base currency, so the base must be the currency the amount is requested in
+    public FxInfo getLockedFxInfo(
+            String customerEmail,
+            String lockId,
+            CurrencyCode requestedCurrency,
+            CurrencyCode sourceCurrency,
+            CurrencyCode destinationCurrency
+    ) {
+        FxRateLockResponse rateLock = getCachedRate(customerEmail, lockId);
+
+        if(rateLock.baseCurrency() != requestedCurrency) {
+            throw new FxRateLockUnavailableException("The base currency in the cached fx rate must be the same as the requested currency");
+        }
+
+        return FxInfo.createNew(
+                lockId,
+                Set.of(
+                        FxRate.createNew(CurrencyContext.REQUEST, requestedCurrency, rateLock.rates().get(requestedCurrency)),
+                        FxRate.createNew(CurrencyContext.SOURCE, sourceCurrency, rateLock.rates().get(sourceCurrency)),
+                        FxRate.createNew(CurrencyContext.DESTINATION, destinationCurrency, rateLock.rates().get(destinationCurrency))
+                )
+        );
     }
 
     public Map<CurrencyCode, BigDecimal> getRates(CurrencyCode baseCurrency) {

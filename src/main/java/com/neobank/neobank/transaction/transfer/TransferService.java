@@ -5,7 +5,6 @@ import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.fx.FxRateLockUnavailableException;
 import com.neobank.neobank.fx.FxRateService;
-import com.neobank.neobank.fx.dto.FxRateLockResponse;
 import com.neobank.neobank.idempotency.*;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
@@ -19,7 +18,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.RoundingMode;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -124,30 +122,12 @@ public class TransferService {
         FxInfo fxInfo = null;
 
         if(isCrossCurrency) {
-            FxRateLockResponse fxRateLockResponse = fxRateService.getCachedRate(senderEmail, request.lockId());
-
-            if(fxRateLockResponse.baseCurrency() != request.currency()) {
-                throw new FxRateLockUnavailableException("The base currency in the cached fx rate must be the same as the requested currency");
-            }
-
-            fxInfo = FxInfo.createNew(
+            fxInfo = fxRateService.getLockedFxInfo(
+                    senderEmail,
                     request.lockId(),
-                    Set.of(FxRate.createNew(
-                                    CurrencyContext.REQUEST,
-                                    request.currency(),
-                                    fxRateLockResponse.rates().get(request.currency())
-                            ),
-                            FxRate.createNew(
-                                    CurrencyContext.SOURCE,
-                                    sourceAccount.getCurrency(),
-                                    fxRateLockResponse.rates().get(sourceAccount.getCurrency())
-                            ),
-                            FxRate.createNew(
-                                    CurrencyContext.DESTINATION,
-                                    destinationAccount.getCurrency(),
-                                    fxRateLockResponse.rates().get(destinationAccount.getCurrency())
-                            )
-                    )
+                    request.currency(),
+                    sourceAccount.getCurrency(),
+                    destinationAccount.getCurrency()
             );
 
             bankTransaction.addFxInfo(fxInfo);

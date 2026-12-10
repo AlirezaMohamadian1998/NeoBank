@@ -2,6 +2,8 @@ package com.neobank.neobank.fx;
 
 import com.neobank.neobank.fx.dto.FxRateLockResponse;
 import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.transaction.CurrencyContext;
+import com.neobank.neobank.transaction.FxInfo;
 import com.neobank.neobank.transaction.FxInfoRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -157,6 +159,45 @@ class FxRateServiceTest {
         assertThatThrownBy(() -> fxRateService.getCachedRate(email, lockId))
                 .isInstanceOf(FxRateLockUnavailableException.class)
                 .hasMessage("Invalid or expired FX rate lock");
+    }
+
+    @Test
+    void lockedFxInfoTakesEachSidesRateFromTheLock() {
+        String email = "customer@example.com";
+        String lockId = "123e4567-e89b-12d3-a456-426614174000";
+
+        given(rateLockCache.get(email, lockId))
+                .willReturn(Optional.of(new FxRateLockResponse(lockId, NOW, CurrencyCode.EUR, Map.of(
+                        CurrencyCode.EUR, BigDecimal.ONE,
+                        CurrencyCode.TRY, new BigDecimal("55.97674419"),
+                        CurrencyCode.USD, new BigDecimal("1.16279070")
+                ))));
+
+        FxInfo fxInfo = fxRateService.getLockedFxInfo(email, lockId, CurrencyCode.EUR, CurrencyCode.TRY, CurrencyCode.USD);
+
+        assertThat(fxInfo.getLockId()).isEqualTo(lockId);
+        assertThat(fxInfo.getFxRate(CurrencyContext.REQUEST).getCurrency()).isEqualTo(CurrencyCode.EUR);
+        assertThat(fxInfo.getRate(CurrencyContext.REQUEST)).isEqualByComparingTo("1");
+        assertThat(fxInfo.getFxRate(CurrencyContext.SOURCE).getCurrency()).isEqualTo(CurrencyCode.TRY);
+        assertThat(fxInfo.getRate(CurrencyContext.SOURCE)).isEqualByComparingTo("55.97674419");
+        assertThat(fxInfo.getFxRate(CurrencyContext.DESTINATION).getCurrency()).isEqualTo(CurrencyCode.USD);
+        assertThat(fxInfo.getRate(CurrencyContext.DESTINATION)).isEqualByComparingTo("1.16279070");
+    }
+
+    @Test
+    void lockedFxInfoRejectsALockInAnotherBaseCurrency() {
+        String email = "customer@example.com";
+        String lockId = "123e4567-e89b-12d3-a456-426614174000";
+
+        given(rateLockCache.get(email, lockId))
+                .willReturn(Optional.of(new FxRateLockResponse(lockId, NOW, CurrencyCode.USD, Map.of(
+                        CurrencyCode.USD, BigDecimal.ONE,
+                        CurrencyCode.TRY, new BigDecimal("48.14")
+                ))));
+
+        assertThatThrownBy(() -> fxRateService.getLockedFxInfo(email, lockId, CurrencyCode.TRY, CurrencyCode.TRY, CurrencyCode.USD))
+                .isInstanceOf(FxRateLockUnavailableException.class)
+                .hasMessage("The base currency in the cached fx rate must be the same as the requested currency");
     }
 
     @ParameterizedTest

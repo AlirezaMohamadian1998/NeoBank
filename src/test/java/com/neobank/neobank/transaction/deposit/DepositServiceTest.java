@@ -368,6 +368,7 @@ class DepositServiceTest {
 
         given(fxRateService.getCachedRate(email, lockId))
                 .willReturn(fxResponse);
+        given(fxRateService.getLockedFxInfo(any(), any(), any(), any(), any())).willCallRealMethod();
 
         assertThatThrownBy(() -> depositService.deposit(request, accountNumber, email, idempotencyKey))
                 .isInstanceOf(FxRateLockUnavailableException.class)

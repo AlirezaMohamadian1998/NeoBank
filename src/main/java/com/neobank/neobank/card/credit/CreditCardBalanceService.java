@@ -12,7 +12,6 @@ import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.creditaccount.NothingToPayOutException;
 import com.neobank.neobank.fx.FxRateLockUnavailableException;
 import com.neobank.neobank.fx.FxRateService;
-import com.neobank.neobank.fx.dto.FxRateLockResponse;
 import com.neobank.neobank.idempotency.*;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
@@ -26,7 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Optional;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -274,31 +272,12 @@ public class CreditCardBalanceService {
         FxInfo fxInfo = null;
 
         if(sourceAccount.getCurrency() != creditAccount.getCurrency()) {
-            FxRateLockResponse fxRateLock = fxRateService.getCachedRate(customerEmail, lockId);
-
-            if(fxRateLock.baseCurrency() != creditAccount.getCurrency()) {
-                throw new FxRateLockUnavailableException("The base currency in the cached fx rate must be the same as the credit card currency");
-            }
-
-            fxInfo = FxInfo.createNew(
+            fxInfo = fxRateService.getLockedFxInfo(
+                    customerEmail,
                     lockId,
-                    Set.of(
-                            FxRate.createNew(
-                                    CurrencyContext.REQUEST,
-                                    creditAccount.getCurrency(),
-                                    BigDecimal.ONE
-                            ),
-                            FxRate.createNew(
-                                    CurrencyContext.SOURCE,
-                                    sourceAccount.getCurrency(),
-                                    fxRateLock.rates().get(sourceAccount.getCurrency())
-                            ),
-                            FxRate.createNew(
-                                    CurrencyContext.DESTINATION,
-                                    creditAccount.getCurrency(),
-                                    BigDecimal.ONE
-                            )
-                    )
+                    creditAccount.getCurrency(),
+                    sourceAccount.getCurrency(),
+                    creditAccount.getCurrency()
             );
 
             bankTransaction.addFxInfo(fxInfo);
@@ -347,31 +326,12 @@ public class CreditCardBalanceService {
         FxInfo fxInfo = null;
 
         if(destinationAccount.getCurrency() != creditAccount.getCurrency()) {
-            FxRateLockResponse fxRateLock = fxRateService.getCachedRate(customerEmail, lockId);
-
-            if(fxRateLock.baseCurrency() != creditAccount.getCurrency()) {
-                throw new FxRateLockUnavailableException("The base currency in the cached fx rate must be the same as the credit card currency");
-            }
-
-            fxInfo = FxInfo.createNew(
+            fxInfo = fxRateService.getLockedFxInfo(
+                    customerEmail,
                     lockId,
-                    Set.of(
-                            FxRate.createNew(
-                                    CurrencyContext.REQUEST,
-                                    creditAccount.getCurrency(),
-                                    BigDecimal.ONE
-                            ),
-                            FxRate.createNew(
-                                    CurrencyContext.SOURCE,
-                                    creditAccount.getCurrency(),
-                                    BigDecimal.ONE
-                            ),
-                            FxRate.createNew(
-                                    CurrencyContext.DESTINATION,
-                                    destinationAccount.getCurrency(),
-                                    fxRateLock.rates().get(destinationAccount.getCurrency())
-                            )
-                    )
+                    creditAccount.getCurrency(),
+                    creditAccount.getCurrency(),
+                    destinationAccount.getCurrency()
             );
 
             bankTransaction.addFxInfo(fxInfo);
