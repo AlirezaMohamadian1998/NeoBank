@@ -84,8 +84,16 @@ public class LoanMapper {
         );
     }
 
-    public static LoanResponse toResponse(Loan loan, LocalDate today) {
+    public static LoanResponse toResponse(Loan loan, LocalDate today, LoanProperties loanProperties) {
         Optional<LoanInstallment> nextUnpaidInstallment = loan.getNextUnpaidInstallment();
+
+        // the same installments a repayment with each scope pays
+        BigDecimal dueAndOverdueAmount = loan.getUnpaidInstallmentsDueBy(today).stream()
+                .map(installment -> installment.getAmountToCollect(today, loanProperties))
+                .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+        BigDecimal dueOverdueAndCurrentAmount = dueAndOverdueAmount.add(loan.getCurrentInstallmentIfUnpaid(today)
+                .map(installment -> installment.getAmountToCollect(today, loanProperties))
+                .orElse(BigDecimal.ZERO));
 
         return new LoanResponse(
                 loan.getLoanReference(),
@@ -99,6 +107,8 @@ public class LoanMapper {
                 nextUnpaidInstallment.map(LoanInstallment::getDueDate).orElse(null),
                 nextUnpaidInstallment.map(LoanInstallment::getAmount).orElse(null),
                 loan.hasOverdueInstallment(today),
+                dueAndOverdueAmount,
+                dueOverdueAndCurrentAmount,
                 loan.getDisbursementAccount().getAccountNumber(),
                 loan.getRepaymentAccount().getAccountNumber()
         );

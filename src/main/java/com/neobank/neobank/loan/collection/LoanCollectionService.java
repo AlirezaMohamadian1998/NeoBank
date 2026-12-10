@@ -112,7 +112,7 @@ public class LoanCollectionService {
         ));
 
         if(idempotencyService.findAndValidateRecord(idempotencyKey, customerEmail, requestHash).isPresent()) {
-            return LoanMapper.toResponse(loan, today);
+            return LoanMapper.toResponse(loan, today, loanProperties);
         }
 
         loan.ensureActive();
@@ -146,7 +146,7 @@ public class LoanCollectionService {
                 loan.getLoanReference()
         ));
 
-        return LoanMapper.toResponse(loan, today);
+        return LoanMapper.toResponse(loan, today, loanProperties);
     }
 
     private void collectInstallment(Loan loan, LoanInstallment installment, LocalDate today) {

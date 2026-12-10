@@ -21,6 +21,8 @@ import com.neobank.neobank.transaction.TransactionType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -39,6 +41,7 @@ import java.util.concurrent.TimeUnit;
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -108,6 +111,40 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
         assertThat(balanceOf(repaymentAccount))
                 .isEqualByComparingTo(new BigDecimal("10000.00").subtract(amountOf(1)).subtract(LATE_FEE).subtract(penalty(amountOf(1), 33))
                         .subtract(amountOf(2)).subtract(penalty(amountOf(2), 5)));
+    }
+
+    @Test
+    void loanShowsWhatEachRepaymentScopeWouldTakeToday() throws Exception {
+        today("2026-03-20T10:00:00Z");
+        BigDecimal dueAndOverdue = amountOf(1).add(LATE_FEE).add(penalty(amountOf(1), 33))
+                .add(amountOf(2)).add(penalty(amountOf(2), 5));
+
+        assertThat(shownAmount("dueAndOverdueAmount")).isEqualByComparingTo(dueAndOverdue);
+        assertThat(shownAmount("dueOverdueAndCurrentAmount")).isEqualByComparingTo(dueAndOverdue.add(amountOf(3)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "DUE_AND_OVERDUE, dueAndOverdueAmount",
+            "DUE_OVERDUE_AND_CURRENT, dueOverdueAndCurrentAmount"
+    })
+    void repaymentTakesExactlyTheAmountShownForItsScope(LoanRepaymentScope scope, String field) throws Exception {
+        today("2026-03-20T10:00:00Z");
+        creditAndSave(repaymentAccount, new BigDecimal("20000.00"));
+        BigDecimal shown = shownAmount(field);
+
+        pay(scope, IDEMPOTENCY_KEY)
+                .andExpect(status().isCreated());
+
+        assertThat(balanceOf(repaymentAccount)).isEqualByComparingTo(new BigDecimal("20000.00").subtract(shown));
+    }
+
+    @Test
+    void withNothingDueOnlyPayingAheadHasAnAmount() throws Exception {
+        today("2026-02-01T10:00:00Z");
+
+        assertThat(shownAmount("dueAndOverdueAmount")).isEqualByComparingTo("0.00");
+        assertThat(shownAmount("dueOverdueAndCurrentAmount")).isEqualByComparingTo(amountOf(1));
     }
 
     @Test
@@ -245,7 +282,9 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("PAID_OFF"))
                 .andExpect(jsonPath("$.outstandingPrincipal").value(0.00))
-                .andExpect(jsonPath("$.nextDueDate").doesNotExist());
+                .andExpect(jsonPath("$.nextDueDate").doesNotExist())
+                .andExpect(jsonPath("$.dueAndOverdueAmount").value(0.00))
+                .andExpect(jsonPath("$.dueOverdueAndCurrentAmount").value(0.00));
 
         pay(LoanRepaymentScope.DUE_OVERDUE_AND_CURRENT, "2".repeat(32))
                 .andExpect(status().isConflict())
@@ -347,6 +386,17 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
                 .content(objectMapper.writeValueAsString(new LoanRepaymentRequest(scope)))
                 .header("Idempotency-Key", idempotencyKey)
                 .with(user(customer.getEmail())).with(csrf()));
+    }
+
+    private BigDecimal shownAmount(String field) throws Exception {
+        String body = mockMvc.perform(get("/api/loans/{loanReference}", loanReference)
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        return new BigDecimal(objectMapper.readTree(body).get(field).asText());
     }
 
     private void today(String instant) {

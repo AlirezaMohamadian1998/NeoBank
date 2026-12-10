@@ -108,7 +108,7 @@ public class LoanService {
                     .findByLoanReferenceAndCustomer_Email(existingIdempotencyRecord.get().getResultReference(), customerEmail)
                     .orElseThrow(() -> new IdempotencyResultNotFoundException("Idempotency result not found"));
 
-            return LoanMapper.toResponse(existingLoan, today);
+            return LoanMapper.toResponse(existingLoan, today, loanProperties);
         }
 
         Account disbursementAccount = findOwnedCurrentAccount(request.disbursementAccountNumber(), customerEmail);
@@ -166,7 +166,7 @@ public class LoanService {
                 loan.getLoanReference()
         ));
 
-        return LoanMapper.toResponse(loan, today);
+        return LoanMapper.toResponse(loan, today, loanProperties);
     }
 
     @Transactional
@@ -178,7 +178,7 @@ public class LoanService {
 
         loan.changeRepaymentAccount(newRepaymentAccount);
 
-        return LoanMapper.toResponse(loan, LocalDate.now(clock));
+        return LoanMapper.toResponse(loan, LocalDate.now(clock), loanProperties);
     }
 
     @Transactional(readOnly = true)
@@ -186,7 +186,7 @@ public class LoanService {
         Loan loan = loanRepository.findByLoanReferenceAndCustomer_Email(loanReference, email)
                 .orElseThrow(() -> new LoanNotFoundException("Loan not found"));
 
-        return LoanMapper.toResponse(loan, LocalDate.now(clock));
+        return LoanMapper.toResponse(loan, LocalDate.now(clock), loanProperties);
     }
 
     @Transactional(readOnly = true)

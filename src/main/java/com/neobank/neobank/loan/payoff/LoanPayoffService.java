@@ -120,7 +120,7 @@ public class LoanPayoffService {
         ));
 
         if(idempotencyService.findAndValidateRecord(idempotencyKey, customerEmail, requestHash).isPresent()) {
-            return LoanMapper.toResponse(loan, today);
+            return LoanMapper.toResponse(loan, today, loanProperties);
         }
 
         loan.ensureActive();
@@ -186,7 +186,7 @@ public class LoanPayoffService {
                 loan.getLoanReference()
         ));
 
-        return LoanMapper.toResponse(loan, today);
+        return LoanMapper.toResponse(loan, today, loanProperties);
     }
 
     private LoanPayoffQuoteResponse breakDownPayoff(Loan loan, LocalDate today, String quoteId, Instant expiresAt) {
