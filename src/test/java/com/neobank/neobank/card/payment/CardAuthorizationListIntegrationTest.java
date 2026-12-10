@@ -100,6 +100,7 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.page.totalElements").value(3))
                 .andExpect(jsonPath("$.content[0].authorizationReference").value(authorized))
                 .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
+                .andExpect(jsonPath("$.content[0].merchantAccountNumber").value(MERCHANT_ACCOUNT_NUMBER))
                 .andExpect(jsonPath("$.content[0].amount").value(100.00))
                 .andExpect(jsonPath("$.content[0].capturedAmount").isEmpty())
                 .andExpect(jsonPath("$.content[2].authorizationReference").value(captured))
@@ -157,6 +158,7 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].authorizationReference").value(own))
                 .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
+                .andExpect(jsonPath("$.content[0].merchantAccountNumber").value("55".repeat(7)))
                 .andExpect(jsonPath("$.content[0].amount").value(50.00))
                 .andExpect(jsonPath("$.content[0].heldAmount").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.content[0].cardReference").doesNotHaveJsonPath());
@@ -172,7 +174,8 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].authorizationReference").value(own))
-                .andExpect(jsonPath("$.content[0].direction").value("CREDIT"));
+                .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
+                .andExpect(jsonPath("$.content[0].merchantAccountNumber").value("55".repeat(7)));
 
         listForAccount(customer.getEmail(), account.getAccountNumber())
                 .andExpect(status().isOk())
@@ -189,7 +192,8 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
         listForAccount(MERCHANT_EMAIL, MERCHANT_ACCOUNT_NUMBER)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(3))
-                .andExpect(jsonPath("$.content[0].direction").value("CREDIT"));
+                .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
+                .andExpect(jsonPath("$.content[0].merchantAccountNumber").value(MERCHANT_ACCOUNT_NUMBER));
 
         listForAccount(customer.getEmail(), account.getAccountNumber())
                 .andExpect(status().isOk())

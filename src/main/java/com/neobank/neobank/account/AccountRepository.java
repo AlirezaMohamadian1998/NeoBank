@@ -31,9 +31,6 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     List<Account> findAllByLedgerAccount_IdInAndCustomer_Email(Collection<Long> ledgerAccountIds, String email);
 
-    @Query("select a.ledgerAccount.id from Account a where a.customer.email = :email")
-    List<Long> findLedgerAccountIdsByCustomerEmail(@Param("email") String email);
-
     @Query("""
             select a.ledgerAccount.id from Account a
             where a.accountNumber = :accountNumber and a.customer.email = :email

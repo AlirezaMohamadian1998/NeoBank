@@ -16,6 +16,8 @@ public record MerchantCardAuthorizationResponse(
         CardAuthorizationStatus status,
         @Schema(description = "Always `CREDIT`: the money comes to the customer.", example = "CREDIT")
         EntryDirection direction,
+        @Schema(description = "The 14-digit number of the customer's Deposit Account the payment is to.", example = "40281937465099")
+        String merchantAccountNumber,
         @Schema(description = "The amount the merchant asked for, in `currency`.", example = "49.90")
         BigDecimal amount,
         @Schema(description = "The currency of the payment.")
