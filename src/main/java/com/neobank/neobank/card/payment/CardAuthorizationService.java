@@ -32,8 +32,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -144,7 +146,7 @@ public class CardAuthorizationService {
             authorization.release();
         }
 
-        return CardPaymentMapper.toMerchantCardAuthorizationResponse(authorization);
+        return CardPaymentMapper.toMerchantCardAuthorizationResponse(authorization, merchantAccountNumber);
     }
 
     @Transactional(readOnly = true)
@@ -158,7 +160,7 @@ public class CardAuthorizationService {
         AuthorizationScope scope = resolveScope(accountNumber, customerEmail);
 
         boolean outgoing = direction != EntryDirection.CREDIT && !scope.cardIds().isEmpty();
-        boolean incoming = direction != EntryDirection.DEBIT && !scope.ledgerIds().isEmpty();
+        boolean incoming = direction != EntryDirection.DEBIT && !scope.accountNumbersByLedgerId().isEmpty();
 
         if(!outgoing && !incoming) {
             return Page.empty(newestFirst(pageable));
@@ -166,7 +168,7 @@ public class CardAuthorizationService {
 
         // -1 matches no id, so an empty list never reaches the query
         Collection<Long> cardIds = scope.cardIds().isEmpty() ? List.of(-1L) : scope.cardIds();
-        Collection<Long> ledgerIds = scope.ledgerIds().isEmpty() ? List.of(-1L) : scope.ledgerIds();
+        Collection<Long> ledgerIds = scope.accountNumbersByLedgerId().isEmpty() ? List.of(-1L) : scope.accountNumbersByLedgerId().keySet();
 
         return cardAuthorizationRepository.findVisibleTo(
                         cardIds,
@@ -179,7 +181,10 @@ public class CardAuthorizationService {
                 // a payment with an own card into an own account matches both sides; it is outgoing unless only incoming was asked for
                 .map(authorization -> outgoing && scope.cardIds().contains(authorization.getCard().getId())
                         ? CardPaymentMapper.toCardAuthorizationResponse(authorization)
-                        : CardPaymentMapper.toMerchantCardAuthorizationResponse(authorization));
+                        : CardPaymentMapper.toMerchantCardAuthorizationResponse(
+                                authorization,
+                                scope.accountNumbersByLedgerId().get(authorization.getMerchantLedgerAccount().getId())
+                        ));
     }
 
     @Transactional
@@ -273,7 +278,8 @@ public class CardAuthorizationService {
         if(accountNumber == null) {
             return new AuthorizationScope(
                     Set.copyOf(cardRepository.findIdsOwnedBy(customerEmail)),
-                    Set.copyOf(accountRepository.findLedgerAccountIdsByCustomerEmail(customerEmail))
+                    accountRepository.findAllByCustomer_Email(customerEmail).stream()
+                            .collect(Collectors.toMap(account -> account.getLedgerAccount().getId(), Account::getAccountNumber))
             );
         }
 
@@ -283,20 +289,20 @@ public class CardAuthorizationService {
         if(ledgerId.isPresent()) {
             return new AuthorizationScope(
                     Set.copyOf(cardRepository.findIdsOwnedByAccount(customerEmail, accountNumber)),
-                    Set.of(ledgerId.get())
+                    Map.of(ledgerId.get(), accountNumber)
             );
         }
 
         if(creditAccountRepository.existsByAccountNumberAndCustomer_Email(accountNumber, customerEmail)) {
             return new AuthorizationScope(
                     Set.copyOf(cardRepository.findIdsOwnedByAccount(customerEmail, accountNumber)),
-                    Set.of()
+                    Map.of()
             );
         }
 
         throw new AccountNotFoundException();
     }
 
-    private record AuthorizationScope(Set<Long> cardIds, Set<Long> ledgerIds) {
+    private record AuthorizationScope(Set<Long> cardIds, Map<Long, String> accountNumbersByLedgerId) {
     }
 }

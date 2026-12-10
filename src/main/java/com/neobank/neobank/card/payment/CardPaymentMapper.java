@@ -35,13 +35,17 @@ public class CardPaymentMapper {
         );
     }
 
-    public static MerchantCardAuthorizationResponse toMerchantCardAuthorizationResponse(CardAuthorization authorization) {
+    public static MerchantCardAuthorizationResponse toMerchantCardAuthorizationResponse(
+            CardAuthorization authorization,
+            String merchantAccountNumber
+    ) {
         BankTransaction purchase = authorization.getPurchaseTransaction();
 
         return new MerchantCardAuthorizationResponse(
                 authorization.getReference(),
                 authorization.getStatus(),
                 EntryDirection.CREDIT,
+                merchantAccountNumber,
                 authorization.getAmount(),
                 authorization.getCurrency(),
                 authorization.getMerchantName(),

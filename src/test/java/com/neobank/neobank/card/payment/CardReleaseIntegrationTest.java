@@ -69,6 +69,7 @@ class CardReleaseIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.authorizationReference").value(authorizationReference))
                 .andExpect(jsonPath("$.status").value("RELEASED"))
+                .andExpect(jsonPath("$.merchantAccountNumber").value(MERCHANT_ACCOUNT_NUMBER))
                 .andExpect(jsonPath("$.amount").value(800.00))
                 .andExpect(jsonPath("$.currency").value("TRY"))
                 .andExpect(jsonPath("$.merchantName").value("Test merchant"))
