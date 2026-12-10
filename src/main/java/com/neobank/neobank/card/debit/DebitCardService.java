@@ -26,8 +26,10 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -126,10 +128,13 @@ public class DebitCardService {
     }
 
     @Transactional(readOnly = true)
-    public Page<DebitCardRetrieveResponse> getDebitCards(String email, Pageable pageable) {
+    public Page<DebitCardRetrieveResponse> getDebitCards(String email, Set<CardStatus> statuses, Pageable pageable) {
 
-        Page<DebitCard> debitCards =
-                debitCardRepository.findAllByFundingAccount_Customer_EmailOrderByCreatedAtDescIdDesc(email, pageable);
+        Page<DebitCard> debitCards = debitCardRepository.findAllByFundingAccount_Customer_EmailAndStatusInOrderByCreatedAtDescIdDesc(
+                email,
+                statuses == null || statuses.isEmpty() ? EnumSet.allOf(CardStatus.class) : statuses,
+                pageable
+        );
 
         Map<Long, BigDecimal> spentTodayByCardId = cardDailySpendService.getAmountSpentPerCard(debitCards.getContent(), LocalDate.now(clock));
 

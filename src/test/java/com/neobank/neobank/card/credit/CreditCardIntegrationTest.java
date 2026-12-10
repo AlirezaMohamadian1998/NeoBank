@@ -86,6 +86,53 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void listCanBeFilteredByOneOrSeveralStatusesAndPaged() throws Exception {
+        CreditCardIssueResponse active = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardIssueResponse inactive = issueCreditCard(CurrencyCode.TRY, "2".repeat(32));
+        CreditCardIssueResponse frozen = issueAndActivateCreditCard(CurrencyCode.TRY, "3".repeat(32));
+
+        mockMvc.perform(patch("/api/credit-cards/{cardReference}/status/{status}", frozen.cardReference(), "FROZEN")
+                        .with(user(customer.getEmail())).with(csrf()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/credit-cards")
+                        .param("status", "ACTIVE")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].cardReference").value(active.cardReference()));
+
+        mockMvc.perform(get("/api/credit-cards")
+                        .param("status", "FROZEN", "INACTIVE")
+                        .param("page", "0")
+                        .param("size", "1")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.page.totalPages").value(2))
+                .andExpect(jsonPath("$.content[0].cardReference").value(frozen.cardReference()));
+
+        mockMvc.perform(get("/api/credit-cards")
+                        .param("status", "FROZEN", "INACTIVE")
+                        .param("page", "1")
+                        .param("size", "1")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].cardReference").value(inactive.cardReference()));
+
+        mockMvc.perform(get("/api/credit-cards")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(3));
+
+        mockMvc.perform(get("/api/credit-cards")
+                        .param("status", "FROZEN")
+                        .with(user("other@example.com")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(0));
+    }
+
+    @Test
     void customerCannotSeeAnotherCustomersCreditCard() throws Exception {
         CreditCardIssueResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
 

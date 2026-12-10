@@ -125,6 +125,19 @@ class OpenApiIntegrationTest {
     }
 
     @Test
+    void cardListStatusFilterIsARepeatableQueryParameter() throws Exception {
+        String debitCards = "$.paths['/api/debit-cards'].get.parameters[?(@.name == 'status')]";
+        String creditCards = "$.paths['/api/credit-cards'].get.parameters[?(@.name == 'status')]";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(debitCards + ".in").value("query"))
+                .andExpect(jsonPath(debitCards + ".schema.type").value("array"))
+                .andExpect(jsonPath(creditCards + ".in").value("query"))
+                .andExpect(jsonPath(creditCards + ".schema.type").value("array"));
+    }
+
+    @Test
     void csrfEndpointTakesNoParameters() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())

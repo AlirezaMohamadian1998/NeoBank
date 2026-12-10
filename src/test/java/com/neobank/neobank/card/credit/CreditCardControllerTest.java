@@ -161,7 +161,7 @@ class CreditCardControllerTest {
 
     @Test
     void getCreditCardsReturnsPagedResponse() throws Exception {
-        given(creditCardService.getCreditCards(any(String.class), any(Pageable.class)))
+        given(creditCardService.getCreditCards(any(String.class), any(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(retrieveResponse(CardStatus.ACTIVE))));
 
         mockMvc.perform(get("/api/credit-cards")

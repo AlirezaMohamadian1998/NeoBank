@@ -31,6 +31,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
+import java.util.Set;
 
 @Tag(name = "Credit Cards")
 @RestController
@@ -77,14 +78,16 @@ public class CreditCardController {
         return ResponseEntity.ok(creditCardService.getCreditCard(cardReference, principal.getName()));
     }
 
-    @Operation(summary = "List the customer's credit cards", description = "A page of the customer's credit cards, of every status.")
+    @Operation(summary = "List the customer's credit cards", description = "A page of the customer's credit cards, of every status or only the given ones.")
     @ApiResponse(responseCode = "200", description = "A page of cards.")
     @GetMapping
     public ResponseEntity<PagedModel<CreditCardRetrieveResponse>> getCreditCards(
             Principal principal,
+            @Parameter(description = "Only cards in these statuses; repeat it for several, as in `?status=FROZEN&status=INACTIVE`. Left out, cards of every status are listed.")
+            @RequestParam(required = false) Set<CardStatus> status,
             Pageable pageable
     ) {
-        return ResponseEntity.ok(new PagedModel<>(creditCardService.getCreditCards(principal.getName(), pageable)));
+        return ResponseEntity.ok(new PagedModel<>(creditCardService.getCreditCards(principal.getName(), status, pageable)));
     }
 
     @Operation(
