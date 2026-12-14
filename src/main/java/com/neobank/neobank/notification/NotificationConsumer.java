@@ -7,6 +7,7 @@ import com.neobank.neobank.customer.PasswordResetRequested;
 import com.neobank.neobank.customer.SignupRequested;
 import com.neobank.neobank.mail.MailService;
 import com.neobank.neobank.outbox.EventHeaders;
+import com.neobank.neobank.outbox.UnknownEventTypeException;
 import com.neobank.neobank.transaction.transfer.IncomingTransferReceived;
 import lombok.RequiredArgsConstructor;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -81,7 +82,7 @@ public class NotificationConsumer {
                     customerService.sendPasswordResetMail(objectMapper.readValue(record.value(), PasswordResetRequested.class).email());
             case PasswordChanged.TYPE ->
                     mailService.sendPasswordChanged(objectMapper.readValue(record.value(), PasswordChanged.class).email());
-            default -> throw new IllegalStateException("No notification for event type " + type);
+            default -> throw new UnknownEventTypeException(type);
         }
     }
 }

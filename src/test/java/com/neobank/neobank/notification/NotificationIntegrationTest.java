@@ -180,6 +180,33 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
     }
 
     @Test
+    void anUnknownEventTypeIsDeadLetteredWithoutRetries() {
+        String key = UUID.randomUUID().toString();
+        ProducerRecord<String, String> record = new ProducerRecord<>(AggregateType.TRANSFER.getTopic(), key, "{}");
+        record.headers()
+                .add(EventHeaders.ID, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.TYPE, "UnknownEvent".getBytes(StandardCharsets.UTF_8));
+
+        List<ConsumerRecord<String, String>> deadLettered = new ArrayList<>();
+        try (Consumer<String, String> consumer = consumerFactory.createConsumer("test-" + key, null)) {
+            consumer.subscribe(List.of(AggregateType.TRANSFER.getTopic() + "-dlt"));
+            kafkaTemplate.send(record);
+
+            // the three retries alone would take 7 seconds
+            Instant deadline = Instant.now().plusSeconds(5);
+            while (deadLettered.isEmpty() && Instant.now().isBefore(deadline)) {
+                consumer.poll(Duration.ofMillis(500)).forEach(received -> {
+                    if (key.equals(received.key())) {
+                        deadLettered.add(received);
+                    }
+                });
+            }
+        }
+
+        assertThat(deadLettered).hasSize(1);
+    }
+
+    @Test
     void cleanupDeletesOnlyEventsProcessedBeforeTheRetention() {
         UUID expired = UUID.randomUUID();
         UUID recent = UUID.randomUUID();
