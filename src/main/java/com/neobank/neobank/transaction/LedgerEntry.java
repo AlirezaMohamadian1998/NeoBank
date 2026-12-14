@@ -24,7 +24,7 @@ public class LedgerEntry extends BaseEntity {
     @Column(nullable = false, updatable = false, precision = 19, scale = 2)
     private BigDecimal amount;
 
-    @Column(nullable = false, updatable = false, precision = 19, scale = 2)
+    @Column(updatable = false, precision = 19, scale = 2)
     private BigDecimal balanceAfter;
 
     @Enumerated(EnumType.STRING)

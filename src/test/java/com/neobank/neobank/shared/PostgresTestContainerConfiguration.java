@@ -17,7 +17,7 @@ public class PostgresTestContainerConfiguration {
     @Bean
     @ServiceConnection
     public PostgreSQLContainer postgres() {
-        return new PostgreSQLContainer("postgres:17-alpine");
+        return new PostgreSQLContainer("postgres:17");
     }
 
     @Bean

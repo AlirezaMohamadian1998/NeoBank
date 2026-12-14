@@ -92,6 +92,18 @@ _Avoid_: Spendable balance, free balance
 On a credit account, the credit limit minus the Ledger balance and active Holds.
 _Avoid_: Remaining limit, open-to-buy
 
+**Internal Account**:
+An account the bank keeps for its own side of postings, such as settlement, FX clearing, income or expense; no customer owns it.
+_Avoid_: GL account, system account, bank account
+
+**Projected balance**:
+An Internal Account's balance worked out from its entries, which can lag behind them for a moment.
+_Avoid_: Ledger balance (for Internal Accounts), running balance, book balance
+
+**Reconciliation**:
+The daily check that every account's balance matches its entries and every transaction's debits equal its credits.
+_Avoid_: Audit, balance check
+
 ### Credit cards
 
 **Credit Account**:
@@ -172,6 +184,10 @@ _Avoid_: Cash-out, debit
 Money moved from one of the customer's Deposit Accounts to another Deposit Account at the bank, theirs or someone else's.
 _Avoid_: Payment, wire, remittance
 
+**Incoming Transfer**:
+A transfer from another customer arriving in one of the customer's Deposit Accounts.
+_Avoid_: Money received, deposit, incoming payment
+
 ### Savings
 
 **Savings Account**:
@@ -248,6 +264,10 @@ _Avoid_: EMI, payment
 **Collection**:
 The bank debiting a due Installment from the Loan's repayment account automatically.
 _Avoid_: Direct debit, auto-pay
+
+**Failed Collection**:
+A Collection that couldn't take a due Installment because the repayment account was short of money or frozen.
+_Avoid_: Missed collection, returned debit, bounced payment
 
 **Overdue Installment**:
 An Installment that is past its due date and not fully paid.
