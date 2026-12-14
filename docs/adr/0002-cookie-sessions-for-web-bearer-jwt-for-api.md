@@ -21,4 +21,5 @@ end their sessions, keep at most five, and end the others when they change the p
 keyspace notifications, which a managed Redis may have to turn on itself. A password version per customer in Redis,
 carried by each session and as a `pwv` claim in each token, lets a password change end old sessions and old bearer
 tokens at once, at the cost of one Redis read per request. Ending a single token stays with the deferred refresh
-tokens.
+tokens. The version later moved to a column on the customer row, raised in the same transaction as the new password,
+so losing Redis data can't bring old sessions and tokens back; each request now reads it from PostgreSQL instead.
