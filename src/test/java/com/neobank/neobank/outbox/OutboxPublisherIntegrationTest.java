@@ -19,7 +19,6 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -87,9 +86,9 @@ class OutboxPublisherIntegrationTest {
         assertThat(records).extracting(ConsumerRecord::key).containsOnly(aggregateId);
 
         ConsumerRecord<String, String> last = records.getLast();
-        assertThat(header(last, OutboxPublisher.EVENT_TYPE_HEADER)).isEqualTo("OtherEvent");
-        assertThat(header(last, OutboxPublisher.EVENT_VERSION_HEADER)).isEqualTo("2");
-        assertThat(outboxEventRepository.findById(UUID.fromString(header(last, OutboxPublisher.EVENT_ID_HEADER))))
+        assertThat(EventHeaders.read(last, EventHeaders.TYPE)).isEqualTo("OtherEvent");
+        assertThat(EventHeaders.read(last, EventHeaders.VERSION)).isEqualTo("2");
+        assertThat(outboxEventRepository.findById(UUID.fromString(EventHeaders.read(last, EventHeaders.ID))))
                 .get()
                 .extracting(OutboxEvent::getPublishedAt)
                 .isNotNull();
@@ -183,9 +182,5 @@ class OutboxPublisherIntegrationTest {
 
     private int n(ConsumerRecord<String, String> record) {
         return objectMapper.readTree(record.value()).get("n").asInt();
-    }
-
-    private static String header(ConsumerRecord<String, String> record, String name) {
-        return new String(record.headers().lastHeader(name).value(), StandardCharsets.UTF_8);
     }
 }

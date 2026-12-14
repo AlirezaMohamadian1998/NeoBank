@@ -18,12 +18,6 @@ import java.util.concurrent.CompletableFuture;
 @RequiredArgsConstructor
 public class OutboxPublisher {
 
-    public static final String EVENT_ID_HEADER = "event-id";
-
-    public static final String EVENT_TYPE_HEADER = "event-type";
-
-    public static final String EVENT_VERSION_HEADER = "event-version";
-
     private final OutboxEventRepository outboxEventRepository;
 
     private final KafkaTemplate<String, String> kafkaTemplate;
@@ -52,9 +46,9 @@ public class OutboxPublisher {
     private static ProducerRecord<String, String> toRecord(OutboxEvent event) {
         var record = new ProducerRecord<>(event.getAggregateType().getTopic(), event.getAggregateId(), event.getPayload());
         record.headers()
-                .add(EVENT_ID_HEADER, event.getId().toString().getBytes(StandardCharsets.UTF_8))
-                .add(EVENT_TYPE_HEADER, event.getType().getBytes(StandardCharsets.UTF_8))
-                .add(EVENT_VERSION_HEADER, String.valueOf(event.getEventVersion()).getBytes(StandardCharsets.UTF_8));
+                .add(EventHeaders.ID, event.getId().toString().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.TYPE, event.getType().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.VERSION, String.valueOf(event.getEventVersion()).getBytes(StandardCharsets.UTF_8));
         return record;
     }
 }
