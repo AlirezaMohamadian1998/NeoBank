@@ -13,6 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.data.redis.RedisIndexedSessionRepository;
@@ -68,7 +69,7 @@ class AuthSessionIntegrationTest {
     private RedisIndexedSessionRepository redisSessionRepository;
 
     @Autowired
-    private PasswordVersionService passwordVersionService;
+    private JdbcTemplate jdbcTemplate;
 
     private String email;
 
@@ -448,7 +449,7 @@ class AuthSessionIntegrationTest {
     void aSessionFromBeforeTheLatestPasswordVersionIsEnded() throws Exception {
         Cookie session = login();
 
-        passwordVersionService.increment(email);
+        bumpPasswordVersion();
 
         mockMvc.perform(get("/api/customers/me").cookie(session))
                 .andExpect(status().isUnauthorized());
@@ -459,7 +460,7 @@ class AuthSessionIntegrationTest {
     void aSessionEndedByThePasswordVersionCanLogInAgain() throws Exception {
         Cookie csrf = fetchCsrfCookie();
         Cookie staleSession = login(csrf);
-        passwordVersionService.increment(email);
+        bumpPasswordVersion();
 
         Cookie newSession = mockMvc.perform(withCsrf(post("/api/auth/login"), csrf)
                         .cookie(staleSession)
@@ -520,6 +521,11 @@ class AuthSessionIntegrationTest {
         return mockMvc.perform(get("/api/auth/csrf"))
                 .andExpect(status().isNoContent())
                 .andReturn().getResponse().getCookie(CSRF_COOKIE);
+    }
+
+    // what a password change does to the version, without changing the password
+    private void bumpPasswordVersion() {
+        jdbcTemplate.update("UPDATE customers SET password_version = password_version + 1 WHERE email = ?", email);
     }
 
     private static MockHttpServletRequestBuilder withCsrf(MockHttpServletRequestBuilder request, Cookie csrf) {

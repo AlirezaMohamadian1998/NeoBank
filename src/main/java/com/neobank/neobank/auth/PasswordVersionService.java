@@ -1,10 +1,10 @@
 package com.neobank.neobank.auth;
 
-import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -12,28 +12,17 @@ public class PasswordVersionService {
 
     public static final String SESSION_ATTRIBUTE = "passwordVersion";
 
-    private final StringRedisTemplate redisTemplate;
-
     private final CustomerRepository customerRepository;
 
+    // No customer matches no session or token, since a stored version is never negative
     public long currentVersion(String email) {
-        String version = redisTemplate.opsForValue().get(versionKey(email));
-        return version == null ? 0 : Long.parseLong(version);
+        return customerRepository.findPasswordVersionByEmail(email).orElse(-1L);
     }
 
-    // The key uses the stored email, and a login may type it in a different case
-    public long currentVersionForLoginEmail(String typedEmail) {
-        return customerRepository.findByEmail(typedEmail.trim())
-                .map(Customer::getEmail)
-                .map(this::currentVersion)
-                .orElse(0L);
-    }
-
+    // Commits with the new password, so no crash between the two can leave the old sessions and tokens working
+    @Transactional(propagation = Propagation.MANDATORY)
     public long increment(String email) {
-        return redisTemplate.opsForValue().increment(versionKey(email));
-    }
-
-    private static String versionKey(String email) {
-        return "password-version:" + email;
+        customerRepository.incrementPasswordVersion(email);
+        return currentVersion(email);
     }
 }

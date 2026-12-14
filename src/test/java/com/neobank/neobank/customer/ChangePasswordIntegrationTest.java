@@ -8,6 +8,9 @@ import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -50,6 +53,12 @@ class ChangePasswordIntegrationTest {
 
     @Autowired
     private MailpitClient mailpit;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private StringRedisTemplate redisTemplate;
 
     private String email;
 
@@ -138,6 +147,30 @@ class ChangePasswordIntegrationTest {
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/customers/me").header("Authorization", "Bearer " + laterToken))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void changingThePasswordStoresTheNewVersionWithTheCustomer() throws Exception {
+        changePassword(new ChangePasswordRequest(PASSWORD, NEW_PASSWORD), login(PASSWORD))
+                .andExpect(status().isNoContent());
+
+        assertThat(jdbcTemplate.queryForObject("SELECT password_version FROM customers WHERE email = ?", Long.class, email))
+                .isEqualTo(1L);
+    }
+
+    @Test
+    void anEarlierTokenStaysEndedWhenRedisLosesItsData() throws Exception {
+        String earlierToken = issueToken(PASSWORD);
+        changePassword(new ChangePasswordRequest(PASSWORD, NEW_PASSWORD), login(PASSWORD))
+                .andExpect(status().isNoContent());
+
+        redisTemplate.execute((RedisCallback<Void>) connection -> {
+            connection.serverCommands().flushDb();
+            return null;
+        });
+
+        mockMvc.perform(get("/api/customers/me").header("Authorization", "Bearer " + earlierToken))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

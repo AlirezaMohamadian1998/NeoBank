@@ -29,7 +29,6 @@ import java.security.Principal;
 public class CustomerController {
     private final CustomerService customerService;
     private final SessionService sessionService;
-    private final PasswordVersionService passwordVersionService;
     private final MailService mailService;
 
     @Operation(
@@ -92,9 +91,7 @@ public class CustomerController {
         HttpSession session = httpRequest.getSession(false);
         String currentSessionId = session == null ? null : session.getId();
 
-        customerService.changePassword(principal.getName(), request);
-        // Bump only after the commit: bumping earlier lets a login with the old password read the new version and survive
-        long passwordVersion = passwordVersionService.increment(principal.getName());
+        long passwordVersion = customerService.changePassword(principal.getName(), request);
         if (session != null) {
             session.setAttribute(PasswordVersionService.SESSION_ATTRIBUTE, passwordVersion);
         }

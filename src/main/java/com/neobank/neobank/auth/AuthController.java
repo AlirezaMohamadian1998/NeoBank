@@ -94,8 +94,6 @@ public class AuthController {
     @PostMapping("/password-reset")
     public ResponseEntity<Void> resetPassword(@RequestBody @Valid ResetPasswordRequest request) {
         String email = customerService.resetPassword(request);
-        // Bump only after the commit, like a password change: bumping earlier lets a login with the old password survive
-        passwordVersionService.increment(email);
         sessionService.revokeOtherSessions(email, null);
         loginLockoutService.clearAttempts(email);
         mailService.sendPasswordChanged(email);
@@ -140,7 +138,7 @@ public class AuthController {
             HttpServletResponse httpResponse
     ) {
         // Read before the password check: if the password changes in between, this session gets the old version and is ended
-        long passwordVersion = passwordVersionService.currentVersionForLoginEmail(request.email());
+        long passwordVersion = passwordVersionService.currentVersion(request.email().trim());
         Authentication authentication = authService.authenticate(request);
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);

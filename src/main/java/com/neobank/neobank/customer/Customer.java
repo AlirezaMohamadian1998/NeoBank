@@ -24,6 +24,9 @@ public class Customer extends BaseEntity {
     @Column(nullable = false, length = 120)
     private String fullName;
 
+    // customers.password_version is deliberately not mapped here: Hibernate writes every mapped column on update, so a
+    // stale copy could undo a bump. PasswordVersionService reads it and bumps it with one atomic UPDATE.
+
     public static Customer createNew(String email, String passwordHash, String fullName) {
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("Email cannot be empty");

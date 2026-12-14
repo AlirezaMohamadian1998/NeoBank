@@ -73,8 +73,9 @@ public class CustomerService {
     }
 
     // Shares the login lockout count, so a stolen session can't be used to guess the password
+    // Returns the new password version, for the caller's own session
     @Transactional
-    public void changePassword(String email, ChangePasswordRequest request) {
+    public long changePassword(String email, ChangePasswordRequest request) {
         Customer customer = customerRepository.findByEmail(email)
                 .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
 
@@ -90,6 +91,7 @@ public class CustomerService {
             throw new SamePasswordException("New password must differ from the current password");
         }
         customer.changePassword(passwordEncoder.encode(request.newPassword()));
+        return passwordVersionService.increment(email);
     }
 
     // Answers the same way for every email, so it can't be used to find out who is a customer
@@ -128,6 +130,7 @@ public class CustomerService {
         Customer customer = customerRepository.findByEmail(email)
                 .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
         customer.changePassword(passwordEncoder.encode(request.newPassword()));
+        passwordVersionService.increment(email);
         return email;
     }
 
