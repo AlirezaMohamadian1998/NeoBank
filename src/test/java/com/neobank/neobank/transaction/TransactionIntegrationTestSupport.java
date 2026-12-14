@@ -104,6 +104,7 @@ public abstract class TransactionIntegrationTestSupport {
         cardRepository.deleteAll();
         loanRepository.deleteAll();
         interestPeriodRepository.deleteAll();
+        jdbcTemplate.update("DELETE FROM projected_internal_entries");
         ledgerEntryRepository.deleteAll();
         bankTransactionRepository.deleteAll();
         creditAccountRepository.deleteAll();

@@ -34,6 +34,9 @@ spring:
       mail.mime.allowutf8: true
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    consumer:
+      # a new consumer group starts from the oldest kept event, so nothing recorded before its first run is skipped
+      auto-offset-reset: earliest
 
 server:
   servlet:

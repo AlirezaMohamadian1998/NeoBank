@@ -16,9 +16,12 @@ public class KafkaTestContainerConfiguration {
         return new KafkaContainer("apache/kafka-native:4.2.1");
     }
 
-    // application-integration turns topic creation off for the contexts without a broker
+    // application-integration turns topic creation and listeners off for the contexts without a broker
     @Bean
-    public DynamicPropertyRegistrar kafkaTopicCreation() {
-        return registry -> registry.add("spring.kafka.admin.auto-create", () -> true);
+    public DynamicPropertyRegistrar kafkaTopicCreationAndListeners() {
+        return registry -> {
+            registry.add("spring.kafka.admin.auto-create", () -> true);
+            registry.add("spring.kafka.listener.auto-startup", () -> true);
+        };
     }
 }

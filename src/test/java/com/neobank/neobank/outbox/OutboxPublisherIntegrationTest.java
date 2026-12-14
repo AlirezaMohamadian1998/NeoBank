@@ -149,7 +149,7 @@ class OutboxPublisherIntegrationTest {
     @Test
     void everyTopicAndItsDeadLetterTopicExistWithTheirPartitions() {
         for (AggregateType type : AggregateType.values()) {
-            Map<String, TopicDescription> topics = kafkaAdmin.describeTopics(type.getTopic(), type.getTopic() + ".DLT");
+            Map<String, TopicDescription> topics = kafkaAdmin.describeTopics(type.getTopic(), type.getTopic() + "-dlt");
 
             assertThat(topics.values()).allSatisfy(topic ->
                     assertThat(topic.partitions()).hasSize(type.getPartitions()));
