@@ -1,0 +1,24 @@
+package com.neobank.neobank.shared;
+
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
+import org.springframework.test.context.DynamicPropertyRegistrar;
+import org.testcontainers.kafka.KafkaContainer;
+
+// Only the tests that need a broker import this, so most cached contexts start no Kafka
+@TestConfiguration(proxyBeanMethods = false)
+public class KafkaTestContainerConfiguration {
+
+    @Bean
+    @ServiceConnection
+    public KafkaContainer kafka() {
+        return new KafkaContainer("apache/kafka-native:4.2.1");
+    }
+
+    // application-integration turns topic creation off for the contexts without a broker
+    @Bean
+    public DynamicPropertyRegistrar kafkaTopicCreation() {
+        return registry -> registry.add("spring.kafka.admin.auto-create", () -> true);
+    }
+}

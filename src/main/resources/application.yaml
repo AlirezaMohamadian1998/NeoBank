@@ -32,6 +32,8 @@ spring:
     properties:
       # Emails may have accented local parts, which need SMTPUTF8
       mail.mime.allowutf8: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
 
 server:
   servlet:
@@ -96,6 +98,10 @@ card-authorizations:
 
 idempotency:
   retention: 24h
+
+outbox:
+  publish-batch-size: 100
+  retention: 7d
 
 card:
   limits:

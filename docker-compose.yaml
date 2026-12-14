@@ -30,6 +30,13 @@ services:
       timeout: 5s
       retries: 10
 
+  # Single-node KRaft broker; topics are created by the app. No volume: the outbox table is the source of truth.
+  kafka:
+    image: apache/kafka-native:4.2.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9092:9092"
+
   mailpit:
     image: axllent/mailpit:v1.34.1
     restart: unless-stopped
