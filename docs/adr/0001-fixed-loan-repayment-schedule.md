@@ -1,3 +1,7 @@
+---
+status: superseded in part by ADR-0011 (lateness now also charges Penalty Interest)
+---
+
 # Loans use a fixed repayment schedule, not daily interest accrual
 
 Each Loan's Installments, with their principal and interest parts, are fixed at Disbursement (standard amortization).

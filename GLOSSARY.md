@@ -32,6 +32,18 @@ _Avoid_: Account lock, lock, block, freeze
 Ending a lost or stolen card for good: a blocked card can't be used or unblocked and its spending limits can't be changed; it can only be closed.
 _Avoid_: Freeze, cancel, lock
 
+**Debit Card**:
+A card that spends from a Current Account, its Funding Account.
+_Avoid_: Bank card, cash card
+
+**Funding Account**:
+The Current Account a Debit Card spends from.
+_Avoid_: Linked account, source account
+
+**Spending Limit**:
+The most a card may spend in one Purchase (per-transaction) or in one day (daily), in its account's currency.
+_Avoid_: Card limit, cap
+
 ### Card payments
 
 **Purchase**:
@@ -62,6 +74,10 @@ _Avoid_: Void, cancellation, reversal
 The automatic end of an Authorization that was neither captured nor released within its hold period, which removes its Hold.
 _Avoid_: Lapse, timeout
 
+**Refund**:
+A merchant at the bank giving back the whole of a captured Purchase.
+_Avoid_: Reversal, chargeback, Payout
+
 ### Balances
 
 **Ledger balance**:
@@ -77,6 +93,34 @@ On a credit account, the credit limit minus the Ledger balance and active Holds.
 _Avoid_: Remaining limit, open-to-buy
 
 ### Credit cards
+
+**Credit Account**:
+The bank lending to a customer up to a Credit Limit; it carries the balance owed and the Credit Statements.
+_Avoid_: Credit line, card account
+
+**Credit Card**:
+The card that spends on a Credit Account.
+_Avoid_: Charge card
+
+**Credit Limit**:
+The most a Credit Account may owe at once.
+_Avoid_: Spending Limit, max balance
+
+**Credit Statement**:
+The monthly summary of a Credit Account's cycle: opening and closing balance, interest, Minimum Payment and Due Date.
+_Avoid_: Bill, invoice
+
+**Minimum Payment**:
+The least the customer must repay by the Due Date to avoid a Late Fee.
+_Avoid_: Minimum due, min pay
+
+**Due Date**:
+The last day to pay a Credit Statement's Minimum Payment, or a Loan Installment.
+_Avoid_: Payment date, deadline
+
+**Grace Period**:
+The interest-free time on a Credit Account: purchases charge no interest while its Credit Statements are paid in full by their Due Dates.
+_Avoid_: Interest-free period, grace days (for Loans)
 
 **Repayment**:
 The customer paying money into a credit card to reduce what they owe; on a Loan, the customer paying an Installment themselves instead of waiting for Collection.
@@ -115,6 +159,18 @@ _Avoid_: Closure, termination, deactivation
 **Payout Account**:
 The account a closed Deposit Account's money went to, which also receives anything owed to the closed account later.
 _Avoid_: Payoff account, target account
+
+**Deposit**:
+Money paid into a Deposit Account from outside the bank; a frozen account still takes it.
+_Avoid_: Top-up, lodgement, credit
+
+**Withdrawal**:
+Money taken out of a Deposit Account to outside the bank, up to its Available balance.
+_Avoid_: Cash-out, debit
+
+**Transfer**:
+Money moved from one of the customer's Deposit Accounts to another Deposit Account at the bank, theirs or someone else's.
+_Avoid_: Payment, wire, remittance
 
 ### Savings
 
@@ -158,6 +214,16 @@ _Avoid_: Pending interest, unpaid interest
 The monthly posting of a period's Savings Interest into the Savings Account, with its per-Tier breakdown.
 _Avoid_: Interest payout, interest credit
 
+### FX
+
+**Cross-currency**:
+A movement whose amount is in a different currency from an account it touches; it needs an FX Rate Lock.
+_Avoid_: Foreign, FX transaction
+
+**FX Rate Lock**:
+A rate the customer reserves for a short time before a Cross-currency movement, so the price can't change before they confirm.
+_Avoid_: Quote, rate hold
+
 ### Loans
 
 **Loan**:
@@ -190,3 +256,7 @@ _Avoid_: Late installment, missed payment
 **Penalty Interest**:
 Extra interest an Overdue Installment owes for each day past its due date, at the Loan's rate plus a margin.
 _Avoid_: Default interest, late interest
+
+**Late Fee Waiting Period**:
+The days after an Installment's Due Date before its Late Fee is charged.
+_Avoid_: Grace Period, grace days
