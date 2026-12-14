@@ -27,6 +27,7 @@ import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.ledger.LedgerPostingService;
+import com.neobank.neobank.outbox.OutboxService;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
@@ -120,7 +121,7 @@ class CardPaymentServiceTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         cardAuthorizationService = new CardAuthorizationService(
-                new LedgerPostingService(referenceGenerator, internalAccountRepository),
+                new LedgerPostingService(referenceGenerator, internalAccountRepository, mock(OutboxService.class)),
                 idempotencyService,
                 cardAuthorizationRepository,
                 cardPurchaseDetailsRepository,
@@ -128,6 +129,7 @@ class CardPaymentServiceTest {
                 accountRepository,
                 cardRepository,
                 creditAccountRepository,
+                internalAccountRepository,
                 requestHasher,
                 objectMapper,
                 referenceGenerator,
@@ -686,7 +688,7 @@ class CardPaymentServiceTest {
                 ledgerReference,
                 LedgerAccountType.ASSET,
                 currency,
-                BigDecimal.ZERO,
+                null,
                 null
         );
 

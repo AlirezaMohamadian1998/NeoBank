@@ -38,6 +38,11 @@ public class InternalAccount extends BaseEntity {
             );
         }
 
+        // its balance is projected after the posting commits, so no bound could be checked when posting
+        if (ledgerAccount.getMinBalance() != null || ledgerAccount.getMaxBalance() != null) {
+            throw new IllegalArgumentException("Internal account cannot have balance bounds");
+        }
+
         if (ledgerAccount.getStatus() != LedgerAccountStatus.ACTIVE) {
             throw new IllegalArgumentException("Internal account cannot use a closed ledger account");
         }
@@ -45,7 +50,7 @@ public class InternalAccount extends BaseEntity {
         return new InternalAccount(internalAccountPurpose, ledgerAccount.getCurrency(), ledgerAccount);
     }
 
-    public BigDecimal getBalance() {
+    public BigDecimal getProjectedBalance() {
         return ledgerAccount.getBalance();
     }
 }

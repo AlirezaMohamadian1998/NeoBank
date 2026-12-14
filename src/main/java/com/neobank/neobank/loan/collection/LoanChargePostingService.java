@@ -1,8 +1,8 @@
 package com.neobank.neobank.loan.collection;
 
+import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
-import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.loan.Loan;
 import com.neobank.neobank.loan.LoanInstallment;
@@ -49,10 +49,9 @@ public class LoanChargePostingService {
             return null;
         }
 
-        LedgerAccount incomeLedger = internalAccountRepository
+        InternalAccount incomeAccount = internalAccountRepository
                 .findByPurposeAndCurrency(incomePurpose, loan.getCurrency())
-                .orElseThrow(() -> new IllegalStateException(incomePurpose + " account not found for " + loan.getCurrency()))
-                .getLedgerAccount();
+                .orElseThrow(() -> new IllegalStateException(incomePurpose + " account not found for " + loan.getCurrency()));
 
         BankTransaction transaction = BankTransaction.createNew(
                 amount,
@@ -63,7 +62,7 @@ public class LoanChargePostingService {
         );
 
         ledgerPostingService.post(transaction, loan.getLedgerAccount(), EntryDirection.DEBIT, amount);
-        ledgerPostingService.post(transaction, incomeLedger, EntryDirection.CREDIT, amount);
+        ledgerPostingService.postInternal(transaction, incomeAccount, EntryDirection.CREDIT, amount);
 
         transaction.complete();
 

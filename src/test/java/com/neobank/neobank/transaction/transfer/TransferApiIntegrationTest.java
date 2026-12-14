@@ -1,5 +1,7 @@
 package com.neobank.neobank.transaction.transfer;
 
+import com.neobank.neobank.internalaccount.InternalAccountFixtures;
+import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.account.AccountType;
@@ -7,7 +9,6 @@ import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.FxProviderRates;
 import com.neobank.neobank.fx.dto.FxRateLockResponse;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
-import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.support.TestFixtures;
 import com.neobank.neobank.transaction.BankTransaction;
@@ -289,10 +290,10 @@ class TransferApiIntegrationTest extends TransactionApiIntegrationTestSupport {
         assertThat(ledgerEntryRepository.count())
                 .isEqualTo(4);
 
-        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.TRY))
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, CurrencyCode.TRY).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo(new BigDecimal("20000.00"));
 
-        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.EUR))
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, CurrencyCode.EUR).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo(new BigDecimal("-425.00"));
 
         TransferResponse response = objectMapper.readValue(mvcResult.getResponse().getContentAsString(), TransferResponse.class);

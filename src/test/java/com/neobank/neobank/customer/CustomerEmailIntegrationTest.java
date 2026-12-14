@@ -2,7 +2,9 @@ package com.neobank.neobank.customer;
 
 import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.customer.dto.StartSignupRequest;
+import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
+import com.neobank.neobank.shared.NotificationDelivery;
 import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import(PostgresTestContainerConfiguration.class)
+@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class CustomerEmailIntegrationTest {
 
     private static final String PASSWORD = "raw-password-123";
@@ -43,6 +45,9 @@ class CustomerEmailIntegrationTest {
     private MailpitClient mailpit;
 
     @Autowired
+    private NotificationDelivery notificationDelivery;
+
+    @Autowired
     private StringRedisTemplate redisTemplate;
 
     private String email;
@@ -55,12 +60,12 @@ class CustomerEmailIntegrationTest {
         email = "jose-" + id + "@example.com";
         accentedEmail = "josé-" + id + "@example.com";
 
-        signUp(mockMvc, objectMapper, mailpit, email, PASSWORD);
+        signUp(mockMvc, objectMapper, mailpit, notificationDelivery, email, PASSWORD);
     }
 
     @Test
     void anAccentedSpellingOfAnExistingEmailCanSignUpAsADifferentCustomer() throws Exception {
-        signUp(mockMvc, objectMapper, mailpit, accentedEmail, PASSWORD);
+        signUp(mockMvc, objectMapper, mailpit, notificationDelivery, accentedEmail, PASSWORD);
     }
 
     @Test
@@ -71,6 +76,7 @@ class CustomerEmailIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new StartSignupRequest(email.toUpperCase()))))
                 .andExpect(status().isAccepted());
+        notificationDelivery.deliverEventsFor(email);
 
         assertThat(mailpit.subjectsSentTo(email)).first().isEqualTo("Someone tried to sign up with your email");
     }

@@ -1,11 +1,11 @@
 package com.neobank.neobank.mail;
 
-import lombok.extern.slf4j.Slf4j;
+import com.neobank.neobank.loan.collection.CollectionFailureReason;
+import com.neobank.neobank.shared.money.CurrencyCode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.http.MediaType;
-import org.springframework.mail.MailException;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -14,11 +14,12 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
-@Slf4j
 @Service
 public class MailService {
 
@@ -77,17 +78,41 @@ public class MailService {
                 """.formatted(properties.frontendBaseUrl()));
     }
 
-    // Sent after the change is committed, so a mail failure must not fail the request
     public void sendPasswordChanged(String email) {
-        try {
-            send(email, "Your password was changed", """
-                    The password for your NeoBank account was just changed.
+        send(email, "Your password was changed", """
+                The password for your NeoBank account was just changed.
 
-                    If this wasn't you, contact us right away.
-                    """);
-        } catch (MailException e) {
-            log.warn("Could not send the password-changed mail", e);
-        }
+                If this wasn't you, contact us right away.
+                """);
+    }
+
+    public void sendIncomingTransfer(String email, BigDecimal amount, CurrencyCode currency, String senderFullName, String accountName, String accountLastFour) {
+        send(email, "You received %s %s".formatted(amount.toPlainString(), currency), """
+                %s sent you %s %s. It's in %s, ending in %s.
+
+                See the details in NeoBank: %s
+                """.formatted(senderFullName, amount.toPlainString(), currency, accountName, accountLastFour, properties.frontendBaseUrl()));
+    }
+
+    public void sendCollectionFailed(
+            String email,
+            LocalDate dueDate,
+            CollectionFailureReason reason,
+            BigDecimal amountNeeded,
+            CurrencyCode currency,
+            String accountName,
+            String accountLastFour
+    ) {
+        String cause = switch (reason) {
+            case INSUFFICIENT_FUNDS -> "%s, ending in %s, didn't have enough money".formatted(accountName, accountLastFour);
+            case ACCOUNT_FROZEN -> "%s, ending in %s, is frozen".formatted(accountName, accountLastFour);
+        };
+        send(email, "We couldn't collect your loan installment", """
+                We couldn't collect your loan installment due on %s, because %s.
+
+                To catch up, %s %s is needed now, including any late fees and penalty interest. We'll collect it \
+                automatically once that account can pay it. See your loan in NeoBank: %s
+                """.formatted(dueDate, cause, amountNeeded.toPlainString(), currency, properties.frontendBaseUrl()));
     }
 
     private void send(String to, String subject, String text) {

@@ -5,7 +5,9 @@ import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.ResetPasswordRequest;
 import com.neobank.neobank.customer.dto.CompleteSignupRequest;
 import com.neobank.neobank.customer.dto.StartSignupRequest;
+import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
+import com.neobank.neobank.shared.NotificationDelivery;
 import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,7 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import(PostgresTestContainerConfiguration.class)
+@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class IpRateLimitIntegrationTest {
 
     private static final String PASSWORD = "raw-password-123";
@@ -60,6 +62,9 @@ class IpRateLimitIntegrationTest {
     private MailpitClient mailpit;
 
     @Autowired
+    private NotificationDelivery notificationDelivery;
+
+    @Autowired
     private StringRedisTemplate redisTemplate;
 
     private String email;
@@ -69,7 +74,7 @@ class IpRateLimitIntegrationTest {
         redisTemplate.delete(redisTemplate.keys("ip-rate:*"));
         email = "rate-limit-" + UUID.randomUUID() + "@example.com";
 
-        signUp(mockMvc, objectMapper, mailpit, email, PASSWORD);
+        signUp(mockMvc, objectMapper, mailpit, notificationDelivery, email, PASSWORD);
     }
 
     @Test

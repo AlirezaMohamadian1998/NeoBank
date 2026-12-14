@@ -53,6 +53,9 @@ public class LoanInstallment extends BaseEntity {
     @JoinColumn(name = "penalty_interest_transaction_id", unique = true)
     private BankTransaction penaltyInterestTransaction;
 
+    // the day of its first Failed Collection, so the customer is emailed about it only once
+    private LocalDate failedCollectionAt;
+
     LoanInstallment(
             Loan loan,
             int installmentNumber,
@@ -65,6 +68,14 @@ public class LoanInstallment extends BaseEntity {
         this.dueDate = dueDate;
         this.principalAmount = principalAmount;
         this.interestAmount = interestAmount;
+    }
+
+    public void recordFailedCollection(LocalDate today) {
+        if (failedCollectionAt != null) {
+            throw new IllegalStateException("Installment already had a failed collection");
+        }
+
+        failedCollectionAt = today;
     }
 
     public void recordPayment(

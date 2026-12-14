@@ -5,6 +5,13 @@ spring:
   # Replaced by the Mailpit container's address; Boot's mail condition reads it before the container starts
   mail:
     host: localhost
+  # Only the Kafka test configuration starts a broker; elsewhere nothing connects to this address
+  kafka:
+    bootstrap-servers: localhost:9092
+    admin:
+      auto-create: false
+    listener:
+      auto-startup: false
 
 scheduling:
   enabled: false

@@ -1,0 +1,234 @@
+package com.neobank.neobank.notification;
+
+import com.neobank.neobank.account.Account;
+import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.loan.collection.CollectionFailed;
+import com.neobank.neobank.loan.collection.CollectionFailureReason;
+import com.neobank.neobank.outbox.AggregateType;
+import com.neobank.neobank.outbox.EventHeaders;
+import com.neobank.neobank.outbox.OutboxEvent;
+import com.neobank.neobank.outbox.OutboxEventRepository;
+import com.neobank.neobank.outbox.OutboxPublisher;
+import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
+import com.neobank.neobank.shared.MailpitClient;
+import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.transaction.TransactionIntegrationTestSupport;
+import com.neobank.neobank.transaction.transfer.IncomingTransferReceived;
+import com.neobank.neobank.transaction.transfer.TransferService;
+import com.neobank.neobank.transaction.transfer.dto.TransferRequest;
+import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.kafka.core.ConsumerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import tools.jackson.databind.ObjectMapper;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+@SpringBootTest
+@ActiveProfiles("integration")
+@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
+class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
+
+    @Autowired
+    private TransferService transferService;
+
+    @Autowired
+    private OutboxPublisher outboxPublisher;
+
+    @Autowired
+    private OutboxEventRepository outboxEventRepository;
+
+    @Autowired
+    private ProcessedNotificationEventCleanupJob processedNotificationEventCleanupJob;
+
+    @Autowired
+    private KafkaTemplate<String, String> kafkaTemplate;
+
+    @Autowired
+    private ConsumerFactory<String, String> consumerFactory;
+
+    @Autowired
+    private MailpitClient mailpit;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    private String recipientEmail;
+
+    private Account recipientAccount;
+
+    @BeforeEach
+    void setUpRecipient() {
+        outboxEventRepository.deleteAll();
+        jdbcTemplate.update("DELETE FROM processed_notification_events");
+        creditAndSave(account, new BigDecimal("1000.00"));
+
+        // Mailpit is shared by the context, so each test mails its own address
+        recipientEmail = "grace-" + UUID.randomUUID() + "@example.com";
+        Customer recipient = customerRepository.save(Customer.createNew(recipientEmail, "{bcrypt}encoded-password", "Grace Hopper"));
+        recipientAccount = accountRepository.save(Account.createNew(
+                "23456789012345", "b".repeat(32), "Grace's Account", AccountType.CURRENT, recipient, CurrencyCode.TRY
+        ));
+    }
+
+    @Test
+    void anIncomingTransferEmailsTheRecipientTheAmountSenderAndAccount() {
+        transferTo(recipientAccount, "250.00", "%032x".formatted(1));
+        outboxPublisher.publishPendingEvents();
+
+        awaitMailsTo(recipientEmail, 1);
+        assertThat(mailpit.subjectsSentTo(recipientEmail)).containsExactly("You received 250.00 TRY");
+        assertThat(mailpit.latestText(recipientEmail)).contains("Ada Lovelace sent you 250.00 TRY. It's in Grace's Account, ending in 2345.");
+    }
+
+    @Test
+    void aFailedCollectionEmailsTheReasonAndTheAmountNeeded() {
+        String loanReference = "4".repeat(32);
+        ProducerRecord<String, String> record = new ProducerRecord<>(AggregateType.LOAN.getTopic(), loanReference, objectMapper.writeValueAsString(
+                new CollectionFailed(loanReference, recipientEmail, LocalDate.of(2026, 2, 15), CollectionFailureReason.ACCOUNT_FROZEN,
+                        new BigDecimal("3466.95"), CurrencyCode.TRY, "Grace's Account", "2345")));
+        record.headers()
+                .add(EventHeaders.ID, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.TYPE, CollectionFailed.TYPE.getBytes(StandardCharsets.UTF_8));
+
+        kafkaTemplate.send(record);
+
+        awaitMailsTo(recipientEmail, 1);
+        assertThat(mailpit.subjectsSentTo(recipientEmail)).containsExactly("We couldn't collect your loan installment");
+        assertThat(mailpit.latestText(recipientEmail))
+                .contains("due on 2026-02-15, because Grace's Account, ending in 2345, is frozen.")
+                .contains("To catch up, 3466.95 TRY is needed now");
+    }
+
+    @Test
+    void aTransferBetweenTheCustomersOwnAccountsRecordsNoNotification() {
+        Account ownSavings = accountRepository.save(Account.createNew(
+                "34567890123456", "c".repeat(32), "Savings", AccountType.CURRENT, customer, CurrencyCode.TRY
+        ));
+
+        transferTo(ownSavings, "250.00", "%032x".formatted(1));
+
+        assertThat(outboxEventRepository.findAll()).extracting(OutboxEvent::getType).doesNotContain(IncomingTransferReceived.TYPE);
+    }
+
+    @Test
+    void aRedeliveredEventIsEmailedOnlyOnce() {
+        transferTo(recipientAccount, "250.00", "%032x".formatted(1));
+        OutboxEvent first = outboxEventRepository.findAll().getFirst();
+        outboxPublisher.publishPendingEvents();
+        awaitMailsTo(recipientEmail, 1);
+
+        ProducerRecord<String, String> redelivery = new ProducerRecord<>(AggregateType.TRANSFER.getTopic(), first.getAggregateId(), first.getPayload());
+        redelivery.headers()
+                .add(EventHeaders.ID, first.getId().toString().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.TYPE, first.getType().getBytes(StandardCharsets.UTF_8));
+        kafkaTemplate.send(redelivery);
+        transferTo(recipientAccount, "10.00", "%032x".formatted(2));
+        outboxPublisher.publishPendingEvents();
+
+        // the transfer topic has one partition, so the redelivery is handled before the second transfer's mail
+        awaitMailsTo(recipientEmail, 2);
+        assertThat(mailpit.subjectsSentTo(recipientEmail)).containsExactlyInAnyOrder("You received 250.00 TRY", "You received 10.00 TRY");
+    }
+
+    @Test
+    void aMailThatKeepsFailingIsDeadLetteredAndLeftUnprocessed() {
+        String transactionReference = transferTo(recipientAccount, "250.00", "%032x".formatted(1));
+        UUID eventId = outboxEventRepository.findAll().getFirst().getId();
+
+        List<ConsumerRecord<String, String>> deadLettered = new ArrayList<>();
+        mailpit.rejectDeliveries();
+        try (Consumer<String, String> consumer = consumerFactory.createConsumer("test-" + transactionReference, null)) {
+            consumer.subscribe(List.of(AggregateType.TRANSFER.getTopic() + "-dlt"));
+            outboxPublisher.publishPendingEvents();
+
+            Instant deadline = Instant.now().plusSeconds(30);
+            while (deadLettered.isEmpty() && Instant.now().isBefore(deadline)) {
+                consumer.poll(Duration.ofMillis(500)).forEach(record -> {
+                    if (transactionReference.equals(record.key())) {
+                        deadLettered.add(record);
+                    }
+                });
+            }
+        } finally {
+            mailpit.restoreDeliveries();
+        }
+
+        assertThat(deadLettered).hasSize(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM processed_notification_events WHERE event_id = ?", Integer.class, eventId)).isZero();
+    }
+
+    @Test
+    void anUnknownEventTypeIsDeadLetteredWithoutRetries() {
+        String key = UUID.randomUUID().toString();
+        ProducerRecord<String, String> record = new ProducerRecord<>(AggregateType.TRANSFER.getTopic(), key, "{}");
+        record.headers()
+                .add(EventHeaders.ID, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.TYPE, "UnknownEvent".getBytes(StandardCharsets.UTF_8));
+
+        List<ConsumerRecord<String, String>> deadLettered = new ArrayList<>();
+        try (Consumer<String, String> consumer = consumerFactory.createConsumer("test-" + key, null)) {
+            consumer.subscribe(List.of(AggregateType.TRANSFER.getTopic() + "-dlt"));
+            kafkaTemplate.send(record);
+
+            // the three retries alone would take 7 seconds
+            Instant deadline = Instant.now().plusSeconds(5);
+            while (deadLettered.isEmpty() && Instant.now().isBefore(deadline)) {
+                consumer.poll(Duration.ofMillis(500)).forEach(received -> {
+                    if (key.equals(received.key())) {
+                        deadLettered.add(received);
+                    }
+                });
+            }
+        }
+
+        assertThat(deadLettered).hasSize(1);
+    }
+
+    @Test
+    void cleanupDeletesOnlyEventsProcessedBeforeTheRetention() {
+        UUID expired = UUID.randomUUID();
+        UUID recent = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO processed_notification_events (event_id, processed_at) VALUES (?, ?), (?, ?)",
+                expired, Timestamp.from(Instant.now().minus(ProcessedNotificationEventCleanupJob.RETENTION).minus(Duration.ofMinutes(1))),
+                recent, Timestamp.from(Instant.now()));
+
+        processedNotificationEventCleanupJob.deleteExpiredEvents();
+
+        assertThat(jdbcTemplate.queryForList("SELECT event_id FROM processed_notification_events", UUID.class)).containsExactly(recent);
+    }
+
+    private String transferTo(Account destination, String amount, String idempotencyKey) {
+        return transferService.transfer(
+                new TransferRequest(new BigDecimal(amount), destination.getAccountNumber(), null, CurrencyCode.TRY, null),
+                account.getAccountNumber(),
+                customer.getEmail(),
+                idempotencyKey
+        ).transactionReference();
+    }
+
+    private void awaitMailsTo(String email, int count) {
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(mailpit.subjectsSentTo(email)).hasSize(count));
+    }
+}

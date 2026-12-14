@@ -6,6 +6,7 @@ import com.neobank.neobank.account.AccountClosingService;
 import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.account.dto.AccountClosingRequest;
 import com.neobank.neobank.internalaccount.InternalAccount;
+import com.neobank.neobank.internalaccount.InternalAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountType;
@@ -90,7 +91,7 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
     void setUpInterestExpenseAccount() {
         interestExpenseAccount = internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.INTEREST_EXPENSE,
-                LedgerAccount.createNew("6e2d9b31c8f54a07b1d3e5f7a9c0b2d4", LedgerAccountType.EXPENSE, CurrencyCode.TRY, BigDecimal.ZERO, null)
+                LedgerAccount.createNew("6e2d9b31c8f54a07b1d3e5f7a9c0b2d4", LedgerAccountType.EXPENSE, CurrencyCode.TRY, null, null)
         ));
     }
 
@@ -128,7 +129,7 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
         assertThat(transaction.getRequestedAmount()).isEqualByComparingTo("1085.00");
 
         assertThat(ledgerBalance(savings.getLedgerAccount())).isEqualByComparingTo("37585.00");
-        assertThat(ledgerBalance(interestExpenseAccount.getLedgerAccount())).isEqualByComparingTo("1085.00");
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, interestExpenseAccount.getLedgerAccount())).isEqualByComparingTo("1085.00");
     }
 
     @Test
@@ -328,7 +329,7 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
         assertThat(onlyPeriod().getAmount()).isEqualByComparingTo("1085.00");
         assertThat(ledgerBalance(savings.getLedgerAccount())).isEqualByComparingTo("0.00");
         assertThat(ledgerBalance(account.getLedgerAccount())).isEqualByComparingTo("37585.00");
-        assertThat(ledgerBalance(interestExpenseAccount.getLedgerAccount())).isEqualByComparingTo("1085.00");
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, interestExpenseAccount.getLedgerAccount())).isEqualByComparingTo("1085.00");
     }
 
     @Test

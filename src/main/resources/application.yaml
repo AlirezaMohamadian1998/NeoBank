@@ -32,6 +32,11 @@ spring:
     properties:
       # Emails may have accented local parts, which need SMTPUTF8
       mail.mime.allowutf8: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    consumer:
+      # a new consumer group starts from the oldest kept event, so nothing recorded before its first run is skipped
+      auto-offset-reset: earliest
 
 server:
   servlet:
@@ -96,6 +101,10 @@ card-authorizations:
 
 idempotency:
   retention: 24h
+
+outbox:
+  publish-batch-size: 100
+  retention: 7d
 
 card:
   limits:

@@ -1,0 +1,116 @@
+package com.neobank.neobank.reconciliation;
+
+import com.neobank.neobank.internalaccount.InternalAccountProjection;
+import com.neobank.neobank.outbox.OutboxEventRepository;
+import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.transaction.TransactionIntegrationTestSupport;
+import com.neobank.neobank.transaction.deposit.DepositService;
+import com.neobank.neobank.transaction.deposit.dto.DepositRequest;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest
+@ActiveProfiles("integration")
+@Import(PostgresTestContainerConfiguration.class)
+class ReconciliationJobIntegrationTest extends TransactionIntegrationTestSupport {
+
+    @Autowired
+    private ReconciliationJob reconciliationJob;
+
+    @Autowired
+    private DepositService depositService;
+
+    @Autowired
+    private InternalAccountProjection internalAccountProjection;
+
+    @Autowired
+    private OutboxEventRepository outboxEventRepository;
+
+    private String transactionReference;
+
+    // the fixtures give internal accounts a balance without entries; every balance here comes from entries instead
+    @BeforeEach
+    void depositWithEntriesOnly() {
+        outboxEventRepository.deleteAll();
+        jdbcTemplate.update("UPDATE ledger_accounts SET balance = 0");
+
+        transactionReference = depositService.deposit(
+                new DepositRequest(new BigDecimal("100.00"), null, CurrencyCode.TRY, null),
+                account.getAccountNumber(),
+                customer.getEmail(),
+                IDEMPOTENCY_KEY
+        ).transactionReference();
+    }
+
+    @Test
+    void balancesMatchingTheirAppliedEntriesReportNothingBeforeAndAfterProjection() {
+        assertNothingReported(reconciliationJob.reconcile());
+
+        internalAccountProjection.project(outboxEventRepository.findAll().getFirst().getPayload());
+
+        assertThat(ledgerAccountRepository.findById(internalAccountTRY.getLedgerAccount().getId()).orElseThrow().getBalance())
+                .isEqualByComparingTo("100.00");
+        assertNothingReported(reconciliationJob.reconcile());
+    }
+
+    @Test
+    void aBalanceThatDiffersFromItsEntriesIsReported() {
+        jdbcTemplate.update("UPDATE ledger_accounts SET balance = balance + 1 WHERE id = ?", account.getLedgerAccount().getId());
+
+        ReconciliationResult result = reconciliationJob.reconcile();
+
+        assertThat(result.balanceMismatches()).singleElement().satisfies(mismatch -> {
+            assertThat(mismatch.getLedgerReference()).isEqualTo(account.getLedgerAccount().getLedgerReference());
+            assertThat(mismatch.getStoredBalance()).isEqualByComparingTo("101.00");
+            assertThat(mismatch.getAppliedEntriesTotal()).isEqualByComparingTo("100.00");
+        });
+        assertThat(result.unbalancedTransactions()).isEmpty();
+    }
+
+    @Test
+    void aTransactionWhoseDebitsAndCreditsDifferIsReported() {
+        unbalanceTheNotYetProjectedSettlementEntry();
+
+        ReconciliationResult result = reconciliationJob.reconcile();
+
+        assertThat(result.balanceMismatches()).isEmpty();
+        assertThat(result.unbalancedTransactions()).singleElement().satisfies(transaction -> {
+            assertThat(transaction.getReference()).isEqualTo(transactionReference);
+            assertThat(transaction.getCurrency()).isEqualTo("TRY");
+            assertThat(transaction.getDifference()).isEqualByComparingTo("1.00");
+        });
+    }
+
+    @Test
+    void anUnbalancedTransactionFromLongAgoIsStillReported() {
+        unbalanceTheNotYetProjectedSettlementEntry();
+        jdbcTemplate.update("UPDATE bank_transactions SET created_at = ? WHERE reference = ?",
+                Timestamp.from(Instant.now().minus(Duration.ofDays(30))), transactionReference);
+
+        assertThat(reconciliationJob.reconcile().unbalancedTransactions())
+                .singleElement()
+                .satisfies(transaction -> assertThat(transaction.getReference()).isEqualTo(transactionReference));
+    }
+
+    private void unbalanceTheNotYetProjectedSettlementEntry() {
+        jdbcTemplate.update("UPDATE ledger_entries SET amount = amount + 1 WHERE ledger_account_id = ?",
+                internalAccountTRY.getLedgerAccount().getId());
+    }
+
+    private static void assertNothingReported(ReconciliationResult result) {
+        assertThat(result.balanceMismatches()).isEmpty();
+        assertThat(result.unbalancedTransactions()).isEmpty();
+    }
+}

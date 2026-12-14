@@ -145,9 +145,9 @@ public class DepositService {
             bankTransaction.addFxInfo(fxInfo);
         }
 
-        ledgerPostingService.post(
+        ledgerPostingService.postInternal(
                 bankTransaction,
-                settlementAccount.getLedgerAccount(),
+                settlementAccount,
                 EntryDirection.DEBIT,
                 request.amount()
         );

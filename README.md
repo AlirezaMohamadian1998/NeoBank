@@ -27,6 +27,9 @@ The companion React + TypeScript frontend lives in [NeoBank-Web](https://github.
 - Paginated and filterable transaction history for current accounts, credit cards, and single cards, plus the lines of each credit card statement and the repayment schedule of each loan
 - A detail view of every transaction from the viewer's side: the counterparty of a transfer, the card behind a purchase, the installment behind a loan repayment, the breakdown of a loan payoff, and the statement behind a credit card charge, and the period and per-tier breakdown of a savings interest payment
 - Double-entry ledger postings with internal settlement accounts, where every currency balances on its own: cross-currency movements go through a per-currency FX clearing account
+- Internal accounts that take postings without a shared balance row, so parallel deposits, withdrawals, and card payments in one currency don't conflict: their balances are projected from the entries through Kafka
+- A transactional outbox that publishes domain events to Kafka, idempotent consumers with retries and dead-letter topics, and a nightly reconciliation of every balance and transaction
+- Emails for a transfer received from another customer and for a failed loan collection, sent through the outbox like the signup and password emails
 - Idempotent money-movement and card requests
 - Optimistic concurrency control with automatic retries and transactional rollback guarantees, plus pessimistic locks so a purchase can be refunded only once and an authorization captured, released, or expired only once
 - Database versioning with Flyway
@@ -41,6 +44,7 @@ NeoBank is a Spring Boot monolith organized by feature.
 - `LedgerPostingService` is the central boundary for balance changes and ledger-entry creation.
 - A `BankTransaction` groups its ledger entries and can complete only when debits equal credits in every currency.
 - Internal settlement accounts provide the bank side of deposits, withdrawals, and external card purchases.
+- Internal accounts (settlement, FX clearing, income, and expense) are append-only inside a posting (see [ADR 0012](docs/adr/0012-append-only-internal-accounts.md)). `LedgerPostingService.postInternal` writes the entry with no balance after it, doesn't touch the account row, and records an `InternalEntryPosted` event in the outbox in the same transaction. A Kafka consumer applies each entry once to the account's projected balance, which can lag behind the entries for a moment. Customer accounts keep their balance and bounds checked inside the posting.
 - A cross-currency transaction posts four entries. The customer side is posted as before, one entry in each currency, and `LedgerPostingService.postFxClearing` then offsets each currency against the internal FX clearing account in that currency. A EUR to USD transfer of 100 EUR at 1.08 debits the source 100 EUR and credits the FX clearing account 100 EUR, then debits the FX clearing account 108 USD and credits the target 108 USD.
 - FX clearing accounts are `LIABILITY` ledger accounts with no minimum, so a clearing balance shows the bank's open position in that currency: positive when the bank took in more of it than it paid out, negative when it paid out more. Customer views and statements never show clearing entries.
 - Idempotency records store a hash of a canonical request and a reference to the original result, so retries replay instead of repeating. A scheduled job runs every day at 02:00 UTC and deletes records older than the configured retention (24h by default, `idempotency.retention`, `idempotency.cleanup-cron`), and also runs at startup to catch up.
@@ -48,7 +52,7 @@ NeoBank is a Spring Boot monolith organized by feature.
 - Cross-currency transactions store an FX snapshot of the rates used.
 - A refund is a new transaction with its own ledger entries; the original purchase keeps its entries and only moves from `COMPLETED` to `REFUNDED`.
 - Debit and credit cards share a `Card` base class. Purchases and refunds work on any card through its linked ledger account: a debit card's funding account, or a credit card's credit account.
-- Every ledger account has an optional minimum and maximum balance. The minimum is enforced on every posting and by a database check; a current account, a loan, and the internal accounts other than FX clearing have a minimum of 0. The maximum is a spending limit: only customer spending is checked against it, so bank charges such as interest and late fees can go over it.
+- Every ledger account has an optional minimum and maximum balance. The minimum is enforced on every posting and by a database check; a current account and a loan have a minimum of 0. Internal accounts have no bounds, because their balance is projected after the posting and nothing could check one in time. The maximum is a spending limit: only customer spending is checked against it, so bank charges such as interest and late fees can go over it.
 - A credit account owns an `ASSET` ledger account: the bank is owed what the customer spends. Its ledger account has no minimum, which is how a credit balance (a negative balance) is stored, and the credit limit is its maximum.
 - One spending check on the ledger account covers every card: how much it can still spend is the balance above the minimum for a current account, and the room below the maximum for a credit account. Going past it is `Insufficient funds` or `Credit limit exceeded`.
 - A hold is a reserved amount on the ledger account (`held_amount`), not a posting. What a ledger account can still spend leaves holds out, a debit can't use held money, and a ledger account with holds can't be closed. Money coming in, such as a credit card repayment, ignores holds.
@@ -78,12 +82,21 @@ NeoBank is a Spring Boot monolith organized by feature.
 - A daily scheduled job pays savings interest. It only picks savings accounts whose last period ended a month ago or earlier, and those never paid. Each account is handled in its own transaction under a pessimistic lock on the account row, and a unique constraint on the account and period start backs it up, so running the job twice never pays twice.
 - A daily scheduled job collects due installments. Each loan is handled in its own transaction under a pessimistic lock on the loan row, which the pay button and the payoff take too, so they can't collect the same installment twice. Applying locks the customer row, so parallel applications can't go over the maximum number of active loans.
 - With several application instances, each scheduled run of a job takes a lock in Redis (ShedLock), so only one instance runs it; the others skip that run. A lock is held for at least a minute, so instances whose clocks differ slightly don't run a fast job twice, and for at most 30 minutes, so a crashed run's lock expires. The startup catch-up run takes no lock and runs on every instance, so a lock left by a crashed run never stops a restarted instance from catching up. The row locks and unique constraints above keep that duplicate work from posting anything twice.
+- Events go into an `outbox_events` table in the same transaction as the change they describe, so an event exists exactly when its change committed. A publisher polls the table every 500 ms under a ShedLock lock, so one instance publishes at a time, in insert order: it takes up to 100 unpublished rows (`outbox.publish-batch-size`), sends each to Kafka keyed by its aggregate id, waits for the broker's acknowledgement, and marks them published. A crash after sending and before marking sends them again, so every consumer expects duplicates. A daily job at 02:15 UTC deletes published rows older than 7 days (`outbox.retention`, `outbox.cleanup-cron`).
+- There is one topic per aggregate type: `neobank.internal-account` (3 partitions, keyed by the internal account's ledger reference), `neobank.transfer`, `neobank.loan`, and `neobank.customer` (1 partition each). Topics keep events for 7 days. Customer events are keyed by a SHA-256 hash of the email, so one address's events stay in order without the address appearing in Kafka keys.
+- Events are versioned JSON, with `event-id`, `event-type`, and `event-version` headers, and carry everything their consumer needs, such as the recipient's email. A fixture per event version pins its JSON: adding a field keeps the version, while renaming or removing one needs a new version that consumers accept alongside the old one.
+- Each consumer records the event ids it has handled in its own table, in the same transaction as its work, and skips an id it has seen. The projection keeps its rows for good; the notification consumer keeps them for 7 days, deleted by a daily job at 02:45 UTC. A failing event is retried after 1, 2, and 4 seconds, then moved to the topic's `-dlt` dead-letter topic, which keeps it for 14 days.
+- The notification consumer sends every customer email. A signup or password-reset request only records its event; the consumer then checks whether the email is a customer, applies the mail cooldown, creates the link token, and sends the email. The email is sent before the handled event commits, so a crash between the two sends it twice rather than never.
+- A nightly job at 03:30 UTC (`reconciliation.cron`) checks every ledger account's stored balance against the sum of its applied entries, and that every transaction's debits equal its credits in each currency. Mismatches are logged at `ERROR`. It checks everything each night rather than only what changed since the last run: at this project's size a full check is cheap, and it can't miss anything when the job skips a night.
+- At this project's traffic, a pessimistic lock on each internal account row would also have stopped the conflicts. Kafka and the outbox are here mainly to show the pattern; ADR 0012 has the trade-off. The publisher polls the table; Debezium reading PostgreSQL's write-ahead log is the upgrade path, and the outbox columns already follow its Outbox Event Router names.
+- Each customer's password version is a column on the customer row. A password change or reset raises it with one atomic `UPDATE`, in the same transaction as the new password. It isn't mapped on the entity, so saving a customer can never write an old version back.
 
 ## Technology stack
 
 - Java 21 and Spring Boot 4
 - Spring MVC, Spring Security, OAuth2 Resource Server, and JWT
 - Spring Session and Redis
+- Apache Kafka (single KRaft node) and Spring for Apache Kafka
 - Spring Mail, with Mailpit as the local mail server
 - Spring Data JPA and Hibernate
 - PostgreSQL and Flyway
@@ -92,7 +105,7 @@ NeoBank is a Spring Boot monolith organized by feature.
 - ShedLock
 - springdoc-openapi and Swagger UI
 - Maven and Docker Compose
-- JUnit 5, AssertJ, Mockito, MockMvc, and Testcontainers
+- JUnit 5, AssertJ, Mockito, MockMvc, Testcontainers, and Awaitility
 
 ## Running locally
 
@@ -109,13 +122,15 @@ JWT_SECRET=<Base64-encoded secret of at least 32 bytes>
 OPEN_EXCHANGE_RATES_APP_ID=<your app id>
 ```
 
-Start PostgreSQL, Redis, and Mailpit:
+Start PostgreSQL, Redis, Kafka, and Mailpit:
 
 ```bash
 docker compose up -d
 ```
 
-Redis keeps the login sessions, the failed-login counters, the per-IP rate-limit counters, the password versions, the signup and password-reset links and the mail cooldowns, FX rate locks, payoff quotes, and the scheduled job locks, with append-only persistence so they survive a Redis restart. Sessions are indexed by customer so they can be listed and ended; for that, Spring Session turns on Redis keyspace notifications at startup. A managed Redis that refuses the `CONFIG` command needs `notify-keyspace-events` set to `Egx` on the server and `spring.session.data.redis.configure-action: none` in the app. The local profile connects to `localhost:6379` with the compose password `redis-local`. Other environments set `REDIS_HOST`, `REDIS_PORT` (default 6379), and `REDIS_PASSWORD`; set `REDIS_PASSWORD` before `docker compose up` to change the compose password.
+Redis keeps the login sessions, the failed-login counters, the per-IP rate-limit counters, the signup and password-reset links and the mail cooldowns, FX rate locks, payoff quotes, and the scheduled job locks, with append-only persistence so they survive a Redis restart. Sessions are indexed by customer so they can be listed and ended; for that, Spring Session turns on Redis keyspace notifications at startup. A managed Redis that refuses the `CONFIG` command needs `notify-keyspace-events` set to `Egx` on the server and `spring.session.data.redis.configure-action: none` in the app. The local profile connects to `localhost:6379` with the compose password `redis-local`. Other environments set `REDIS_HOST`, `REDIS_PORT` (default 6379), and `REDIS_PASSWORD`; set `REDIS_PASSWORD` before `docker compose up` to change the compose password.
+
+Kafka runs as a single KRaft node without replication; the app creates its topics at startup. The local profile connects to `localhost:9092`; other environments set `KAFKA_BOOTSTRAP_SERVERS`, and the app doesn't start without it.
 
 Mailpit catches every email the app sends; read them at http://localhost:8025. The local profile sends to `localhost:1025` and builds links to a web app at `http://localhost:5173`. Other environments set `MAIL_HOST`, `MAIL_PORT` (default 587), `MAIL_FROM` (default `no-reply@neobank.example`), and `FRONTEND_BASE_URL`, the web app address that email links open.
 
@@ -126,6 +141,16 @@ bash mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
 On Windows, use `mvnw.cmd` instead of `bash mvnw`.
+
+### Upgrading a deployment from before the outbox
+
+Password versions moved from Redis to PostgreSQL, and every customer's version starts at 0. A session or bearer token issued before a password change that Redis had counted would carry version 0 again and work. So the first deploy of this version ends every session and token once, by hand:
+
+1. Set `KAFKA_BOOTSTRAP_SERVERS`.
+2. Delete the Spring Session keys in Redis.
+3. Rotate `JWT_SECRET`.
+
+Everyone signs in again once. Since this is a portfolio project, the cutover is a manual step; a real bank would enforce it in code, for example by starting every version above any number Redis ever gave out, or by rejecting tokens issued before the deploy.
 
 ### API docs
 
@@ -190,13 +215,14 @@ With Postman: call `GET /api/auth/csrf` once and sign up with the `X-XSRF-TOKEN`
 Signup is email first (see [ADR 0003](docs/adr/0003-email-first-signup.md)):
 
 1. `POST /api/customers` with `email` returns `202 Accepted` with no body, whatever the email. A new address gets a "Finish signing up" email with a link to `{FRONTEND_BASE_URL}/signup/complete?token=...`. An address that is already a customer gets a "Someone tried to sign up with your email" notice instead, so the answer never reveals who is a customer.
-2. The web app posts the token from the link to `POST /api/customers/signup-completion` with `token`, `password` (12 to 128 characters), and `fullName`. It returns `201 Created` with the customer. The customer then logs in as usual; completing signup doesn't log in.
+2. The web app posts the token from the link to `POST /api/customers/signup-completion` with `token`, `password` (12 to 128 characters), and `fullName` (letters in any script, spaces, apostrophes, hyphens, and dots; up to 120 characters). It returns `201 Created` with the customer. The customer then logs in as usual; completing signup doesn't log in.
 
 - The email comes from the link, never from the request, so only whoever reads that inbox can finish the signup. Until then no customer exists.
 - A link works once and for 24 hours (`signup.link-ttl`). An unknown, used, or expired link gets `400 Bad Request` (`Invalid signup link`); a request that fails validation leaves the link usable.
 - Asking again sends a new link; every unused link keeps working until one of them completes the signup, after which the others get `409 Conflict`.
 - Emails are trimmed and lowercased with a locale-independent rule, so a Turkish system locale doesn't turn `I` into a dotless `ı`.
-- If the email can't be sent, the request gets `500` and can simply be retried.
+- The request only records the signup in the outbox, so the answer and how long it takes are the same for every email. The email is sent in the background and retried if sending fails.
+- The full name appears in other customers' emails, so it can't contain line breaks, digits, links, or markup.
 
 #### Failed logins
 
@@ -208,7 +234,7 @@ Signup is email first (see [ADR 0003](docs/adr/0003-email-first-signup.md)):
 #### Rate limits per IP address
 
 - Session and token logins share one limit of 20 requests per minute per IP address (`security.ip-rate-limit.login`). Signup, starting and completing alike, has its own limit of 10 requests per hour (`security.ip-rate-limit.registration`), and the two password-reset endpoints share another of 10 per hour (`security.ip-rate-limit.password-reset`). Each counter lives in Redis.
-- An email address gets at most one signup email and one reset email every two minutes (`mail.cooldown`), however many addresses the requests come from. A request inside the cooldown gets the same `202` but sends nothing. A failed send doesn't start the cooldown, so a retry after a `500` sends at once.
+- An email address gets at most one signup email and one reset email every two minutes (`mail.cooldown`), however many addresses the requests come from. A request inside the cooldown gets the same `202` but sends nothing. A failed send frees the cooldown again, so the background retry still sends the email.
 - Every request counts, successful or malformed ones too. The window starts with the first request and refused requests don't extend it.
 - A request over the limit gets `429 Too Many Requests` with a `Retry-After` header (seconds until the window ends) and never reaches the password check, so it doesn't count toward the failed-login lock.
 - IPv6 addresses are counted per `/64` network, since one customer usually controls a whole `/64`.
@@ -230,16 +256,16 @@ Signup is email first (see [ADR 0003](docs/adr/0003-email-first-signup.md)):
 - A wrong current password gets `400` and counts as a failed login, so a stolen session can't be used to guess the password. Once the account is locked, the change gets `429 Too Many Requests` even with the right password; the customer stays signed in.
 - A successful change resets the failed-login count, ends every other session, and moves the current session to a new id. From a bearer request it ends every session.
 - Bearer tokens issued before the change stop working at once, including the token that made the change; a bearer client asks for a new token with the new password.
-- How it works: each customer has a password version in Redis, raised by every change. A session and a token carry the version from their login, and a request whose version is behind gets `401` (the session is ended). Logins read the version before checking the password, so a login racing a change ends up behind too. Sessions and tokens from before versions existed count as version 0.
+- How it works: each customer has a password version in the database, raised in the same transaction as every change. A session and a token carry the version from their login, and a request whose version is behind gets `401` (the session is ended). Logins read the version before checking the password, so a login racing a change ends up behind too. Sessions and tokens from before versions existed count as version 0.
 - Ending a single bearer token, for example at logout, needs refresh tokens or a deny list, which aren't built yet.
-- The customer gets a "Your password was changed" email. If it can't be sent, the change still stands; the failure is only logged.
+- The customer gets a "Your password was changed" email, recorded in the same transaction as the change and sent in the background. A failed send doesn't affect the change and is retried.
 
 #### Forgotten passwords
 
-1. `POST /api/auth/password-reset-requests` with `email` returns `202 Accepted` with no body, whatever the email. Only an existing customer gets a "Reset your NeoBank password" email with a link to `{FRONTEND_BASE_URL}/reset-password?token=...`.
+1. `POST /api/auth/password-reset-requests` with `email` returns `202 Accepted` with no body, whatever the email. The request only records it, like signup. Only an existing customer gets a "Reset your NeoBank password" email with a link to `{FRONTEND_BASE_URL}/reset-password?token=...`.
 2. The web app posts the token to `POST /api/auth/password-reset` with `token` and `newPassword`. It returns `204 No Content`.
 
-- A link works once and for 30 minutes (`password-reset.link-ttl`). It also stops working as soon as the password changes in any other way, by a change or another reset, since it carries the password version it was sent with. A link that doesn't work gets `400 Bad Request` (`Invalid reset link`); a request that fails validation leaves it usable.
+- A link works once and for 30 minutes (`password-reset.link-ttl`). It also stops working as soon as the password changes in any other way, by a change or another reset, since it carries the password version from when it was sent. A link that doesn't work gets `400 Bad Request` (`Invalid reset link`); a request that fails validation leaves it usable.
 - A reset ends every session and every bearer token, clears the failed-login lock, and sends the "Your password was changed" email. The new password may be the same as the old one, since the customer doesn't know it.
 
 ### Accounts
@@ -280,6 +306,7 @@ Signup is email first (see [ADR 0003](docs/adr/0003-email-first-signup.md)):
 - The amount is given in the request's `currency`, which can differ from both accounts. The source is debited and the destination credited, each in its own currency.
 - If any of the three currencies differ, an FX rate lock with the request's currency as its base is required.
 - A transfer larger than the source balance is rejected with `409 Conflict`.
+- A transfer to another customer sends them a "You received" email with the credited amount in their account's currency, the sender's name, and the receiving account's name and last four digits. Transfers between a customer's own accounts send nothing.
 
 ### FX rate locks
 
@@ -495,7 +522,7 @@ The customer pays 549.37 interest in total.
 - A job runs every day at 00:30 UTC (`loan-collections.cron`) and takes every installment that is due today or earlier from the repayment account, oldest first, each together with its late fee and penalty interest. It takes whole installments only and stops at the first one the account can't cover. A frozen repayment account pays nothing, so its installments are missed. If the job missed days, it catches up in one run. It also runs once when the application starts, so installments missed while the application was down are collected as soon as it is back.
 - An installment is `SCHEDULED` before its due date, `DUE` on its due date while unpaid, `OVERDUE` from the next day while unpaid, and `PAID` once collected. The status comes from the date, so an installment shows `DUE` from midnight until the job runs.
 - After the last installment is collected, the loan is `PAID_OFF`.
-- A failed collection gives no error, since there's no request to answer: the installment simply stays unpaid and becomes overdue. Customers see it in the loan's `overdue` flag and the schedule.
+- A failed collection gives no error, since there's no request to answer: the installment simply stays unpaid and becomes overdue. Customers see it in the loan's `overdue` flag and the schedule, and get one "Collection failed" email per installment, at its first failed collection, with the reason (not enough money or a frozen account) and the total now needed. An installment the run stops before counts as failed too.
 
 #### Late fee and penalty interest
 
@@ -699,9 +726,14 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 - A loan can be paid one period ahead or paid off in full, but not partly paid off.
 - Penalty interest uses a 365-day year, also in leap years.
 - A loan's rate depends only on its currency and term, not on the customer.
-- A failed loan collection isn't reported to the customer; the only emails so far are the signup, password-reset, and password-changed ones, and there are no app notifications.
-- Emails are sent while the request waits. A password-reset request for an existing customer therefore takes longer than one for an unknown email, which can reveal who is a customer to someone measuring response times; the per-IP limit and the mail cooldown only slow this down.
-- Two reset links for one customer used at the same instant can both pass the password-version check, and the later reset wins. The mail cooldown keeps such links at least two minutes apart.
+- Emails go out for signup, password resets and changes, transfers from other customers, and failed loan collections. There are no in-app notifications, and an email isn't marked as delivered anywhere.
+- Emails are sent at least once: a crash between sending and recording the event as handled sends it again.
+- An event that keeps failing waits in its dead-letter topic for 14 days; there is no tool to replay it yet.
+- An internal account's projected balance can lag behind its entries for a moment, and while the consumer is down it falls behind until it is back.
+- Reconciliation only logs what it finds; nothing alerts on it.
+- Kafka runs as one node without replication, so losing its disk loses events not yet consumed. The outbox keeps published events for 7 days, but nothing republishes them automatically.
+- Full names from before the name rule aren't checked or cleaned.
+- Two reset links for one customer used at the same instant can both pass the password-version check, and the later reset wins. The mail cooldown keeps such links at least two minutes apart. A link gets the password version when it is sent, not when it was asked for, so a password change in between doesn't end it.
 - Signup and reset links live only in Redis. If Redis loses its data, unused links stop working and the customer asks for a new one.
 - The SMTP connection has no username, password, or TLS settings yet; a real mail provider needs them.
 - Savings interest is paid gross: no withholding tax.
@@ -713,7 +745,7 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 
 ## Tests
 
-The test suite includes domain and service tests, controller tests, REST-client tests, PostgreSQL, Redis, and Mailpit integration tests for signup, password resets, password-changed emails and the mail cooldown (including failed sends, through Mailpit's chaos mode), session login, logout, CSRF, the failed-login lock (including parallel logins) and the per-IP rate limits and for the FX rate lock and payoff quote caches, and PostgreSQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists, plus a test that the OpenAPI description renders, stays public, and documents every area.
+The test suite includes domain and service tests, controller tests, REST-client tests, PostgreSQL, Redis, and Mailpit integration tests for signup, password resets, password-changed emails and the mail cooldown (including failed sends, through Mailpit's chaos mode), session login, logout, CSRF, the failed-login lock (including parallel logins) and the per-IP rate limits and for the FX rate lock and payoff quote caches, and PostgreSQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists, Kafka integration tests for the outbox publisher, the internal account projection (parallel deposits in one currency, a redelivered event applied once, and dead-lettering), the transfer and failed-collection emails, and the auth emails through the outbox, plus reconciliation tests, contract tests that pin each event's JSON, and a test that the OpenAPI description renders, stays public, and documents every area.
 
 ```bash
 bash mvnw test

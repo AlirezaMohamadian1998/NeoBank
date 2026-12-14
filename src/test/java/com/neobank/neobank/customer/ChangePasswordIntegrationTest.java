@@ -3,11 +3,16 @@ package com.neobank.neobank.customer;
 import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
 import com.neobank.neobank.customer.dto.ChangePasswordRequest;
+import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
+import com.neobank.neobank.shared.NotificationDelivery;
 import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -33,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import(PostgresTestContainerConfiguration.class)
+@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class ChangePasswordIntegrationTest {
 
     private static final String SESSION_COOKIE = "NEOBANK_SESSION";
@@ -51,13 +56,22 @@ class ChangePasswordIntegrationTest {
     @Autowired
     private MailpitClient mailpit;
 
+    @Autowired
+    private NotificationDelivery notificationDelivery;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private StringRedisTemplate redisTemplate;
+
     private String email;
 
     @BeforeEach
     void setUp() throws Exception {
         email = "password-" + UUID.randomUUID() + "@example.com";
 
-        signUp(mockMvc, objectMapper, mailpit, email, PASSWORD);
+        signUp(mockMvc, objectMapper, mailpit, notificationDelivery, email, PASSWORD);
     }
 
     @Test
@@ -141,27 +155,36 @@ class ChangePasswordIntegrationTest {
     }
 
     @Test
-    void changingThePasswordMailsTheCustomer() throws Exception {
+    void changingThePasswordStoresTheNewVersionWithTheCustomer() throws Exception {
         changePassword(new ChangePasswordRequest(PASSWORD, NEW_PASSWORD), login(PASSWORD))
                 .andExpect(status().isNoContent());
 
-        assertThat(mailpit.subjectsSentTo(email)).first().isEqualTo("Your password was changed");
+        assertThat(jdbcTemplate.queryForObject("SELECT password_version FROM customers WHERE email = ?", Long.class, email))
+                .isEqualTo(1L);
     }
 
     @Test
-    void aFailedPasswordChangedMailStillChangesThePassword() throws Exception {
-        Cookie session = login(PASSWORD);
+    void anEarlierTokenStaysEndedWhenRedisLosesItsData() throws Exception {
+        String earlierToken = issueToken(PASSWORD);
+        changePassword(new ChangePasswordRequest(PASSWORD, NEW_PASSWORD), login(PASSWORD))
+                .andExpect(status().isNoContent());
 
-        mailpit.rejectDeliveries();
-        try {
-            changePassword(new ChangePasswordRequest(PASSWORD, NEW_PASSWORD), session)
-                    .andExpect(status().isNoContent());
-        } finally {
-            mailpit.restoreDeliveries();
-        }
+        redisTemplate.execute((RedisCallback<Void>) connection -> {
+            connection.serverCommands().flushDb();
+            return null;
+        });
 
-        assertThat(mailpit.subjectsSentTo(email)).doesNotContain("Your password was changed");
-        loginRequest(NEW_PASSWORD).andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/customers/me").header("Authorization", "Bearer " + earlierToken))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void changingThePasswordMailsTheCustomer() throws Exception {
+        changePassword(new ChangePasswordRequest(PASSWORD, NEW_PASSWORD), login(PASSWORD))
+                .andExpect(status().isNoContent());
+        notificationDelivery.deliverEventsFor(email);
+
+        assertThat(mailpit.subjectsSentTo(email)).first().isEqualTo("Your password was changed");
     }
 
     @Test

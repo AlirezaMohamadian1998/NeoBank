@@ -1,6 +1,6 @@
 services:
   postgres-db:
-    image: postgres:17-alpine
+    image: postgres:17
     restart: unless-stopped
     ports:
       - "5432:5432"
@@ -29,6 +29,13 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+
+  # Single-node KRaft broker; topics are created by the app. No volume: the outbox table is the source of truth.
+  kafka:
+    image: apache/kafka-native:4.2.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9092:9092"
 
   mailpit:
     image: axllent/mailpit:v1.34.1

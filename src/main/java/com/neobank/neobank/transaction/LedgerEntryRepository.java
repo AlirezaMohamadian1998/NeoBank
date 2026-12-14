@@ -21,6 +21,8 @@ import java.util.Optional;
 @Repository
 public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long>, JpaSpecificationExecutor<LedgerEntry> {
 
+    Optional<LedgerEntry> findByReference(String reference);
+
     @EntityGraph(attributePaths = "bankTransaction")
     Page<LedgerEntry> findAll(Specification<LedgerEntry> spec, Pageable pageable);
 

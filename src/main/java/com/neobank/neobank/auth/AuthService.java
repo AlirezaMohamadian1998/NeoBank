@@ -40,7 +40,7 @@ public class AuthService {
 
     public LoginResponse issueToken(LoginRequest request) {
         // Read before the password check, like the session login, so a change in between ends this token
-        long passwordVersion = passwordVersionService.currentVersionForLoginEmail(request.email());
+        long passwordVersion = passwordVersionService.currentVersion(request.email().trim());
         String jwtToken = tokenService.generateAccessToken(authenticate(request), passwordVersion);
 
         return new LoginResponse(jwtToken, "Bearer", jwtProperties.accessTokenTtl().toSeconds());

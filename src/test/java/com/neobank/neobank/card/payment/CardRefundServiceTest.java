@@ -16,6 +16,7 @@ import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerPostingService;
+import com.neobank.neobank.outbox.OutboxService;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
@@ -93,7 +94,7 @@ class CardRefundServiceTest {
     @BeforeEach
     void setUp() {
         cardRefundService = new CardRefundService(
-                new LedgerPostingService(referenceGenerator, internalAccountRepository),
+                new LedgerPostingService(referenceGenerator, internalAccountRepository, mock(OutboxService.class)),
                 fxRateService,
                 idempotencyService,
                 bankTransactionRepository,

@@ -3,7 +3,9 @@ package com.neobank.neobank.auth;
 import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
 import com.neobank.neobank.customer.dto.StartSignupRequest;
+import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
+import com.neobank.neobank.shared.NotificationDelivery;
 import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.data.redis.RedisIndexedSessionRepository;
@@ -41,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import(PostgresTestContainerConfiguration.class)
+@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class AuthSessionIntegrationTest {
 
     private static final String SESSION_COOKIE = "NEOBANK_SESSION";
@@ -59,6 +62,9 @@ class AuthSessionIntegrationTest {
     private MailpitClient mailpit;
 
     @Autowired
+    private NotificationDelivery notificationDelivery;
+
+    @Autowired
     private StringRedisTemplate redisTemplate;
 
     @Autowired
@@ -68,14 +74,14 @@ class AuthSessionIntegrationTest {
     private RedisIndexedSessionRepository redisSessionRepository;
 
     @Autowired
-    private PasswordVersionService passwordVersionService;
+    private JdbcTemplate jdbcTemplate;
 
     private String email;
 
     @BeforeEach
     void setUp() throws Exception {
         email = "session-" + UUID.randomUUID() + "@example.com";
-        signUp(mockMvc, objectMapper, mailpit, email, PASSWORD);
+        signUp(mockMvc, objectMapper, mailpit, notificationDelivery, email, PASSWORD);
     }
 
     @Test
@@ -236,7 +242,7 @@ class AuthSessionIntegrationTest {
     @Test
     void sessionListLeavesOutOtherCustomersSessions() throws Exception {
         String otherEmail = "other-" + email;
-        signUp(mockMvc, objectMapper, mailpit, otherEmail, PASSWORD);
+        signUp(mockMvc, objectMapper, mailpit, notificationDelivery, otherEmail, PASSWORD);
         loginAs(otherEmail, "Safari");
 
         mockMvc.perform(get("/api/auth/sessions").cookie(loginAs(email, "Firefox")))
@@ -319,7 +325,7 @@ class AuthSessionIntegrationTest {
     @Test
     void revokingAnotherCustomersSessionIsNotFound() throws Exception {
         String otherEmail = "other-" + email;
-        signUp(mockMvc, objectMapper, mailpit, otherEmail, PASSWORD);
+        signUp(mockMvc, objectMapper, mailpit, notificationDelivery, otherEmail, PASSWORD);
         Cookie otherCustomersSession = loginAs(otherEmail, "Safari");
         Cookie csrf = fetchCsrfCookie();
         Cookie current = login(csrf);
@@ -448,7 +454,7 @@ class AuthSessionIntegrationTest {
     void aSessionFromBeforeTheLatestPasswordVersionIsEnded() throws Exception {
         Cookie session = login();
 
-        passwordVersionService.increment(email);
+        bumpPasswordVersion();
 
         mockMvc.perform(get("/api/customers/me").cookie(session))
                 .andExpect(status().isUnauthorized());
@@ -459,7 +465,7 @@ class AuthSessionIntegrationTest {
     void aSessionEndedByThePasswordVersionCanLogInAgain() throws Exception {
         Cookie csrf = fetchCsrfCookie();
         Cookie staleSession = login(csrf);
-        passwordVersionService.increment(email);
+        bumpPasswordVersion();
 
         Cookie newSession = mockMvc.perform(withCsrf(post("/api/auth/login"), csrf)
                         .cookie(staleSession)
@@ -520,6 +526,11 @@ class AuthSessionIntegrationTest {
         return mockMvc.perform(get("/api/auth/csrf"))
                 .andExpect(status().isNoContent())
                 .andReturn().getResponse().getCookie(CSRF_COOKIE);
+    }
+
+    // what a password change does to the version, without changing the password
+    private void bumpPasswordVersion() {
+        jdbcTemplate.update("UPDATE customers SET password_version = password_version + 1 WHERE email = ?", email);
     }
 
     private static MockHttpServletRequestBuilder withCsrf(MockHttpServletRequestBuilder request, Cookie csrf) {

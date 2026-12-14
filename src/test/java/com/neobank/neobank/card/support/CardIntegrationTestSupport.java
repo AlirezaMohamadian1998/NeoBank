@@ -40,6 +40,7 @@ import com.neobank.neobank.transaction.BankTransactionRepository;
 import com.neobank.neobank.transaction.LedgerEntryRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -104,6 +105,9 @@ public abstract class CardIntegrationTestSupport {
 
     @Autowired
     protected InternalAccountRepository internalAccountRepository;
+
+    @Autowired
+    protected JdbcTemplate jdbcTemplate;
 
     @Autowired
     protected CardAuthorizationRepository cardAuthorizationRepository;
@@ -362,7 +366,7 @@ public abstract class CardIntegrationTestSupport {
     }
 
     protected InternalAccount createSettlementAccount(String ledgerReference, CurrencyCode currency) {
-        LedgerAccount ledgerAccount = LedgerAccount.createNew(ledgerReference, LedgerAccountType.ASSET, currency, BigDecimal.ZERO, null);
+        LedgerAccount ledgerAccount = LedgerAccount.createNew(ledgerReference, LedgerAccountType.ASSET, currency, null, null);
         ledgerAccount.debit(new BigDecimal("10000.00"));
 
         return InternalAccount.createNew(InternalAccountPurpose.SETTLEMENT, ledgerAccount);

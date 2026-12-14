@@ -1,0 +1,9 @@
+{
+  "transactionReference": "22222222222222222222222222222222",
+  "recipientEmail": "grace@example.com",
+  "receivingAccountName": "Private Account",
+  "receivingAccountLastFour": "0987",
+  "creditedAmount": 250.00,
+  "creditedCurrency": "EUR",
+  "senderFullName": "Ada Lovelace"
+}

@@ -16,6 +16,7 @@ import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.LedgerPostingService;
+import com.neobank.neobank.outbox.OutboxService;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
@@ -83,7 +84,7 @@ class TransferServiceTest {
 
     @BeforeEach
     void setUp() {
-        LedgerPostingService ledgerPostingService = new LedgerPostingService(referenceGenerator, internalAccountRepository);
+        LedgerPostingService ledgerPostingService = new LedgerPostingService(referenceGenerator, internalAccountRepository, mock(OutboxService.class));
         transferService = new TransferService(
                 bankTransactionRepository,
                 referenceGenerator,
@@ -91,7 +92,8 @@ class TransferServiceTest {
                 ledgerPostingService,
                 idempotencyService,
                 requestHasher,
-                fxRateService
+                fxRateService,
+                mock(OutboxService.class)
         );
     }
 

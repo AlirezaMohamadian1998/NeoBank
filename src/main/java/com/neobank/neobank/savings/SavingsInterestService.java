@@ -2,6 +2,7 @@ package com.neobank.neobank.savings;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountRepository;
+import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccount;
@@ -161,10 +162,9 @@ public class SavingsInterestService {
     }
 
     private BankTransaction postInterestTransaction(Account account, BigDecimal interest) {
-        LedgerAccount interestExpenseLedger = internalAccountRepository
+        InternalAccount interestExpenseAccount = internalAccountRepository
                 .findByPurposeAndCurrency(InternalAccountPurpose.INTEREST_EXPENSE, account.getCurrency())
-                .orElseThrow(() -> new IllegalStateException("Interest expense account not found for " + account.getCurrency()))
-                .getLedgerAccount();
+                .orElseThrow(() -> new IllegalStateException("Interest expense account not found for " + account.getCurrency()));
 
         BankTransaction interestTransaction = BankTransaction.createNew(
                 interest,
@@ -174,7 +174,7 @@ public class SavingsInterestService {
                 null
         );
 
-        ledgerPostingService.post(interestTransaction, interestExpenseLedger, EntryDirection.DEBIT, interest);
+        ledgerPostingService.postInternal(interestTransaction, interestExpenseAccount, EntryDirection.DEBIT, interest);
         ledgerPostingService.post(interestTransaction, account.getLedgerAccount(), EntryDirection.CREDIT, interest);
 
         interestTransaction.complete();

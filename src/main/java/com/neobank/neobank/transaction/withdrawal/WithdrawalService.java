@@ -141,9 +141,9 @@ public class WithdrawalService {
                         : fxInfo.convert(request.amount(), CurrencyContext.SOURCE)
         );
 
-        ledgerPostingService.post(
+        ledgerPostingService.postInternal(
                 bankTransaction,
-                settlementAccount.getLedgerAccount(),
+                settlementAccount,
                 EntryDirection.CREDIT,
                 request.amount()
         );

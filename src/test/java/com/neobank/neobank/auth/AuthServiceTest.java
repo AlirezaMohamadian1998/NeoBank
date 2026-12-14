@@ -57,7 +57,7 @@ class AuthServiceTest {
         LoginRequest request = new LoginRequest(" customer@example.com  ", "  raw-password  ");
 
         Authentication authentication = new UsernamePasswordAuthenticationToken(request.email(), null, new ArrayList<>());
-        given(passwordVersionService.currentVersionForLoginEmail(request.email()))
+        given(passwordVersionService.currentVersion("customer@example.com"))
                 .willReturn(3L);
 
         given(loginLockoutService.tryReserveAttempt("customer@example.com"))

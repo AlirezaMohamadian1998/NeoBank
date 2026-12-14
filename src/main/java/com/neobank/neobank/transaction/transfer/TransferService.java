@@ -3,10 +3,13 @@ package com.neobank.neobank.transaction.transfer;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.account.AccountRepository;
+import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.FxRateLockUnavailableException;
 import com.neobank.neobank.fx.FxRateService;
 import com.neobank.neobank.idempotency.*;
 import com.neobank.neobank.ledger.LedgerPostingService;
+import com.neobank.neobank.outbox.AggregateType;
+import com.neobank.neobank.outbox.OutboxService;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
 import com.neobank.neobank.transaction.transfer.dto.TransferRequest;
@@ -36,6 +39,8 @@ public class TransferService {
     private final RequestHasher requestHasher;
 
     private final FxRateService fxRateService;
+
+    private final OutboxService outboxService;
 
     @Transactional
     @Retryable(
@@ -142,7 +147,7 @@ public class TransferService {
                         : fxInfo.convert(request.amount(), CurrencyContext.SOURCE)
         );
 
-        ledgerPostingService.post(
+        var destinationLedgerEntry = ledgerPostingService.post(
                 bankTransaction,
                 destinationAccount.getLedgerAccount(),
                 EntryDirection.CREDIT,
@@ -157,6 +162,26 @@ public class TransferService {
 
         bankTransaction.complete();
         var savedTransaction = bankTransactionRepository.save(bankTransaction);
+
+        Customer recipient = destinationAccount.getCustomer();
+        if (!recipient.getEmail().equals(senderEmail)) {
+            String destinationAccountNumber = destinationAccount.getAccountNumber();
+            outboxService.record(
+                    AggregateType.TRANSFER,
+                    savedTransaction.getReference(),
+                    IncomingTransferReceived.TYPE,
+                    IncomingTransferReceived.VERSION,
+                    new IncomingTransferReceived(
+                            savedTransaction.getReference(),
+                            recipient.getEmail(),
+                            destinationAccount.getName(),
+                            destinationAccountNumber.substring(destinationAccountNumber.length() - 4),
+                            destinationLedgerEntry.getAmount(),
+                            destinationLedgerEntry.getCurrency(),
+                            sourceAccount.getCustomer().getFullName()
+                    )
+            );
+        }
 
         idempotencyService.save(
                 IdempotencyRecord.createNew(

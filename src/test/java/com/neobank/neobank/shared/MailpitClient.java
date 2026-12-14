@@ -24,20 +24,24 @@ public class MailpitClient {
                 .toList();
     }
 
-    // Mailpit lists the newest message first
     public String latestLinkToken(String email) {
-        String id = search(email).get("messages").get(0).get("ID").asString();
-        String text = restClient.get()
-                .uri("/api/v1/message/{id}", id)
-                .retrieve()
-                .body(JsonNode.class)
-                .get("Text").asString();
+        String text = latestText(email);
 
         Matcher matcher = LINK_TOKEN.matcher(text);
         if (!matcher.find()) {
             throw new AssertionError("The latest mail to " + email + " has no link token");
         }
         return matcher.group(1);
+    }
+
+    // Mailpit lists the newest message first
+    public String latestText(String email) {
+        String id = search(email).get("messages").get(0).get("ID").asString();
+        return restClient.get()
+                .uri("/api/v1/message/{id}", id)
+                .retrieve()
+                .body(JsonNode.class)
+                .get("Text").asString();
     }
 
     // Chaos is global to the container: always pair with restoreDeliveries() in a finally block

@@ -1,5 +1,6 @@
 package com.neobank.neobank.transaction.withdrawal;
 
+import com.neobank.neobank.internalaccount.InternalAccountFixtures;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
@@ -86,7 +87,7 @@ class WithdrawalTransactionSafetyIntegrationTest extends TransactionIntegrationT
         var reloadedInternalAccount = internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY)
                 .orElseThrow();
 
-        assertThat(reloadedInternalAccount.getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, reloadedInternalAccount.getLedgerAccount()))
                 .isEqualByComparingTo("10000.00");
     }
 
@@ -174,7 +175,7 @@ class WithdrawalTransactionSafetyIntegrationTest extends TransactionIntegrationT
         var reloadedInternalAccount = internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY)
                 .orElseThrow();
 
-        assertThat(reloadedInternalAccount.getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, reloadedInternalAccount.getLedgerAccount()))
                 .isEqualByComparingTo("9800.00");
 
         assertThat(idempotencyRecordRepository.count())
@@ -279,7 +280,7 @@ class WithdrawalTransactionSafetyIntegrationTest extends TransactionIntegrationT
         var reloadedInternalAccount = internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY)
                 .orElseThrow();
 
-        assertThat(reloadedInternalAccount.getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, reloadedInternalAccount.getLedgerAccount()))
                 .isEqualByComparingTo("9500.00");
 
         assertThat(idempotencyRecordRepository.count())
@@ -395,7 +396,7 @@ class WithdrawalTransactionSafetyIntegrationTest extends TransactionIntegrationT
         var reloadedInternalAccount = internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY)
                 .orElseThrow();
 
-        assertThat(reloadedInternalAccount.getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, reloadedInternalAccount.getLedgerAccount()))
                 .isEqualByComparingTo(new BigDecimal("10000.00").subtract(successfulResponse.amount()));
     }
 }
