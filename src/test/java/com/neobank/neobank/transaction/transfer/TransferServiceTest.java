@@ -92,7 +92,8 @@ class TransferServiceTest {
                 ledgerPostingService,
                 idempotencyService,
                 requestHasher,
-                fxRateService
+                fxRateService,
+                mock(OutboxService.class)
         );
     }
 

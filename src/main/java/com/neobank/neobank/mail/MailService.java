@@ -1,5 +1,6 @@
 package com.neobank.neobank.mail;
 
+import com.neobank.neobank.shared.money.CurrencyCode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
@@ -14,6 +15,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -88,6 +90,14 @@ public class MailService {
         } catch (MailException e) {
             log.warn("Could not send the password-changed mail", e);
         }
+    }
+
+    public void sendIncomingTransfer(String email, BigDecimal amount, CurrencyCode currency, String senderFullName, String accountName, String accountLastFour) {
+        send(email, "You received %s %s".formatted(amount.toPlainString(), currency), """
+                %s sent you %s %s. It's in %s, ending in %s.
+
+                See the details in NeoBank: %s
+                """.formatted(senderFullName, amount.toPlainString(), currency, accountName, accountLastFour, properties.frontendBaseUrl()));
     }
 
     private void send(String to, String subject, String text) {
