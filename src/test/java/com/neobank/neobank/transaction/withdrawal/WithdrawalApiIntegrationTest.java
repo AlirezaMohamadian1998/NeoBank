@@ -1,12 +1,12 @@
 package com.neobank.neobank.transaction.withdrawal;
 
+import com.neobank.neobank.internalaccount.InternalAccountFixtures;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.FxProviderRates;
 import com.neobank.neobank.fx.dto.FxRateLockResponse;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
-import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -206,13 +206,13 @@ class WithdrawalApiIntegrationTest extends TransactionApiIntegrationTestSupport 
         InternalAccount internalAccount = internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, request.requestedCurrency())
                 .orElseThrow();
 
-        assertThat(internalAccount.getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccount.getLedgerAccount()))
                 .isEqualByComparingTo(new BigDecimal("9000"));
 
-        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.USD))
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, CurrencyCode.USD).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo(new BigDecimal("-1000.00"));
 
-        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.TRY))
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, CurrencyCode.TRY).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo(new BigDecimal("40000.00"));
 
         assertThat(bankTransactionRepository.count())

@@ -20,14 +20,14 @@ class InternalAccountTest {
                 "11111111111111111111111111111111",
                 LedgerAccountType.ASSET,
                 CurrencyCode.TRY,
-                BigDecimal.ZERO,
+                null,
                 null
         );
 
         InternalAccount internalAccount =
                 InternalAccount.createNew(InternalAccountPurpose.SETTLEMENT, ledgerAccount);
 
-        assertThat(internalAccount.getBalance())
+        assertThat(internalAccount.getProjectedBalance())
                 .isEqualByComparingTo(ledgerAccount.getBalance());
 
         assertThat(internalAccount.getCurrency())
@@ -56,7 +56,7 @@ class InternalAccountTest {
                 "11111111111111111111111111111111",
                 ledgerAccountType,
                 CurrencyCode.TRY,
-                BigDecimal.ZERO,
+                null,
                 null
         );
 
@@ -71,7 +71,7 @@ class InternalAccountTest {
                 "11111111111111111111111111111111",
                 LedgerAccountType.INCOME,
                 CurrencyCode.USD,
-                BigDecimal.ZERO,
+                null,
                 null
         );
 
@@ -88,7 +88,21 @@ class InternalAccountTest {
                 .isEqualTo(ledgerAccount);
     }
 
+    @ParameterizedTest
+    @CsvSource({"0.00,", ",1000.00"})
+    void ledgerAccountWithBalanceBoundsIsRejected(BigDecimal minBalance, BigDecimal maxBalance) {
+        LedgerAccount ledgerAccount = LedgerAccount.createNew(
+                "11111111111111111111111111111111",
+                LedgerAccountType.ASSET,
+                CurrencyCode.TRY,
+                minBalance,
+                maxBalance
+        );
 
+        assertThatThrownBy(() -> InternalAccount.createNew(InternalAccountPurpose.SETTLEMENT, ledgerAccount))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Internal account cannot have balance bounds");
+    }
 
     @Test
     void closedLedgerAccountIsRejected() {
@@ -96,7 +110,7 @@ class InternalAccountTest {
                 "11111111111111111111111111111111",
                 LedgerAccountType.ASSET,
                 CurrencyCode.TRY,
-                BigDecimal.ZERO,
+                null,
                 null
         );
 
@@ -113,7 +127,7 @@ class InternalAccountTest {
                 "11111111111111111111111111111111",
                 LedgerAccountType.ASSET,
                 CurrencyCode.TRY,
-                BigDecimal.ZERO,
+                null,
                 null
         );
 
@@ -122,10 +136,10 @@ class InternalAccountTest {
         InternalAccount internalAccount =
                 InternalAccount.createNew(InternalAccountPurpose.SETTLEMENT, ledgerAccount);
 
-        assertThat(internalAccount.getBalance())
+        assertThat(internalAccount.getProjectedBalance())
                 .isEqualByComparingTo(ledgerAccount.getBalance());
 
-        assertThat(internalAccount.getBalance())
+        assertThat(internalAccount.getProjectedBalance())
                 .isEqualByComparingTo(balance);
     }
 }

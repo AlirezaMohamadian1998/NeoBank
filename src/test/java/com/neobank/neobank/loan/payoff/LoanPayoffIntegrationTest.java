@@ -1,5 +1,6 @@
 package com.neobank.neobank.loan.payoff;
 
+import com.neobank.neobank.internalaccount.InternalAccountFixtures;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.customer.Customer;
@@ -72,11 +73,11 @@ class LoanPayoffIntegrationTest extends TransactionApiIntegrationTestSupport {
     void applyForALoan() {
         interestIncomeAccount = internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.INTEREST_INCOME,
-                LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.USD, BigDecimal.ZERO, null)
+                LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.USD, null, null)
         ));
         feeIncomeAccount = internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.FEE_INCOME,
-                LedgerAccount.createNew("5b1e7c42a8f34d0c9e6a2b8d4f7c1e93", LedgerAccountType.INCOME, CurrencyCode.USD, BigDecimal.ZERO, null)
+                LedgerAccount.createNew("5b1e7c42a8f34d0c9e6a2b8d4f7c1e93", LedgerAccountType.INCOME, CurrencyCode.USD, null, null)
         ));
 
         usdAccount = accountRepository.save(
@@ -458,7 +459,7 @@ class LoanPayoffIntegrationTest extends TransactionApiIntegrationTestSupport {
     }
 
     private BigDecimal ledgerBalanceOf(InternalAccount internalAccount) {
-        return ledgerAccountRepository.findById(internalAccount.getLedgerAccount().getId()).orElseThrow().getBalance();
+        return InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccount.getLedgerAccount());
     }
 
     private BigDecimal payoffTransactionAmount() {

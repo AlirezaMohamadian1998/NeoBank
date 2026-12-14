@@ -19,6 +19,7 @@ import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.ledger.LedgerPostingService;
+import com.neobank.neobank.outbox.OutboxService;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
@@ -72,7 +73,7 @@ class WithdrawalServiceTest {
 
     @BeforeEach
     void setUp() {
-        LedgerPostingService ledgerPostingService = new LedgerPostingService(referenceGenerator, internalAccountRepository);
+        LedgerPostingService ledgerPostingService = new LedgerPostingService(referenceGenerator, internalAccountRepository, mock(OutboxService.class));
         withdrawalService = new WithdrawalService(
                 bankTransactionRepository,
                 accountRepository,
@@ -99,7 +100,7 @@ class WithdrawalServiceTest {
                 "7f3c8a21d9e64b5fa2c17e9084bd6a31",
                 LedgerAccountType.ASSET,
                 CurrencyCode.TRY,
-                BigDecimal.ZERO,
+                null,
                 null
         );
 
@@ -133,7 +134,7 @@ class WithdrawalServiceTest {
         assertThat(account.getBalance())
                 .isEqualByComparingTo("0.00");
 
-        assertThat(internalAccount.getBalance())
+        assertThat(internalAccount.getProjectedBalance())
                 .isEqualByComparingTo("10000.00");
 
         verify(accountRepository).findByAccountNumberAndCustomer_Email(accountNumber, email);
@@ -182,7 +183,7 @@ class WithdrawalServiceTest {
                 "7f3c8a21d9e64b5fa2c17e9084bd6a31",
                 LedgerAccountType.ASSET,
                 CurrencyCode.USD,
-                BigDecimal.ZERO,
+                null,
                 null
         );
 
@@ -273,7 +274,7 @@ class WithdrawalServiceTest {
         assertThat(account.getBalance())
                 .isEqualByComparingTo(new BigDecimal("1000.00"));
 
-        assertThat(internalAccount.getBalance())
+        assertThat(internalAccount.getProjectedBalance())
                 .isEqualByComparingTo(new BigDecimal("9000.00"));
 
         assertThat(response.balanceAfter())
@@ -371,7 +372,7 @@ class WithdrawalServiceTest {
                 "7f3c8a21d9e64b5fa2c17e9084bd6a31",
                 LedgerAccountType.ASSET,
                 CurrencyCode.USD,
-                BigDecimal.ZERO,
+                null,
                 null
         );
 

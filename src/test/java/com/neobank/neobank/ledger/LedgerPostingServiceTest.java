@@ -3,6 +3,8 @@ package com.neobank.neobank.ledger;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
+import com.neobank.neobank.outbox.AggregateType;
+import com.neobank.neobank.outbox.OutboxService;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
@@ -17,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 class LedgerPostingServiceTest {
@@ -25,6 +28,7 @@ class LedgerPostingServiceTest {
     private BankTransaction transaction;
     private LedgerAccount liabilityAccount;
     private InternalAccountRepository internalAccountRepository;
+    private OutboxService outboxService;
 
     @BeforeEach
     void setUp() {
@@ -38,7 +42,9 @@ class LedgerPostingServiceTest {
 
         internalAccountRepository = mock(InternalAccountRepository.class);
 
-        postingService = new LedgerPostingService(referenceGenerator, internalAccountRepository);
+        outboxService = mock(OutboxService.class);
+
+        postingService = new LedgerPostingService(referenceGenerator, internalAccountRepository, outboxService);
 
         transaction = BankTransaction.createNew(
                 new BigDecimal("100.00"),
@@ -324,8 +330,10 @@ class LedgerPostingServiceTest {
         assertThat(entries.get(3).getDirection()).isEqualTo(EntryDirection.CREDIT);
         assertThat(entries.get(3).getAmount()).isEqualByComparingTo(new BigDecimal("100.00"));
 
-        assertThat(tryClearing.getBalance()).isEqualByComparingTo(new BigDecimal("100.00"));
-        assertThat(usdClearing.getBalance()).isEqualByComparingTo(new BigDecimal("-2.50"));
+        assertThat(entries.get(2).getBalanceAfter()).isNull();
+        assertThat(entries.get(3).getBalanceAfter()).isNull();
+        assertThat(tryClearing.getBalance()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(usdClearing.getBalance()).isEqualByComparingTo(BigDecimal.ZERO);
 
         assertThat(transaction.getNetAmountsByCurrency().values())
                 .allSatisfy(netAmount -> assertThat(netAmount).isEqualByComparingTo(BigDecimal.ZERO));
@@ -353,8 +361,48 @@ class LedgerPostingServiceTest {
 
         postingService.postFxClearing(transaction);
 
-        assertThat(tryClearing.getBalance()).isEqualByComparingTo(new BigDecimal("60.00"));
+        assertThat(transaction.getEntries().getLast().getLedgerAccount()).isSameAs(tryClearing);
         assertThat(transaction.getEntries().getLast().getAmount()).isEqualByComparingTo(new BigDecimal("60.00"));
+    }
+
+    @Test
+    void internalPostingLeavesTheBalanceUntouchedAndRecordsAnEventForTheProjection() {
+        LedgerAccount settlementLedger = LedgerAccount.createNew(
+                "55555555555555555555555555555555",
+                LedgerAccountType.ASSET,
+                CurrencyCode.TRY,
+                null,
+                null
+        );
+        InternalAccount settlementAccount = InternalAccount.createNew(InternalAccountPurpose.SETTLEMENT, settlementLedger);
+
+        LedgerEntry entry = postingService.postInternal(transaction, settlementAccount, EntryDirection.DEBIT, new BigDecimal("100"));
+
+        assertThat(entry.getBalanceAfter()).isNull();
+        assertThat(entry.getAmount()).isEqualByComparingTo(new BigDecimal("100.00"));
+        assertThat(settlementLedger.getBalance()).isEqualByComparingTo(BigDecimal.ZERO);
+
+        verify(outboxService).record(
+                AggregateType.INTERNAL_ACCOUNT,
+                "55555555555555555555555555555555",
+                InternalEntryPosted.TYPE,
+                InternalEntryPosted.VERSION,
+                new InternalEntryPosted(
+                        "11111111111111111111111111111111",
+                        "0123456789abcdef0123456789abcdef",
+                        "55555555555555555555555555555555",
+                        EntryDirection.DEBIT,
+                        new BigDecimal("100.00"),
+                        CurrencyCode.TRY
+                )
+        );
+    }
+
+    @Test
+    void customerPostingRecordsNoEvent() {
+        postingService.post(transaction, liabilityAccount, EntryDirection.CREDIT, new BigDecimal("100.00"));
+
+        verifyNoInteractions(outboxService);
     }
 
     @Test

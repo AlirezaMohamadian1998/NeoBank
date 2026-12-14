@@ -1,5 +1,7 @@
 package com.neobank.neobank.card.payment;
 
+import com.neobank.neobank.internalaccount.InternalAccount;
+import com.neobank.neobank.internalaccount.InternalAccountFixtures;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.card.limit.CardDailySpendService;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
@@ -12,7 +14,6 @@ import com.neobank.neobank.fx.ProviderRateCache;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
-import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.BankTransaction;
@@ -21,7 +22,6 @@ import com.neobank.neobank.transaction.SimulatedFailureException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
@@ -43,8 +43,6 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
     @Autowired
     private CardPaymentService cardPaymentService;
 
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
 
     @MockitoSpyBean
     private IdempotencyService idempotencyService;
@@ -101,7 +99,7 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
         assertThat(balanceOf(account.getAccountNumber()))
                 .isEqualByComparingTo("1000.00");
 
-        assertThat(internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY).orElseThrow().getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo("10000.00");
 
         assertThat(cardPurchaseDetailsRepository.count())
@@ -133,7 +131,7 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
 
         doThrow(new SimulatedFailureException("Simulated failure occurred"))
                 .when(ledgerPostingServiceSpy)
-                .post(any(BankTransaction.class), any(LedgerAccount.class), eq(EntryDirection.CREDIT), any(BigDecimal.class));
+                .postInternal(any(BankTransaction.class), any(InternalAccount.class), eq(EntryDirection.CREDIT), any(BigDecimal.class));
 
         assertThatThrownBy(() -> cardPaymentService.authorizePayment(
                 "2".repeat(32),
@@ -147,7 +145,7 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
         assertThat(balanceOf(account.getAccountNumber()))
                 .isEqualByComparingTo("1000.00");
 
-        assertThat(internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY).orElseThrow().getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo("10000.00");
 
         assertThat(cardPurchaseDetailsRepository.count())
@@ -201,7 +199,7 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
         assertThat(balanceOf(account.getAccountNumber()))
                 .isEqualByComparingTo("1000.00");
 
-        assertThat(internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.USD).orElseThrow().getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.USD).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo("10000.00");
 
         assertThat(bankTransactionRepository.count())
@@ -311,7 +309,7 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
         assertThat(balanceOf(account.getAccountNumber()))
                 .isEqualByComparingTo("500.00");
 
-        assertThat(internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY).orElseThrow().getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo("9500.00");
 
         assertThat(idempotencyRecordRepository.count())
@@ -437,7 +435,7 @@ class CardPaymentSafetyIntegrationTest extends CardIntegrationTestSupport {
         assertThat(balanceOf(account.getAccountNumber()))
                 .isEqualByComparingTo("500.00");
 
-        assertThat(internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY).orElseThrow().getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo("9500.00");
 
         assertThat(idempotencyRecordRepository.count())

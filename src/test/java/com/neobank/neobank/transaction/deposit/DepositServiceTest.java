@@ -18,6 +18,7 @@ import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.ledger.LedgerPostingService;
+import com.neobank.neobank.outbox.OutboxService;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
@@ -72,7 +73,7 @@ class DepositServiceTest {
 
     @BeforeEach
     void setUp() {
-        LedgerPostingService ledgerPostingService = new LedgerPostingService(referenceGenerator, internalAccountRepository);
+        LedgerPostingService ledgerPostingService = new LedgerPostingService(referenceGenerator, internalAccountRepository, mock(OutboxService.class));
         depositService = new DepositService(
                 accountRepository,
                 bankTransactionRepository,
@@ -130,7 +131,7 @@ class DepositServiceTest {
                 "9f3c8a21d9e64b5fa2c17e9084bd6a31",
                 LedgerAccountType.ASSET,
                 CurrencyCode.USD,
-                BigDecimal.ZERO,
+                null,
                 null
         );
 
@@ -314,7 +315,7 @@ class DepositServiceTest {
                 "9f3c8a21d9e64b5fa2c17e9084bd6a31",
                 LedgerAccountType.ASSET,
                 CurrencyCode.USD,
-                BigDecimal.ZERO,
+                null,
                 null
         );
 

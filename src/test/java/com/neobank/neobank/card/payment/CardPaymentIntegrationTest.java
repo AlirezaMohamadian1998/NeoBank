@@ -1,5 +1,6 @@
 package com.neobank.neobank.card.payment;
 
+import com.neobank.neobank.internalaccount.InternalAccountFixtures;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.card.CardStatus;
@@ -12,7 +13,6 @@ import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.FxProviderUnavailableException;
 import com.neobank.neobank.fx.ProviderRateCache;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
-import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -101,7 +101,7 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
         assertThat(savedAccount.getLedgerAccount().getHeldAmount())
                 .isEqualByComparingTo("0.00");
 
-        assertThat(settlementAccount.getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, settlementAccount.getLedgerAccount()))
                 .isEqualByComparingTo("9750.00");
 
         assertThat(bankTransactionRepository.count())
@@ -249,16 +249,16 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
         assertThat(balanceOf(merchantAccount.getAccountNumber()))
                 .isEqualByComparingTo("100.00");
 
-        assertThat(internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY).orElseThrow().getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo("10000.00");
 
-        assertThat(internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.USD).orElseThrow().getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.USD).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo("10000.00");
 
-        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.TRY))
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, CurrencyCode.TRY).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo("4000.00");
 
-        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.USD))
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, CurrencyCode.USD).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo("-100.00");
 
         transactionTemplate.executeWithoutResult(status -> {
@@ -555,7 +555,7 @@ class CardPaymentIntegrationTest extends CardIntegrationTestSupport {
         assertThat(balanceOf(account.getAccountNumber()))
                 .isEqualByComparingTo("10000.00");
 
-        assertThat(internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY).orElseThrow().getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo("10000.00");
 
         assertThat(bankTransactionRepository.count())

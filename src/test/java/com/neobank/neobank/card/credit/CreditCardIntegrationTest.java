@@ -1,5 +1,7 @@
 package com.neobank.neobank.card.credit;
 
+import com.neobank.neobank.internalaccount.InternalAccountFixtures;
+import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutResponse;
@@ -10,7 +12,6 @@ import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.creditaccount.CreditStatementService;
 import com.neobank.neobank.fx.FxRateService;
 import com.neobank.neobank.fx.ProviderRateCache;
-import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.TransactionType;
@@ -368,10 +369,10 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.creditCardBalanceAfter").value(0.00));
 
         // the purchase and the repayment exchange the same amounts in opposite directions
-        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.USD))
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, CurrencyCode.USD).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo("0.00");
 
-        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.TRY))
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, CurrencyCode.TRY).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo("0.00");
     }
 
@@ -492,10 +493,10 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.destinationAccountBalanceAfter").value(4000.00))
                 .andExpect(jsonPath("$.creditCardBalanceAfter").value(0.00));
 
-        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.USD))
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, CurrencyCode.USD).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo("100.00");
 
-        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.TRY))
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, CurrencyCode.TRY).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo("-4000.00");
     }
 

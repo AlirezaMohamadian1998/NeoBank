@@ -1,5 +1,6 @@
 package com.neobank.neobank.creditaccount;
 
+import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccount;
@@ -113,10 +114,9 @@ public class CreditStatementService {
 
         BigDecimal lateFee = creditAccountProperties.getLateFee(creditAccount.getCurrency()).min(statement.getMinimumPayment());
 
-        LedgerAccount feeIncomeLedger = internalAccountRepository
+        InternalAccount feeIncomeAccount = internalAccountRepository
                 .findByPurposeAndCurrency(InternalAccountPurpose.FEE_INCOME, creditAccount.getCurrency())
-                .orElseThrow(() -> new IllegalStateException("Fee income account not found for " + creditAccount.getCurrency()))
-                .getLedgerAccount();
+                .orElseThrow(() -> new IllegalStateException("Fee income account not found for " + creditAccount.getCurrency()));
 
         BankTransaction lateFeeTransaction = BankTransaction.createNew(
                 lateFee,
@@ -127,7 +127,7 @@ public class CreditStatementService {
         );
 
         ledgerPostingService.post(lateFeeTransaction, creditAccount.getLedgerAccount(), EntryDirection.DEBIT, lateFee);
-        ledgerPostingService.post(lateFeeTransaction, feeIncomeLedger, EntryDirection.CREDIT, lateFee);
+        ledgerPostingService.postInternal(lateFeeTransaction, feeIncomeAccount, EntryDirection.CREDIT, lateFee);
 
         lateFeeTransaction.complete();
 
@@ -227,10 +227,9 @@ public class CreditStatementService {
             return null;
         }
 
-        LedgerAccount interestIncomeLedger = internalAccountRepository
+        InternalAccount interestIncomeAccount = internalAccountRepository
                 .findByPurposeAndCurrency(InternalAccountPurpose.INTEREST_INCOME, creditAccount.getCurrency())
-                .orElseThrow(() -> new IllegalStateException("Interest income account not found for " + creditAccount.getCurrency()))
-                .getLedgerAccount();
+                .orElseThrow(() -> new IllegalStateException("Interest income account not found for " + creditAccount.getCurrency()));
 
         BankTransaction interestTransaction = BankTransaction.createNew(
                 interest,
@@ -241,7 +240,7 @@ public class CreditStatementService {
         );
 
         ledgerPostingService.post(interestTransaction, creditAccount.getLedgerAccount(), EntryDirection.DEBIT, interest);
-        ledgerPostingService.post(interestTransaction, interestIncomeLedger, EntryDirection.CREDIT, interest);
+        ledgerPostingService.postInternal(interestTransaction, interestIncomeAccount, EntryDirection.CREDIT, interest);
 
         interestTransaction.complete();
 

@@ -26,6 +26,7 @@ import com.neobank.neobank.savings.InterestPeriodRepository;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
 
@@ -53,6 +54,9 @@ public abstract class TransactionIntegrationTestSupport {
 
     @Autowired
     protected InternalAccountRepository internalAccountRepository;
+
+    @Autowired
+    protected JdbcTemplate jdbcTemplate;
 
     @Autowired
     protected DebitCardRepository debitCardRepository;
@@ -129,7 +133,7 @@ public abstract class TransactionIntegrationTestSupport {
                 "9f3c8a21d9e64b5fa2c17e9084bd6a33",
                 LedgerAccountType.ASSET,
                 CurrencyCode.TRY,
-                BigDecimal.ZERO,
+                null,
                 null
         );
 
@@ -144,7 +148,7 @@ public abstract class TransactionIntegrationTestSupport {
                 "9c3c8a21d9e64b5fa2c17e9084bd6d33",
                 LedgerAccountType.ASSET,
                 CurrencyCode.USD,
-                BigDecimal.ZERO,
+                null,
                 null
         );
 

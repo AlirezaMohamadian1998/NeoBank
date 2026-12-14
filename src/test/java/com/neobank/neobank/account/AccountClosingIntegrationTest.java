@@ -1,5 +1,7 @@
 package com.neobank.neobank.account;
 
+import com.neobank.neobank.internalaccount.InternalAccountFixtures;
+import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.account.dto.AccountClosingRequest;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
@@ -7,7 +9,6 @@ import com.neobank.neobank.card.support.TestCardLimits;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.FxRateService;
 import com.neobank.neobank.fx.ProviderRateCache;
-import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.loan.Loan;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
@@ -135,8 +136,8 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.payout.fxRate").exists());
 
         assertThat(balanceOf(usdAccount.getAccountNumber())).isEqualByComparingTo("100.00");
-        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.TRY)).isEqualByComparingTo("4000.00");
-        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.USD)).isEqualByComparingTo("-100.00");
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, CurrencyCode.TRY).orElseThrow().getLedgerAccount())).isEqualByComparingTo("4000.00");
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, CurrencyCode.USD).orElseThrow().getLedgerAccount())).isEqualByComparingTo("-100.00");
     }
 
     @Test
@@ -233,7 +234,7 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.payout.creditedCurrency").value("USD"));
 
         assertThat(balanceOf(usdAccount.getAccountNumber())).isEqualByComparingTo("100.00");
-        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.TRY)).isEqualByComparingTo("4000.00");
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, CurrencyCode.TRY).orElseThrow().getLedgerAccount())).isEqualByComparingTo("4000.00");
     }
 
     @Test

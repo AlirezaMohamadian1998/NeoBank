@@ -1,5 +1,6 @@
 package com.neobank.neobank.transaction.deposit;
 
+import com.neobank.neobank.internalaccount.InternalAccountFixtures;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
@@ -85,7 +86,7 @@ class DepositTransactionSafetyIntegrationTest extends TransactionIntegrationTest
         var reloadedInternalAccount = internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY)
                 .orElseThrow();
 
-        assertThat(reloadedInternalAccount.getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, reloadedInternalAccount.getLedgerAccount()))
                 .isEqualByComparingTo("10000.00");
     }
 
@@ -180,7 +181,7 @@ class DepositTransactionSafetyIntegrationTest extends TransactionIntegrationTest
         var reloadedInternalAccount = internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY)
                 .orElseThrow();
 
-        assertThat(reloadedInternalAccount.getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, reloadedInternalAccount.getLedgerAccount()))
                 .isEqualByComparingTo("10100.00");
     }
 
@@ -272,7 +273,7 @@ class DepositTransactionSafetyIntegrationTest extends TransactionIntegrationTest
         var reloadedInternalAccount = internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY)
                 .orElseThrow();
 
-        assertThat(reloadedInternalAccount.getBalance())
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, reloadedInternalAccount.getLedgerAccount()))
                 .isEqualByComparingTo("10200.00");
     }
 }

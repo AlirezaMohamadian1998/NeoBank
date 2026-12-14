@@ -8,6 +8,7 @@ import com.neobank.neobank.card.payment.dto.CardAuthorizationListItem;
 import com.neobank.neobank.card.payment.dto.CardCaptureResponse;
 import com.neobank.neobank.card.payment.dto.MerchantCardAuthorizationResponse;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
+import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.idempotency.IdempotencyKeyRaceException;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
 import com.neobank.neobank.idempotency.IdempotencyService;
@@ -56,6 +57,8 @@ public class CardAuthorizationService {
     private final CardRepository cardRepository;
 
     private final CreditAccountRepository creditAccountRepository;
+
+    private final InternalAccountRepository internalAccountRepository;
 
     private final RequestHasher requestHasher;
 
@@ -231,13 +234,14 @@ public class CardAuthorizationService {
                         : fxInfo.convert(amount, CurrencyContext.SOURCE)
         );
 
-        ledgerPostingService.post(
-                purchase,
-                authorization.getMerchantLedgerAccount(),
-                EntryDirection.CREDIT,
-                fxInfo == null
-                        ? amount.setScale(2, RoundingMode.HALF_EVEN)
-                        : fxInfo.convert(amount, CurrencyContext.DESTINATION)
+        BigDecimal merchantAmount = fxInfo == null
+                ? amount.setScale(2, RoundingMode.HALF_EVEN)
+                : fxInfo.convert(amount, CurrencyContext.DESTINATION);
+
+        // An outside merchant's payment goes to the settlement Internal Account
+        internalAccountRepository.findByLedgerAccount(authorization.getMerchantLedgerAccount()).ifPresentOrElse(
+                settlementAccount -> ledgerPostingService.postInternal(purchase, settlementAccount, EntryDirection.CREDIT, merchantAmount),
+                () -> ledgerPostingService.post(purchase, authorization.getMerchantLedgerAccount(), EntryDirection.CREDIT, merchantAmount)
         );
 
         if(fxInfo != null) {

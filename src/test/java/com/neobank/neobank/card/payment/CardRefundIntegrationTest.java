@@ -1,5 +1,7 @@
 package com.neobank.neobank.card.payment;
 
+import com.neobank.neobank.internalaccount.InternalAccountFixtures;
+import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.card.payment.dto.CardRefundResponse;
@@ -7,7 +9,6 @@ import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.card.support.TestCardLimits;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.ProviderRateCache;
-import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.TransactionStatus;
@@ -332,10 +333,10 @@ class CardRefundIntegrationTest extends CardIntegrationTestSupport {
         assertThat(balanceOf(MERCHANT_USD_ACCOUNT_NUMBER))
                 .isEqualByComparingTo("0.00");
 
-        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.USD))
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, CurrencyCode.USD).orElseThrow().getLedgerAccount()))
                 .isEqualByComparingTo("0.00");
 
-        assertThat(FxClearingAccountFixtures.fxClearingBalance(internalAccountRepository, CurrencyCode.TRY))
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, CurrencyCode.TRY).orElseThrow().getLedgerAccount()))
                 .as("the refund paid out 25.00 TRY more than the purchase took in")
                 .isEqualByComparingTo("-25.00");
     }

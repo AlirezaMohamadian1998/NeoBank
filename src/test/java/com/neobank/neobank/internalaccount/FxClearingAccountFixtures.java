@@ -30,13 +30,6 @@ public class FxClearingAccountFixtures {
         }
     }
 
-    public static BigDecimal fxClearingBalance(InternalAccountRepository internalAccountRepository, CurrencyCode currency) {
-        return internalAccountRepository.findByPurposeAndCurrency(InternalAccountPurpose.FX_CLEARING, currency)
-                .orElseThrow()
-                .getLedgerAccount()
-                .getBalance();
-    }
-
     public static LedgerAccount fxClearingLedger(CurrencyCode currency) {
         return LedgerAccount.createNew(UUID.randomUUID().toString().replace("-", ""), LedgerAccountType.LIABILITY, currency, null, null);
     }

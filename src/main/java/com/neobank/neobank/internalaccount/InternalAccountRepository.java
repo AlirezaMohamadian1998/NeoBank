@@ -1,5 +1,6 @@
 package com.neobank.neobank.internalaccount;
 
+import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,4 +13,6 @@ public interface InternalAccountRepository extends JpaRepository<InternalAccount
 
     @EntityGraph(attributePaths = "ledgerAccount")
     Optional<InternalAccount> findByPurposeAndCurrency(InternalAccountPurpose purpose, CurrencyCode currency);
+
+    Optional<InternalAccount> findByLedgerAccount(LedgerAccount ledgerAccount);
 }

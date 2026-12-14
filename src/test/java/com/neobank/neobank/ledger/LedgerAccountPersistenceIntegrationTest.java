@@ -73,7 +73,7 @@ class LedgerAccountPersistenceIntegrationTest extends TransactionIntegrationTest
                 "abcdef0123456789abcdef0123456789",
                 LedgerAccountType.INCOME,
                 CurrencyCode.EUR,
-                BigDecimal.ZERO,
+                null,
                 null
         );
         ledgerAccount.credit(new BigDecimal("3.21"));
@@ -88,6 +88,6 @@ class LedgerAccountPersistenceIntegrationTest extends TransactionIntegrationTest
 
         assertThat(reloaded.getId()).isEqualTo(saved.getId());
         assertThat(reloaded.getLedgerAccount().getType()).isEqualTo(LedgerAccountType.INCOME);
-        assertThat(reloaded.getBalance()).isEqualByComparingTo(new BigDecimal("3.21"));
+        assertThat(reloaded.getProjectedBalance()).isEqualByComparingTo(new BigDecimal("3.21"));
     }
 }

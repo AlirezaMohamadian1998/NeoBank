@@ -71,11 +71,8 @@ public class LedgerEntry extends BaseEntity {
             throw new IllegalArgumentException("Amount must not have more than 2 decimal places");
         }
 
-        if(balanceAfter == null) {
-            throw new IllegalArgumentException("Balance after must not be null");
-        }
-
-        if(balanceAfter.compareTo(BigDecimal.ZERO) != 0 && balanceAfter.stripTrailingZeros().scale() > 2) {
+        // null on an Internal Account's entry: its balance is projected later, not changed by the posting
+        if(balanceAfter != null && balanceAfter.compareTo(BigDecimal.ZERO) != 0 && balanceAfter.stripTrailingZeros().scale() > 2) {
             throw new IllegalArgumentException("Balance after must not have more than 2 decimal places");
         }
 
@@ -87,7 +84,7 @@ public class LedgerEntry extends BaseEntity {
             throw new IllegalArgumentException("Ledger account cannot be null");
         }
 
-        if(ledgerAccount.getMinBalance() != null && balanceAfter.compareTo(ledgerAccount.getMinBalance()) < 0) {
+        if(balanceAfter != null && ledgerAccount.getMinBalance() != null && balanceAfter.compareTo(ledgerAccount.getMinBalance()) < 0) {
             throw new IllegalArgumentException("Balance after must not be less than the minimum balance");
         }
 
@@ -96,7 +93,7 @@ public class LedgerEntry extends BaseEntity {
         }
 
         amount = amount.setScale(2, RoundingMode.UNNECESSARY);
-        balanceAfter = balanceAfter.setScale(2, RoundingMode.UNNECESSARY);
+        balanceAfter = balanceAfter == null ? null : balanceAfter.setScale(2, RoundingMode.UNNECESSARY);
 
         return new LedgerEntry(reference, amount, balanceAfter, direction, ledgerAccount.getCurrency(), ledgerAccount, bankTransaction);
     }

@@ -1,6 +1,7 @@
 package com.neobank.neobank.creditaccount;
 
 import com.neobank.neobank.internalaccount.InternalAccount;
+import com.neobank.neobank.internalaccount.InternalAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountType;
@@ -67,11 +68,11 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
     void setUpCreditAccount() {
         interestIncomeAccount = internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.INTEREST_INCOME,
-                LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.USD, BigDecimal.ZERO, null)
+                LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.USD, null, null)
         ));
         feeIncomeAccount = internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.FEE_INCOME,
-                LedgerAccount.createNew("4f1e2b7c8a9d40e6b3c5d7e9f0a1b2c3", LedgerAccountType.INCOME, CurrencyCode.USD, BigDecimal.ZERO, null)
+                LedgerAccount.createNew("4f1e2b7c8a9d40e6b3c5d7e9f0a1b2c3", LedgerAccountType.INCOME, CurrencyCode.USD, null, null)
         ));
 
         mutableClock.setInstant(Instant.parse("2026-01-15T10:00:00Z"));
@@ -151,7 +152,7 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
 
         assertThat(interestTransaction.getTransactionType()).isEqualTo(TransactionType.CREDIT_CARD_INTEREST);
         assertThat(interestTransaction.getRequestedAmount()).isEqualByComparingTo("10.27");
-        assertThat(ledgerBalance(interestIncomeAccount.getLedgerAccount())).isEqualByComparingTo("10.27");
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, interestIncomeAccount.getLedgerAccount())).isEqualByComparingTo("10.27");
         assertThat(ledgerBalance(creditAccount.getLedgerAccount())).isEqualByComparingTo("510.27");
     }
 
@@ -286,7 +287,7 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
 
         assertThat(lateFeeTransaction.getTransactionType()).isEqualTo(TransactionType.CREDIT_CARD_LATE_FEE);
         assertThat(lateFeeTransaction.getRequestedAmount()).isEqualByComparingTo("25.00");
-        assertThat(ledgerBalance(feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo("25.00");
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo("25.00");
         assertThat(ledgerBalance(creditAccount.getLedgerAccount())).isEqualByComparingTo("625.00");
     }
 
@@ -299,7 +300,7 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
         catchUp("2026-03-13T00:15:00Z");
 
         assertThat(latestStatement().getLateFeeTransaction()).isNull();
-        assertThat(ledgerBalance(feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo("0.00");
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -310,7 +311,7 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
         repay("25.00", "2026-03-13T00:00:00Z");
         catchUp("2026-03-13T00:15:00Z");
 
-        assertThat(ledgerBalance(feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo("25.00");
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo("25.00");
     }
 
     @Test
@@ -334,7 +335,7 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
         repay("24.99", "2026-03-01T10:00:00Z");
         catchUp("2026-03-13T00:15:00Z");
 
-        assertThat(ledgerBalance(feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo("25.00");
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo("25.00");
     }
 
     @Test
@@ -356,7 +357,7 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
         catchUp("2026-03-13T00:15:00Z");
 
         assertThat(latestStatement().getMinimumPayment()).isEqualByComparingTo("10.00");
-        assertThat(ledgerBalance(feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo("10.00");
+        assertThat(InternalAccountFixtures.projectedBalance(jdbcTemplate, feeIncomeAccount.getLedgerAccount())).isEqualByComparingTo("10.00");
     }
 
     @Test

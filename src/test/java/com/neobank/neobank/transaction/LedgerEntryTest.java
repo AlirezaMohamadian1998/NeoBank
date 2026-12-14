@@ -149,7 +149,6 @@ class LedgerEntryTest {
 
     @ParameterizedTest
     @CsvSource({
-            ", Balance after must not be null",
             "-0.01, Balance after must not be less than the minimum balance",
             "100.001, Balance after must not have more than 2 decimal places"
     })
@@ -164,6 +163,21 @@ class LedgerEntryTest {
         ))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(message);
+    }
+
+    @Test
+    void anInternalAccountEntryHasNoBalanceAfter() {
+        LedgerEntry entry = LedgerEntry.createNew(
+                VALID_ENTRY_REFERENCE,
+                new BigDecimal("10.00"),
+                null,
+                EntryDirection.DEBIT,
+                ledgerAccount,
+                bankTransaction
+        );
+
+        assertThat(entry.getBalanceAfter())
+                .isNull();
     }
 
     @Test
