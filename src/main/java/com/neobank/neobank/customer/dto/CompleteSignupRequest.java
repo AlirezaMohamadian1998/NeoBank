@@ -2,6 +2,7 @@ package com.neobank.neobank.customer.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 @Schema(description = "Finishes Signup with a Signup Link.")
@@ -16,8 +17,17 @@ public record CompleteSignupRequest(
         @Size(min = 12, max = 128)
         String password,
 
-        @Schema(description = "The customer's full name. Surrounding spaces are removed.", example = "Jane Doe")
+        @Schema(
+                description = "The customer's full name: letters in any script, spaces, apostrophes, hyphens and dots. "
+                        + "Surrounding spaces are removed.",
+                example = "Jane Doe",
+                pattern = FULL_NAME_PATTERN
+        )
         @NotBlank
         @Size(max = 120)
+        @Pattern(regexp = FULL_NAME_PATTERN, message = "Full name may only contain letters, spaces, apostrophes, hyphens and dots")
         String fullName
-) {}
+) {
+    // The name is shown to other customers and put into emails, so no line breaks, digits, URLs or markup
+    public static final String FULL_NAME_PATTERN = "^[\\p{L}\\p{M}'’ .-]+$";
+}

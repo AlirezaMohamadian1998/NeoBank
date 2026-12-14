@@ -8,6 +8,8 @@ import com.neobank.neobank.customer.dto.CustomerResponse;
 import com.neobank.neobank.customer.dto.StartSignupRequest;
 import com.neobank.neobank.mail.MailService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -125,6 +127,39 @@ class CustomerControllerTest {
                 .andExpect(content().string(not(containsString(rawPassword))));
 
         verifyNoInteractions(customerService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Ada\nLovelace",
+            "Ada Lovelace. Verify your account at http://example.com",
+            "<b>Ada</b>",
+            "Ada Lovelace 2",
+            "Ada\tLovelace"
+    })
+    void completingSignupRejectsAFullNameThatCouldInjectTextIntoEmails(String fullName) throws Exception {
+        CompleteSignupRequest request = new CompleteSignupRequest("link-token", "raw-password-123", fullName);
+
+        mockMvc.perform(post(SIGNUP_COMPLETION_ENDPOINT).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.fullName").value("Full name may only contain letters, spaces, apostrophes, hyphens and dots"));
+
+        verifyNoInteractions(customerService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"José Ñúñez", "Mary-Jane O'Neil", "Zoë D’Arcy", "Dr. Ada Lovelace", "محمد رضا", "李小龙"})
+    void completingSignupAcceptsNamesInAnyScriptWithCommonPunctuation(String fullName) throws Exception {
+        CompleteSignupRequest request = new CompleteSignupRequest("link-token", "raw-password-123", fullName);
+        given(customerService.completeSignup(request))
+                .willReturn(new CustomerResponse("customer@example.com", fullName, Instant.parse("2026-08-09T12:00:00Z")));
+
+        mockMvc.perform(post(SIGNUP_COMPLETION_ENDPOINT).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated());
     }
 
     @Test
