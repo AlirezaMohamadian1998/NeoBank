@@ -2,7 +2,9 @@ package com.neobank.neobank.auth;
 
 import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.customer.CustomerRepository;
+import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
+import com.neobank.neobank.shared.NotificationDelivery;
 import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import(PostgresTestContainerConfiguration.class)
+@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class LoginLockoutIntegrationTest {
 
     private static final String PASSWORD = "raw-password-123";
@@ -59,6 +61,9 @@ class LoginLockoutIntegrationTest {
     private MailpitClient mailpit;
 
     @Autowired
+    private NotificationDelivery notificationDelivery;
+
+    @Autowired
     private StringRedisTemplate redisTemplate;
 
     @Autowired
@@ -73,7 +78,7 @@ class LoginLockoutIntegrationTest {
     void setUp() throws Exception {
         email = "lockout-" + UUID.randomUUID() + "@example.com";
 
-        signUp(mockMvc, objectMapper, mailpit, email, PASSWORD);
+        signUp(mockMvc, objectMapper, mailpit, notificationDelivery, email, PASSWORD);
     }
 
     @Test

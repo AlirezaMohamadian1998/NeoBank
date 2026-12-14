@@ -6,7 +6,6 @@ import com.neobank.neobank.customer.dto.ChangePasswordRequest;
 import com.neobank.neobank.customer.dto.CompleteSignupRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
 import com.neobank.neobank.customer.dto.StartSignupRequest;
-import com.neobank.neobank.mail.MailService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -29,7 +28,6 @@ import java.security.Principal;
 public class CustomerController {
     private final CustomerService customerService;
     private final SessionService sessionService;
-    private final MailService mailService;
 
     @Operation(
             summary = "Start Signup",
@@ -96,7 +94,6 @@ public class CustomerController {
             session.setAttribute(PasswordVersionService.SESSION_ATTRIBUTE, passwordVersion);
         }
         sessionService.revokeOtherSessions(principal.getName(), currentSessionId);
-        mailService.sendPasswordChanged(principal.getName());
         // Rotate last: until the response is sent, the store still has this session under its old id
         if (session != null) {
             httpRequest.changeSessionId();

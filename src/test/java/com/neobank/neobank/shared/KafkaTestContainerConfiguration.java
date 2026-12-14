@@ -1,8 +1,10 @@
 package com.neobank.neobank.shared;
 
+import com.neobank.neobank.outbox.OutboxPublisher;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.kafka.KafkaContainer;
 
@@ -14,6 +16,11 @@ public class KafkaTestContainerConfiguration {
     @ServiceConnection
     public KafkaContainer kafka() {
         return new KafkaContainer("apache/kafka-native:4.2.1");
+    }
+
+    @Bean
+    public NotificationDelivery notificationDelivery(OutboxPublisher outboxPublisher, JdbcTemplate jdbcTemplate) {
+        return new NotificationDelivery(outboxPublisher, jdbcTemplate);
     }
 
     // application-integration turns topic creation and listeners off for the contexts without a broker

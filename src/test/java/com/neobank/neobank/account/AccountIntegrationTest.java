@@ -18,7 +18,9 @@ import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.loan.LoanRepository;
 import com.neobank.neobank.savings.InterestPeriodRepository;
+import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
+import com.neobank.neobank.shared.NotificationDelivery;
 import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.BankTransactionRepository;
@@ -50,7 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import(PostgresTestContainerConfiguration.class)
+@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class AccountIntegrationTest {
     @Autowired
     private MockMvc mockMvc;
@@ -60,6 +62,9 @@ class AccountIntegrationTest {
 
     @Autowired
     private MailpitClient mailpit;
+
+    @Autowired
+    private NotificationDelivery notificationDelivery;
 
     @Autowired
     private AccountRepository accountRepository;
@@ -317,7 +322,7 @@ class AccountIntegrationTest {
     }
 
     private String registerAndLogin(String email, String password) throws Exception {
-        signUp(mockMvc, objectMapper, mailpit, email, password);
+        signUp(mockMvc, objectMapper, mailpit, notificationDelivery, email, password);
 
         LoginRequest loginRequest = new LoginRequest(email, password);
 

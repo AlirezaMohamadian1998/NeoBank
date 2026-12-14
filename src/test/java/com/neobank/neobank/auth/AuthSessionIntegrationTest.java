@@ -3,7 +3,9 @@ package com.neobank.neobank.auth;
 import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
 import com.neobank.neobank.customer.dto.StartSignupRequest;
+import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
+import com.neobank.neobank.shared.NotificationDelivery;
 import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import(PostgresTestContainerConfiguration.class)
+@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class AuthSessionIntegrationTest {
 
     private static final String SESSION_COOKIE = "NEOBANK_SESSION";
@@ -58,6 +60,9 @@ class AuthSessionIntegrationTest {
 
     @Autowired
     private MailpitClient mailpit;
+
+    @Autowired
+    private NotificationDelivery notificationDelivery;
 
     @Autowired
     private StringRedisTemplate redisTemplate;
@@ -76,7 +81,7 @@ class AuthSessionIntegrationTest {
     @BeforeEach
     void setUp() throws Exception {
         email = "session-" + UUID.randomUUID() + "@example.com";
-        signUp(mockMvc, objectMapper, mailpit, email, PASSWORD);
+        signUp(mockMvc, objectMapper, mailpit, notificationDelivery, email, PASSWORD);
     }
 
     @Test
@@ -237,7 +242,7 @@ class AuthSessionIntegrationTest {
     @Test
     void sessionListLeavesOutOtherCustomersSessions() throws Exception {
         String otherEmail = "other-" + email;
-        signUp(mockMvc, objectMapper, mailpit, otherEmail, PASSWORD);
+        signUp(mockMvc, objectMapper, mailpit, notificationDelivery, otherEmail, PASSWORD);
         loginAs(otherEmail, "Safari");
 
         mockMvc.perform(get("/api/auth/sessions").cookie(loginAs(email, "Firefox")))
@@ -320,7 +325,7 @@ class AuthSessionIntegrationTest {
     @Test
     void revokingAnotherCustomersSessionIsNotFound() throws Exception {
         String otherEmail = "other-" + email;
-        signUp(mockMvc, objectMapper, mailpit, otherEmail, PASSWORD);
+        signUp(mockMvc, objectMapper, mailpit, notificationDelivery, otherEmail, PASSWORD);
         Cookie otherCustomersSession = loginAs(otherEmail, "Safari");
         Cookie csrf = fetchCsrfCookie();
         Cookie current = login(csrf);

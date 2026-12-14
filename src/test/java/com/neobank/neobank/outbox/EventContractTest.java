@@ -1,5 +1,8 @@
 package com.neobank.neobank.outbox;
 
+import com.neobank.neobank.customer.PasswordChanged;
+import com.neobank.neobank.customer.PasswordResetRequested;
+import com.neobank.neobank.customer.SignupRequested;
 import com.neobank.neobank.ledger.InternalEntryPosted;
 import com.neobank.neobank.loan.collection.CollectionFailed;
 import com.neobank.neobank.loan.collection.CollectionFailureReason;
@@ -42,6 +45,21 @@ class EventContractTest {
                 "4".repeat(32), "ada@example.com", LocalDate.of(2026, 2, 15), CollectionFailureReason.INSUFFICIENT_FUNDS,
                 new BigDecimal("3466.95"), CurrencyCode.TRY, "Private Account", "0988"
         ));
+    }
+
+    @Test
+    void signupRequestedV1KeepsItsShape() throws IOException {
+        assertKeepsShape("SignupRequested.v1.json", new SignupRequested("ada@example.com"));
+    }
+
+    @Test
+    void passwordResetRequestedV1KeepsItsShape() throws IOException {
+        assertKeepsShape("PasswordResetRequested.v1.json", new PasswordResetRequested("ada@example.com"));
+    }
+
+    @Test
+    void passwordChangedV1KeepsItsShape() throws IOException {
+        assertKeepsShape("PasswordChanged.v1.json", new PasswordChanged("ada@example.com"));
     }
 
     private void assertKeepsShape(String fixture, Object event) throws IOException {

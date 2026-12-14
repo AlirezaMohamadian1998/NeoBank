@@ -5,7 +5,6 @@ import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
 import com.neobank.neobank.auth.dto.ResetPasswordRequest;
 import com.neobank.neobank.customer.CustomerService;
-import com.neobank.neobank.mail.MailService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -49,9 +48,6 @@ class AuthControllerTest {
 
     @MockitoBean
     private LoginLockoutService loginLockoutService;
-
-    @MockitoBean
-    private MailService mailService;
 
     @MockitoBean
     JwtDecoder jwtDecoder;

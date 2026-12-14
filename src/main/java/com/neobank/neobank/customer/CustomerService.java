@@ -11,6 +11,8 @@ import com.neobank.neobank.customer.dto.CompleteSignupRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
 import com.neobank.neobank.mail.MailService;
 import com.neobank.neobank.mail.OutgoingMailProperties;
+import com.neobank.neobank.outbox.AggregateType;
+import com.neobank.neobank.outbox.OutboxService;
 import com.neobank.neobank.shared.persistence.ConstraintViolations;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -35,10 +37,24 @@ public class CustomerService {
     private final PasswordVersionService passwordVersionService;
     private final PasswordResetProperties passwordResetProperties;
     private final OutgoingMailProperties mailProperties;
+    private final OutboxService outboxService;
 
-    // Answers the same way for every email, so signup can't be used to find out who is a customer
+    // Only records the request, so neither the answer nor how long it takes tells who is a customer
+    @Transactional
     public void startSignup(String email) {
         String normalizedEmail = Customer.normalizeEmail(email);
+        // Keyed by the email's hash: one email's events stay in order without putting the address in Kafka keys
+        outboxService.record(
+                AggregateType.CUSTOMER,
+                LinkTokens.hash(normalizedEmail),
+                SignupRequested.TYPE,
+                SignupRequested.VERSION,
+                new SignupRequested(normalizedEmail)
+        );
+    }
+
+    // For the notification consumer: a customer's email gets a warning, a new one a Signup Link
+    public void sendSignupMail(String normalizedEmail) {
         if (customerRepository.existsByEmail(normalizedEmail)) {
             sendWithinCooldown("signup", normalizedEmail, () -> mailService.sendSignupAttempt(normalizedEmail));
             return;
@@ -91,12 +107,25 @@ public class CustomerService {
             throw new SamePasswordException("New password must differ from the current password");
         }
         customer.changePassword(passwordEncoder.encode(request.newPassword()));
+        recordPasswordChanged(email);
         return passwordVersionService.increment(email);
     }
 
-    // Answers the same way for every email, so it can't be used to find out who is a customer
-    public void requestPasswordReset(String email) {
+    // Only records the request, so neither the answer nor how long it takes tells who is a customer
+    @Transactional
+    public void startPasswordReset(String email) {
         String normalizedEmail = Customer.normalizeEmail(email);
+        outboxService.record(
+                AggregateType.CUSTOMER,
+                LinkTokens.hash(normalizedEmail),
+                PasswordResetRequested.TYPE,
+                PasswordResetRequested.VERSION,
+                new PasswordResetRequested(normalizedEmail)
+        );
+    }
+
+    // For the notification consumer: a Reset Link goes only to a customer's email
+    public void sendPasswordResetMail(String normalizedEmail) {
         if (!customerRepository.existsByEmail(normalizedEmail)) {
             return;
         }
@@ -113,7 +142,7 @@ public class CustomerService {
 
     // Returns the customer's email, for the caller's after-commit work
     @Transactional
-    public String resetPassword(ResetPasswordRequest request) {
+    public String completePasswordReset(ResetPasswordRequest request) {
         String value = redisTemplate.opsForValue().getAndDelete(RESET_TOKEN_PREFIX + LinkTokens.hash(request.token()));
         if (value == null) {
             throw new InvalidResetLinkException("Reset link is invalid or expired");
@@ -130,6 +159,7 @@ public class CustomerService {
         Customer customer = customerRepository.findByEmail(email)
                 .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
         customer.changePassword(passwordEncoder.encode(request.newPassword()));
+        recordPasswordChanged(email);
         passwordVersionService.increment(email);
         return email;
     }
@@ -140,6 +170,16 @@ public class CustomerService {
                 .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
 
         return CustomerMapper.toResponse(customer);
+    }
+
+    private void recordPasswordChanged(String email) {
+        outboxService.record(
+                AggregateType.CUSTOMER,
+                LinkTokens.hash(email),
+                PasswordChanged.TYPE,
+                PasswordChanged.VERSION,
+                new PasswordChanged(email)
+        );
     }
 
     // Sends nothing while the address is cooling down; a failed send frees the address again, so a retry works

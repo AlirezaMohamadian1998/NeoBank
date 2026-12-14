@@ -4,7 +4,9 @@ import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.customer.dto.CompleteSignupRequest;
 import com.neobank.neobank.customer.dto.StartSignupRequest;
 import com.neobank.neobank.mail.OutgoingMailProperties;
+import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
+import com.neobank.neobank.shared.NotificationDelivery;
 import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +16,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
+import org.springframework.mail.MailException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -25,6 +28,7 @@ import static com.neobank.neobank.support.TestFixtures.clearMailCooldowns;
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static com.neobank.neobank.support.TestFixtures.signUp;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -33,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import(PostgresTestContainerConfiguration.class)
+@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class SignupIntegrationTest {
 
     private static final String PASSWORD = "raw-password-123";
@@ -48,6 +52,12 @@ class SignupIntegrationTest {
 
     @Autowired
     private MailpitClient mailpit;
+
+    @Autowired
+    private NotificationDelivery notificationDelivery;
+
+    @Autowired
+    private CustomerService customerService;
 
     @Autowired
     private StringRedisTemplate redisTemplate;
@@ -77,7 +87,7 @@ class SignupIntegrationTest {
 
     @Test
     void aRegisteredEmailGetsAWarningInsteadOfALinkAndTheSameAnswer() throws Exception {
-        signUp(mockMvc, objectMapper, mailpit, email, PASSWORD);
+        signUp(mockMvc, objectMapper, mailpit, notificationDelivery, email, PASSWORD);
         clearMailCooldowns(redisTemplate, email);
 
         startSignup(email)
@@ -148,15 +158,15 @@ class SignupIntegrationTest {
     }
 
     @Test
-    void aFailedSignupMailIsAnErrorAndARetrySendsTheLink() throws Exception {
+    void aFailedSignupMailFreesTheCooldownSoTheConsumersRetrySendsTheLink() throws Exception {
         mailpit.rejectDeliveries();
         try {
-            startSignup(email).andExpect(status().isInternalServerError());
+            assertThatThrownBy(() -> customerService.sendSignupMail(email)).isInstanceOf(MailException.class);
         } finally {
             mailpit.restoreDeliveries();
         }
 
-        startSignup(email).andExpect(status().isAccepted());
+        customerService.sendSignupMail(email);
 
         assertThat(mailpit.subjectsSentTo(email)).containsExactly(SIGNUP_LINK_SUBJECT);
         completeSignup(mailpit.latestLinkToken(email), PASSWORD).andExpect(status().isCreated());
@@ -186,9 +196,11 @@ class SignupIntegrationTest {
     }
 
     private ResultActions startSignup(String signupEmail) throws Exception {
-        return mockMvc.perform(post("/api/customers").with(csrf())
+        ResultActions result = mockMvc.perform(post("/api/customers").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(new StartSignupRequest(signupEmail))));
+        notificationDelivery.deliverEventsFor(Customer.normalizeEmail(signupEmail));
+        return result;
     }
 
     private ResultActions completeSignup(String token, String password) throws Exception {

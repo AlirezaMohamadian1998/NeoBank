@@ -6,7 +6,6 @@ import com.neobank.neobank.customer.dto.ChangePasswordRequest;
 import com.neobank.neobank.customer.dto.CompleteSignupRequest;
 import com.neobank.neobank.customer.dto.CustomerResponse;
 import com.neobank.neobank.customer.dto.StartSignupRequest;
-import com.neobank.neobank.mail.MailService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -59,9 +58,6 @@ class CustomerControllerTest {
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
-
-    @MockitoBean
-    private MailService mailService;
 
     @Test
     void startingSignupAcceptsAValidEmailWithoutAuthentication() throws Exception {

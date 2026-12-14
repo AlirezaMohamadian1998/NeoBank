@@ -1,6 +1,10 @@
 package com.neobank.neobank.notification;
 
 import com.neobank.neobank.loan.collection.CollectionFailed;
+import com.neobank.neobank.customer.CustomerService;
+import com.neobank.neobank.customer.PasswordChanged;
+import com.neobank.neobank.customer.PasswordResetRequested;
+import com.neobank.neobank.customer.SignupRequested;
 import com.neobank.neobank.mail.MailService;
 import com.neobank.neobank.outbox.EventHeaders;
 import com.neobank.neobank.transaction.transfer.IncomingTransferReceived;
@@ -23,6 +27,8 @@ public class NotificationConsumer {
 
     private final MailService mailService;
 
+    private final CustomerService customerService;
+
     private final ObjectMapper objectMapper;
 
     private final Clock clock;
@@ -33,7 +39,8 @@ public class NotificationConsumer {
             id = "notifications",
             topics = {
                     "#{T(com.neobank.neobank.outbox.AggregateType).TRANSFER.topic}",
-                    "#{T(com.neobank.neobank.outbox.AggregateType).LOAN.topic}"
+                    "#{T(com.neobank.neobank.outbox.AggregateType).LOAN.topic}",
+                    "#{T(com.neobank.neobank.outbox.AggregateType).CUSTOMER.topic}"
             }
     )
     @Transactional
@@ -68,6 +75,12 @@ public class NotificationConsumer {
                         event.repaymentAccountLastFour()
                 );
             }
+            case SignupRequested.TYPE ->
+                    customerService.sendSignupMail(objectMapper.readValue(record.value(), SignupRequested.class).email());
+            case PasswordResetRequested.TYPE ->
+                    customerService.sendPasswordResetMail(objectMapper.readValue(record.value(), PasswordResetRequested.class).email());
+            case PasswordChanged.TYPE ->
+                    mailService.sendPasswordChanged(objectMapper.readValue(record.value(), PasswordChanged.class).email());
             default -> throw new IllegalStateException("No notification for event type " + type);
         }
     }

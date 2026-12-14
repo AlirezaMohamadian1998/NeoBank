@@ -5,7 +5,10 @@ import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
 import com.neobank.neobank.auth.dto.ResetPasswordRequest;
 import com.neobank.neobank.customer.dto.ChangePasswordRequest;
+import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
+import com.neobank.neobank.shared.NotificationDelivery;
 import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import(PostgresTestContainerConfiguration.class)
+@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class PasswordResetIntegrationTest {
 
     private static final String SESSION_COOKIE = "NEOBANK_SESSION";
@@ -57,6 +60,9 @@ class PasswordResetIntegrationTest {
     private MailpitClient mailpit;
 
     @Autowired
+    private NotificationDelivery notificationDelivery;
+
+    @Autowired
     private StringRedisTemplate redisTemplate;
 
     private String email;
@@ -64,7 +70,7 @@ class PasswordResetIntegrationTest {
     @BeforeEach
     void setUp() throws Exception {
         email = "reset-" + UUID.randomUUID() + "@example.com";
-        signUp(mockMvc, objectMapper, mailpit, email, PASSWORD);
+        signUp(mockMvc, objectMapper, mailpit, notificationDelivery, email, PASSWORD);
     }
 
     @Test
@@ -197,15 +203,19 @@ class PasswordResetIntegrationTest {
     }
 
     private ResultActions requestReset(String resetEmail) throws Exception {
-        return mockMvc.perform(post("/api/auth/password-reset-requests").with(csrf())
+        ResultActions result = mockMvc.perform(post("/api/auth/password-reset-requests").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(new ForgotPasswordRequest(resetEmail))));
+        notificationDelivery.deliverEventsFor(Customer.normalizeEmail(resetEmail));
+        return result;
     }
 
     private ResultActions resetPassword(String token, String newPassword) throws Exception {
-        return mockMvc.perform(post("/api/auth/password-reset").with(csrf())
+        ResultActions result = mockMvc.perform(post("/api/auth/password-reset").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(new ResetPasswordRequest(token, newPassword))));
+        notificationDelivery.deliverEventsFor(email);
+        return result;
     }
 
     private String issueToken(String password) throws Exception {

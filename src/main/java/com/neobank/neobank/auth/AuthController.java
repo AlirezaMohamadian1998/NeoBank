@@ -6,7 +6,6 @@ import com.neobank.neobank.auth.dto.LoginResponse;
 import com.neobank.neobank.auth.dto.ResetPasswordRequest;
 import com.neobank.neobank.auth.dto.SessionResponse;
 import com.neobank.neobank.customer.CustomerService;
-import com.neobank.neobank.mail.MailService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -61,8 +60,6 @@ public class AuthController {
 
     private final LoginLockoutService loginLockoutService;
 
-    private final MailService mailService;
-
     @Operation(
             summary = "Request a Reset Link",
             description = "Mails a Reset Link, valid for ${password-reset.link-ttl}, if a customer has this email. "
@@ -74,8 +71,8 @@ public class AuthController {
             headers = @Header(name = "Retry-After", description = "Seconds to wait before retrying.", schema = @Schema(type = "integer")))
     @SecurityRequirements
     @PostMapping("/password-reset-requests")
-    public ResponseEntity<Void> requestPasswordReset(@RequestBody @Valid ForgotPasswordRequest request) {
-        customerService.requestPasswordReset(request.email());
+    public ResponseEntity<Void> startPasswordReset(@RequestBody @Valid ForgotPasswordRequest request) {
+        customerService.startPasswordReset(request.email());
         return ResponseEntity.accepted().build();
     }
 
@@ -92,11 +89,10 @@ public class AuthController {
             headers = @Header(name = "Retry-After", description = "Seconds to wait before retrying.", schema = @Schema(type = "integer")))
     @SecurityRequirements
     @PostMapping("/password-reset")
-    public ResponseEntity<Void> resetPassword(@RequestBody @Valid ResetPasswordRequest request) {
-        String email = customerService.resetPassword(request);
+    public ResponseEntity<Void> completePasswordReset(@RequestBody @Valid ResetPasswordRequest request) {
+        String email = customerService.completePasswordReset(request);
         sessionService.revokeOtherSessions(email, null);
         loginLockoutService.clearAttempts(email);
-        mailService.sendPasswordChanged(email);
 
         return ResponseEntity.noContent().build();
     }
