@@ -1,5 +1,11 @@
 package com.neobank.neobank.loan.collection;
 
+import java.util.List;
+import java.util.Comparator;
+import tools.jackson.databind.ObjectMapper;
+import com.neobank.neobank.loan.LoanProperties;
+import com.neobank.neobank.outbox.OutboxEventRepository;
+import com.neobank.neobank.outbox.OutboxEvent;
 import com.neobank.neobank.internalaccount.InternalAccountFixtures;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.internalaccount.InternalAccount;
@@ -58,6 +64,15 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
     @Autowired
     private TransactionTemplate transactionTemplate;
 
+    @Autowired
+    private OutboxEventRepository outboxEventRepository;
+
+    @Autowired
+    private LoanProperties loanProperties;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
     private static final BigDecimal LATE_FEE = new BigDecimal("750.00");
 
     private InternalAccount interestIncomeAccount;
@@ -70,6 +85,8 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
 
     @BeforeEach
     void applyForALoan() {
+        outboxEventRepository.deleteAll();
+
         interestIncomeAccount = internalAccountRepository.save(InternalAccount.createNew(
                 InternalAccountPurpose.INTEREST_INCOME,
                 LedgerAccount.createNew("9d3c8a21d9e64b5fa2c17e9084bd6d34", LedgerAccountType.INCOME, CurrencyCode.TRY, null, null)
@@ -164,6 +181,78 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
 
         assertThat(statusOf(1, LocalDate.of(2026, 2, 16))).isEqualTo(LoanInstallmentStatus.OVERDUE);
         assertThat(balanceOf(repaymentAccount)).isEqualByComparingTo("10000.00");
+    }
+
+    @Test
+    void aShortBalanceRecordsOneFailedCollectionPerInstallment() {
+        BigDecimal amount = installment(1).getAmount();
+
+        runJobAt("2026-02-15T00:30:00Z");
+        runJobAt("2026-02-16T00:30:00Z");
+
+        assertThat(failedCollections()).singleElement().satisfies(event -> {
+            assertThat(event.loanReference()).isEqualTo(loanReference);
+            assertThat(event.recipientEmail()).isEqualTo(customer.getEmail());
+            assertThat(event.dueDate()).isEqualTo(LocalDate.of(2026, 2, 15));
+            assertThat(event.reason()).isEqualTo(CollectionFailureReason.INSUFFICIENT_FUNDS);
+            assertThat(event.amountNeeded()).isEqualByComparingTo(amount);
+            assertThat(event.currency()).isEqualTo(CurrencyCode.TRY);
+            assertThat(event.repaymentAccountName()).isEqualTo(repaymentAccount.getName());
+            assertThat(event.repaymentAccountLastFour()).isEqualTo("0988");
+        });
+        assertThat(installment(1).getFailedCollectionAt()).isEqualTo(LocalDate.of(2026, 2, 15));
+    }
+
+    @Test
+    void anInstallmentFallingDueWhileAnEarlierIsOverdueFailsTooAndTheAmountNeededCoversBoth() {
+        runJobAt("2026-02-15T00:30:00Z");
+        runJobAt("2026-03-15T00:30:00Z");
+
+        LocalDate today = LocalDate.of(2026, 3, 15);
+        BigDecimal bothWithCharges = transactionTemplate.execute(status -> loanRepository.findAll().getFirst()
+                .getUnpaidInstallmentsDueBy(today).stream()
+                .map(installment -> installment.getAmountToCollect(today, loanProperties))
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
+
+        assertThat(failedCollections()).hasSize(2).last().satisfies(event -> {
+            assertThat(event.dueDate()).isEqualTo(today);
+            assertThat(event.amountNeeded()).isEqualByComparingTo(bothWithCharges);
+        });
+        assertThat(installment(2).getFailedCollectionAt()).isEqualTo(today);
+    }
+
+    @Test
+    void onlyTheInstallmentsTheRunCouldNotCollectFail() {
+        BigDecimal amount = installment(1).getAmount();
+        creditAndSave(repaymentAccount, amount.add(LATE_FEE).add(penalty(amount, 28)));
+
+        runJobAt("2026-03-15T00:30:00Z");
+
+        assertThat(installment(1).getFailedCollectionAt()).isNull();
+        assertThat(failedCollections()).singleElement().satisfies(event -> {
+            assertThat(event.dueDate()).isEqualTo(LocalDate.of(2026, 3, 15));
+            assertThat(event.amountNeeded()).isEqualByComparingTo(installment(2).getAmount());
+        });
+    }
+
+    @Test
+    void aFrozenRepaymentAccountRecordsAFailedCollectionWithItsReason() {
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+        freezeAndSave(repaymentAccount.getLedgerAccount());
+
+        runJobAt("2026-02-15T00:30:00Z");
+
+        assertThat(failedCollections()).singleElement()
+                .satisfies(event -> assertThat(event.reason()).isEqualTo(CollectionFailureReason.ACCOUNT_FROZEN));
+    }
+
+    @Test
+    void aCollectedInstallmentRecordsNoFailedCollection() {
+        creditAndSave(repaymentAccount, new BigDecimal("10000.00"));
+
+        runJobAt("2026-02-15T00:30:00Z");
+
+        assertThat(failedCollections()).isEmpty();
     }
 
     @Test
@@ -378,6 +467,14 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
 
     private LoanInstallment installment(int number) {
         return transactionTemplate.execute(status -> loanRepository.findAll().getFirst().getInstallments().get(number - 1));
+    }
+
+    private List<CollectionFailed> failedCollections() {
+        return outboxEventRepository.findAll().stream()
+                .filter(event -> event.getType().equals(CollectionFailed.TYPE))
+                .sorted(Comparator.comparing(OutboxEvent::getPosition))
+                .map(event -> objectMapper.readValue(event.getPayload(), CollectionFailed.class))
+                .toList();
     }
 
     private void withLoan(Consumer<Loan> assertions) {

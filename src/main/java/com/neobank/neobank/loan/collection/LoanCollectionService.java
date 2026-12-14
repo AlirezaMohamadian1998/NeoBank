@@ -1,5 +1,6 @@
 package com.neobank.neobank.loan.collection;
 
+import com.neobank.neobank.account.Account;
 import com.neobank.neobank.idempotency.IdempotencyKeyRaceException;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
 import com.neobank.neobank.idempotency.IdempotencyService;
@@ -17,6 +18,8 @@ import com.neobank.neobank.loan.LoanStatus;
 import com.neobank.neobank.loan.collection.dto.LoanRepaymentRequest;
 import com.neobank.neobank.loan.collection.dto.LoanRepaymentScope;
 import com.neobank.neobank.loan.dto.LoanResponse;
+import com.neobank.neobank.outbox.AggregateType;
+import com.neobank.neobank.outbox.OutboxService;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.BankTransactionRepository;
@@ -54,6 +57,8 @@ public class LoanCollectionService {
 
     private final LoanProperties loanProperties;
 
+    private final OutboxService outboxService;
+
     private final Clock clock;
 
     @Transactional
@@ -69,14 +74,24 @@ public class LoanCollectionService {
         Loan loan = loanRepository.findAndLockById(loanId)
                 .orElseThrow(() -> new IllegalArgumentException("Loan not found"));
 
-        // a frozen repayment account counts as a missed collection, like a short balance
-        if(loan.getStatus() == LoanStatus.PAID_OFF || loan.getRepaymentAccount().getStatus() == LedgerAccountStatus.FROZEN) {
+        if(loan.getStatus() == LoanStatus.PAID_OFF) {
             return;
         }
 
-        for(LoanInstallment installment : loan.getUnpaidInstallmentsDueBy(today)) {
+        List<LoanInstallment> dueInstallments = loan.getUnpaidInstallmentsDueBy(today);
+
+        // a frozen repayment account counts as a Failed Collection, like a short balance
+        if(loan.getRepaymentAccount().getStatus() == LedgerAccountStatus.FROZEN) {
+            recordFailedCollections(loan, dueInstallments, CollectionFailureReason.ACCOUNT_FROZEN, today);
+            return;
+        }
+
+        for(int i = 0; i < dueInstallments.size(); i++) {
+            LoanInstallment installment = dueInstallments.get(i);
             if(loan.getRepaymentAccount().getAvailableBalance().compareTo(installment.getAmountToCollect(today, loanProperties)) < 0) {
-                break;
+                // the run stops here, so the later due Installments fail with this one
+                recordFailedCollections(loan, dueInstallments.subList(i, dueInstallments.size()), CollectionFailureReason.INSUFFICIENT_FUNDS, today);
+                return;
             }
 
             collectInstallment(loan, installment, today);
@@ -147,6 +162,37 @@ public class LoanCollectionService {
         ));
 
         return LoanMapper.toResponse(loan, today, loanProperties);
+    }
+
+    // Emails each Installment only on its first Failed Collection; the amount needed covers all of them with their charges
+    private void recordFailedCollections(Loan loan, List<LoanInstallment> failedInstallments, CollectionFailureReason reason, LocalDate today) {
+        BigDecimal amountNeeded = failedInstallments.stream()
+                .map(installment -> installment.getAmountToCollect(today, loanProperties))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        Account repaymentAccount = loan.getRepaymentAccount();
+        String accountNumber = repaymentAccount.getAccountNumber();
+
+        failedInstallments.stream()
+                .filter(installment -> installment.getFailedCollectionAt() == null)
+                .forEach(installment -> {
+                    installment.recordFailedCollection(today);
+                    outboxService.record(
+                            AggregateType.LOAN,
+                            loan.getLoanReference(),
+                            CollectionFailed.TYPE,
+                            CollectionFailed.VERSION,
+                            new CollectionFailed(
+                                    loan.getLoanReference(),
+                                    loan.getCustomer().getEmail(),
+                                    installment.getDueDate(),
+                                    reason,
+                                    amountNeeded,
+                                    loan.getCurrency(),
+                                    repaymentAccount.getName(),
+                                    accountNumber.substring(accountNumber.length() - 4)
+                            )
+                    );
+                });
     }
 
     private void collectInstallment(Loan loan, LoanInstallment installment, LocalDate today) {

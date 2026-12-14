@@ -3,6 +3,8 @@ package com.neobank.neobank.notification;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.loan.collection.CollectionFailed;
+import com.neobank.neobank.loan.collection.CollectionFailureReason;
 import com.neobank.neobank.outbox.AggregateType;
 import com.neobank.neobank.outbox.EventHeaders;
 import com.neobank.neobank.outbox.OutboxEvent;
@@ -27,12 +29,14 @@ import org.springframework.context.annotation.Import;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -66,6 +70,9 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
     @Autowired
     private MailpitClient mailpit;
 
+    @Autowired
+    private ObjectMapper objectMapper;
+
     private String recipientEmail;
 
     private Account recipientAccount;
@@ -92,6 +99,25 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
         awaitMailsTo(recipientEmail, 1);
         assertThat(mailpit.subjectsSentTo(recipientEmail)).containsExactly("You received 250.00 TRY");
         assertThat(mailpit.latestText(recipientEmail)).contains("Ada Lovelace sent you 250.00 TRY. It's in Grace's Account, ending in 2345.");
+    }
+
+    @Test
+    void aFailedCollectionEmailsTheReasonAndTheAmountNeeded() {
+        String loanReference = "4".repeat(32);
+        ProducerRecord<String, String> record = new ProducerRecord<>(AggregateType.LOAN.getTopic(), loanReference, objectMapper.writeValueAsString(
+                new CollectionFailed(loanReference, recipientEmail, LocalDate.of(2026, 2, 15), CollectionFailureReason.ACCOUNT_FROZEN,
+                        new BigDecimal("3466.95"), CurrencyCode.TRY, "Grace's Account", "2345")));
+        record.headers()
+                .add(EventHeaders.ID, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.TYPE, CollectionFailed.TYPE.getBytes(StandardCharsets.UTF_8));
+
+        kafkaTemplate.send(record);
+
+        awaitMailsTo(recipientEmail, 1);
+        assertThat(mailpit.subjectsSentTo(recipientEmail)).containsExactly("We couldn't collect your loan installment");
+        assertThat(mailpit.latestText(recipientEmail))
+                .contains("due on 2026-02-15, because Grace's Account, ending in 2345, is frozen.")
+                .contains("To catch up, 3466.95 TRY is needed now");
     }
 
     @Test

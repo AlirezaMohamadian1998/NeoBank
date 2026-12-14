@@ -1,5 +1,6 @@
 package com.neobank.neobank.mail;
 
+import com.neobank.neobank.loan.collection.CollectionFailureReason;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,6 +18,7 @@ import org.springframework.web.client.RestClientException;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -98,6 +100,27 @@ public class MailService {
 
                 See the details in NeoBank: %s
                 """.formatted(senderFullName, amount.toPlainString(), currency, accountName, accountLastFour, properties.frontendBaseUrl()));
+    }
+
+    public void sendCollectionFailed(
+            String email,
+            LocalDate dueDate,
+            CollectionFailureReason reason,
+            BigDecimal amountNeeded,
+            CurrencyCode currency,
+            String accountName,
+            String accountLastFour
+    ) {
+        String cause = switch (reason) {
+            case INSUFFICIENT_FUNDS -> "%s, ending in %s, didn't have enough money".formatted(accountName, accountLastFour);
+            case ACCOUNT_FROZEN -> "%s, ending in %s, is frozen".formatted(accountName, accountLastFour);
+        };
+        send(email, "We couldn't collect your loan installment", """
+                We couldn't collect your loan installment due on %s, because %s.
+
+                To catch up, %s %s is needed now, including any late fees and penalty interest. We'll collect it \
+                automatically once that account can pay it. See your loan in NeoBank: %s
+                """.formatted(dueDate, cause, amountNeeded.toPlainString(), currency, properties.frontendBaseUrl()));
     }
 
     private void send(String to, String subject, String text) {

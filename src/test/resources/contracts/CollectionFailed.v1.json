@@ -1,0 +1,10 @@
+{
+  "loanReference": "44444444444444444444444444444444",
+  "recipientEmail": "ada@example.com",
+  "dueDate": "2026-02-15",
+  "reason": "INSUFFICIENT_FUNDS",
+  "amountNeeded": 3466.95,
+  "currency": "TRY",
+  "repaymentAccountName": "Private Account",
+  "repaymentAccountLastFour": "0988"
+}

@@ -1,6 +1,8 @@
 package com.neobank.neobank.outbox;
 
 import com.neobank.neobank.ledger.InternalEntryPosted;
+import com.neobank.neobank.loan.collection.CollectionFailed;
+import com.neobank.neobank.loan.collection.CollectionFailureReason;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.EntryDirection;
 import com.neobank.neobank.transaction.transfer.IncomingTransferReceived;
@@ -11,6 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -30,6 +33,14 @@ class EventContractTest {
     void incomingTransferReceivedV1KeepsItsShape() throws IOException {
         assertKeepsShape("IncomingTransferReceived.v1.json", new IncomingTransferReceived(
                 "2".repeat(32), "grace@example.com", "Private Account", "0987", new BigDecimal("250.00"), CurrencyCode.EUR, "Ada Lovelace"
+        ));
+    }
+
+    @Test
+    void collectionFailedV1KeepsItsShape() throws IOException {
+        assertKeepsShape("CollectionFailed.v1.json", new CollectionFailed(
+                "4".repeat(32), "ada@example.com", LocalDate.of(2026, 2, 15), CollectionFailureReason.INSUFFICIENT_FUNDS,
+                new BigDecimal("3466.95"), CurrencyCode.TRY, "Private Account", "0988"
         ));
     }
 

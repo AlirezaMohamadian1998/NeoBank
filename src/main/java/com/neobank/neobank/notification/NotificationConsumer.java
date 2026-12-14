@@ -1,5 +1,6 @@
 package com.neobank.neobank.notification;
 
+import com.neobank.neobank.loan.collection.CollectionFailed;
 import com.neobank.neobank.mail.MailService;
 import com.neobank.neobank.outbox.EventHeaders;
 import com.neobank.neobank.transaction.transfer.IncomingTransferReceived;
@@ -30,7 +31,10 @@ public class NotificationConsumer {
     // and a crash between the two sends the mail twice, which beats not sending it.
     @KafkaListener(
             id = "notifications",
-            topics = "#{T(com.neobank.neobank.outbox.AggregateType).TRANSFER.topic}"
+            topics = {
+                    "#{T(com.neobank.neobank.outbox.AggregateType).TRANSFER.topic}",
+                    "#{T(com.neobank.neobank.outbox.AggregateType).LOAN.topic}"
+            }
     )
     @Transactional
     public void handle(ConsumerRecord<String, String> record) {
@@ -50,6 +54,18 @@ public class NotificationConsumer {
                         event.senderFullName(),
                         event.receivingAccountName(),
                         event.receivingAccountLastFour()
+                );
+            }
+            case CollectionFailed.TYPE -> {
+                CollectionFailed event = objectMapper.readValue(record.value(), CollectionFailed.class);
+                mailService.sendCollectionFailed(
+                        event.recipientEmail(),
+                        event.dueDate(),
+                        event.reason(),
+                        event.amountNeeded(),
+                        event.currency(),
+                        event.repaymentAccountName(),
+                        event.repaymentAccountLastFour()
                 );
             }
             default -> throw new IllegalStateException("No notification for event type " + type);
