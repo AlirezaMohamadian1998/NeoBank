@@ -206,6 +206,58 @@ class CardRefundIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void refundKeyReusedForAnotherPurchaseIsAConflictAndMovesNoMoney() throws Exception {
+        String firstPurchase = purchase(MERCHANT_ACCOUNT_NUMBER, "250.00", CurrencyCode.TRY);
+        String secondPurchase = transactionReferenceOf(
+                purchase(CARD_REFERENCE, MERCHANT_ACCOUNT_NUMBER, "100.00", CurrencyCode.TRY, "d".repeat(32)));
+
+        refund(MERCHANT_ACCOUNT_NUMBER, firstPurchase, "a".repeat(32), MERCHANT_EMAIL)
+                .andExpect(status().isCreated());
+
+        refund(MERCHANT_ACCOUNT_NUMBER, secondPurchase, "a".repeat(32), MERCHANT_EMAIL)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Idempotency Conflict"));
+
+        assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("900.00");
+        assertThat(balanceOf(MERCHANT_ACCOUNT_NUMBER)).isEqualByComparingTo("100.00");
+        assertThat(statusOf(secondPurchase)).isEqualTo(TransactionStatus.COMPLETED);
+        assertThat(cardRefundDetailsRepository.count()).isOne();
+    }
+
+    @Test
+    void frozenMerchantAccountCannotRefund() throws Exception {
+        String purchaseReference = purchase(MERCHANT_ACCOUNT_NUMBER, "250.00", CurrencyCode.TRY);
+        freezeAndSave(accountRepository.findByAccountNumber(MERCHANT_ACCOUNT_NUMBER).orElseThrow().getLedgerAccount());
+
+        refund(MERCHANT_ACCOUNT_NUMBER, purchaseReference, "a".repeat(32), MERCHANT_EMAIL)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Account frozen"));
+
+        assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("750.00");
+        assertThat(balanceOf(MERCHANT_ACCOUNT_NUMBER)).isEqualByComparingTo("250.00");
+        assertThat(statusOf(purchaseReference)).isEqualTo(TransactionStatus.COMPLETED);
+        assertThat(cardRefundDetailsRepository.count()).isZero();
+    }
+
+    @Test
+    void closedMerchantAccountCannotRefund() throws Exception {
+        String purchaseReference = purchase(MERCHANT_ACCOUNT_NUMBER, "250.00", CurrencyCode.TRY);
+        Account merchantAccount = accountRepository.findByAccountNumber(MERCHANT_ACCOUNT_NUMBER).orElseThrow();
+        // An account only closes empty
+        merchantAccount.getLedgerAccount().debit(new BigDecimal("250.00"));
+        ledgerAccountRepository.save(merchantAccount.getLedgerAccount());
+        closeAndSave(merchantAccount, accountRepository.findByAccountNumber(MERCHANT_USD_ACCOUNT_NUMBER).orElseThrow());
+
+        refund(MERCHANT_ACCOUNT_NUMBER, purchaseReference, "a".repeat(32), MERCHANT_EMAIL)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Account closed"));
+
+        assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("750.00");
+        assertThat(statusOf(purchaseReference)).isEqualTo(TransactionStatus.COMPLETED);
+        assertThat(cardRefundDetailsRepository.count()).isZero();
+    }
+
+    @Test
     void cardholderCannotRefundOwnPurchase() throws Exception {
         String purchaseReference = purchase(MERCHANT_ACCOUNT_NUMBER, "250.00", CurrencyCode.TRY);
 
@@ -343,6 +395,10 @@ class CardRefundIntegrationTest extends CardIntegrationTestSupport {
 
     private String purchase(String merchantAccountNumber, String amount, CurrencyCode currency) throws Exception {
         return transactionReferenceOf(purchase(CARD_REFERENCE, merchantAccountNumber, amount, currency, "c".repeat(32)));
+    }
+
+    private TransactionStatus statusOf(String transactionReference) {
+        return bankTransactionRepository.findByReference(transactionReference).orElseThrow().getStatus();
     }
 
     private CardRefundResponse readRefund(ResultActions resultActions) throws Exception {
