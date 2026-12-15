@@ -7,12 +7,16 @@ A retail bank: customers hold accounts, cards, credit accounts and loans, and mo
 ### Sign-in
 
 **Signup**:
-Becoming a customer: asking for a Signup Link for an email address, then using it to choose a name and password.
+Becoming a customer: asking for a Signup Link for an email address, then using it to choose a Full Name and password.
 _Avoid_: Registration, onboarding, sign-up
 
 **Signup Link**:
 A single-use, time-limited link mailed to an email address; whoever opens it can finish Signup for that address.
 _Avoid_: Verification link, activation link, confirmation link
+
+**Full Name**:
+The name a customer chooses at Signup; other customers see it on their Transfers and in Incoming Transfer emails.
+_Avoid_: Display name, username
 
 **Password Reset**:
 A customer choosing a new password through a Reset Link without knowing the old one; it signs them out everywhere and ends any Login Lockout.
