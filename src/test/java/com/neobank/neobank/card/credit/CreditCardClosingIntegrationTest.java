@@ -9,6 +9,8 @@ import com.neobank.neobank.card.credit.dto.PayoffQuoteResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.creditaccount.CreditStatement;
 import com.neobank.neobank.creditaccount.CreditStatementJob;
+import com.neobank.neobank.fx.FxRateService;
+import com.neobank.neobank.fx.ProviderRateCache;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.ledger.LedgerAccount;
@@ -27,6 +29,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.ResultActions;
@@ -40,6 +43,7 @@ import java.util.List;
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -58,6 +62,12 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @MockitoSpyBean
     private LedgerPostingService ledgerPostingService;
+
+    @MockitoBean
+    private ProviderRateCache providerRateCache;
+
+    @Autowired
+    private FxRateService fxRateService;
 
     @BeforeEach
     void setUpIncomeAccounts() {
@@ -292,6 +302,101 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void closingIntoAnotherCurrencyNeedsAnFxLockAndTheSameCurrencyRefusesOne() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
+        PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
+        Account usdAccount = savedUsdAccount("100.00");
+        given(providerRateCache.getLatestRates()).willReturn(usdBasedRates("40.00"));
+        String lockId = fxRateService.createRateLock(CurrencyCode.TRY, customer.getEmail()).lockId();
+
+        close(issued.cardReference(), new CreditCardClosingRequest(quote.quoteId(), usdAccount.getAccountNumber(), null), "3".repeat(32), "2026-01-25T11:00:00Z")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Lock ID is required for cross-currency closing"));
+
+        close(issued.cardReference(), new CreditCardClosingRequest(quote.quoteId(), account.getAccountNumber(), lockId), "4".repeat(32), "2026-01-25T11:00:00Z")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Lock ID is not required for same currency closing"));
+
+        assertThat(cardLedger(issued.cardReference()).getStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
+        assertThat(balanceOf(usdAccount.getAccountNumber())).isEqualByComparingTo("100.00");
+        assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("600.00");
+    }
+
+    @Test
+    void closingIntoAnotherCurrencyPaysOffAtTheLockedRate() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
+        PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
+        Account usdAccount = savedUsdAccount("100.00");
+        given(providerRateCache.getLatestRates()).willReturn(usdBasedRates("40.00"));
+        String lockId = fxRateService.createRateLock(CurrencyCode.TRY, customer.getEmail()).lockId();
+
+        closed(close(issued.cardReference(), new CreditCardClosingRequest(quote.quoteId(), usdAccount.getAccountNumber(), lockId), "3".repeat(32), "2026-01-25T11:00:00Z"));
+
+        assertThat(balanceOf(usdAccount.getAccountNumber())).isEqualByComparingTo("85.00");
+        assertThat(cardLedger(issued.cardReference()).getBalance()).isEqualByComparingTo("0.00");
+        assertThat(cardLedger(issued.cardReference()).getStatus()).isEqualTo(LedgerAccountStatus.CLOSED);
+    }
+
+    @Test
+    void closingWithACreditBalanceIntoAnotherCurrencyPaysItOutAtTheLockedRate() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        giveCreditBalance(issued.cardReference(), "250.00");
+        PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
+        Account usdAccount = savedUsdAccount("10.00");
+        given(providerRateCache.getLatestRates()).willReturn(usdBasedRates("40.00"));
+        String lockId = fxRateService.createRateLock(CurrencyCode.TRY, customer.getEmail()).lockId();
+
+        closed(close(issued.cardReference(), new CreditCardClosingRequest(quote.quoteId(), usdAccount.getAccountNumber(), lockId), "3".repeat(32), "2026-01-25T11:00:00Z"));
+
+        assertThat(balanceOf(usdAccount.getAccountNumber())).isEqualByComparingTo("16.25");
+        assertThat(cardLedger(issued.cardReference()).getStatus()).isEqualTo(LedgerAccountStatus.CLOSED);
+    }
+
+    @Test
+    void savingsAccountCannotPayOffAndCloseACard() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
+        PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
+        Account savings = Account.createNew("55".repeat(7), "5".repeat(32), "savings", AccountType.SAVINGS, customer, CurrencyCode.TRY);
+        savings.getLedgerAccount().credit(new BigDecimal("1000.00"));
+        accountRepository.save(savings);
+
+        closeCard(issued.cardReference(), quote.quoteId(), savings, "3".repeat(32), "2026-01-25T11:00:00Z")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Credit cards can only be paid off and closed with a current account"));
+
+        assertThat(cardLedger(issued.cardReference()).getStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
+        assertThat(balanceOf(savings.getAccountNumber())).isEqualByComparingTo("1000.00");
+    }
+
+    @Test
+    void frozenOrClosedPayoffAccountCannotCloseACardAndNothingIsPosted() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
+        PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
+        Account frozen = savedPayoffAccount("1000.00");
+        freezeAndSave(frozen.getLedgerAccount());
+        Account closed = accountRepository.save(
+                Account.createNew("55".repeat(7), "5".repeat(32), "closed", AccountType.CURRENT, customer, CurrencyCode.TRY));
+        closeAndSave(closed, account);
+
+        closeCard(issued.cardReference(), quote.quoteId(), frozen, "3".repeat(32), "2026-01-25T11:00:00Z")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Account frozen"));
+
+        closeCard(issued.cardReference(), quote.quoteId(), closed, "4".repeat(32), "2026-01-25T11:00:00Z")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Account closed"));
+
+        assertThat(cardLedger(issued.cardReference()).getStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);
+        assertThat(cardLedger(issued.cardReference()).getBalance()).isEqualByComparingTo("600.00");
+        assertThat(balanceOf(frozen.getAccountNumber())).isEqualByComparingTo("1000.00");
+        assertThat(statements()).isEmpty();
+    }
+
+    @Test
     void quoteExpiresAtMidnight() throws Exception {
         CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
@@ -419,13 +524,15 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
     }
 
     private ResultActions closeCard(String cardReference, String quoteId, Account payoffAccount, String idempotencyKey, String at) throws Exception {
+        return close(cardReference, new CreditCardClosingRequest(quoteId, payoffAccount.getAccountNumber(), null), idempotencyKey, at);
+    }
+
+    private ResultActions close(String cardReference, CreditCardClosingRequest request, String idempotencyKey, String at) throws Exception {
         mutableClock.setInstant(Instant.parse(at));
 
         return mockMvc.perform(post("/api/credit-cards/{cardReference}/close", cardReference)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(
-                        new CreditCardClosingRequest(quoteId, payoffAccount.getAccountNumber(), null)
-                ))
+                .content(objectMapper.writeValueAsString(request))
                 .header("Idempotency-Key", idempotencyKey)
                 .with(user(customer.getEmail())).with(csrf()));
     }
@@ -471,6 +578,12 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
         Account payoffAccount = Account.createNew("98765432100123", "2".repeat(32), "payoff", AccountType.CURRENT, customer, CurrencyCode.TRY);
         payoffAccount.getLedgerAccount().credit(new BigDecimal(balance));
         return accountRepository.save(payoffAccount);
+    }
+
+    private Account savedUsdAccount(String balance) {
+        Account usdAccount = Account.createNew("76".repeat(7), "7".repeat(32), "usd", AccountType.CURRENT, customer, CurrencyCode.USD);
+        usdAccount.getLedgerAccount().credit(new BigDecimal(balance));
+        return accountRepository.save(usdAccount);
     }
 
     private List<CreditStatement> statements() {
