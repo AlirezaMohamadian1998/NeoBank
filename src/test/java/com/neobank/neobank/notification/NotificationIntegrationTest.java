@@ -12,7 +12,7 @@ import com.neobank.neobank.outbox.OutboxEventRepository;
 import com.neobank.neobank.outbox.OutboxPublisher;
 import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
-import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.TestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.TransactionIntegrationTestSupport;
 import com.neobank.neobank.transaction.transfer.IncomingTransferReceived;
@@ -46,7 +46,7 @@ import static org.awaitility.Awaitility.await;
 
 @SpringBootTest
 @ActiveProfiles("integration")
-@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
+@Import({TestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
 
     @Autowired

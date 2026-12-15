@@ -13,7 +13,7 @@ import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
-import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.TestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
@@ -55,7 +55,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import({PostgresTestContainerConfiguration.class, MutableClockConfiguration.class})
+@Import({TestContainerConfiguration.class, MutableClockConfiguration.class})
 class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
 
     @Autowired

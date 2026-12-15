@@ -6,7 +6,7 @@ import com.neobank.neobank.customer.dto.ChangePasswordRequest;
 import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.NotificationDelivery;
-import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.TestContainerConfiguration;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
+@Import({TestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class ChangePasswordIntegrationTest {
 
     private static final String SESSION_COOKIE = "NEOBANK_SESSION";

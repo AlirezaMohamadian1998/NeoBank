@@ -1,6 +1,6 @@
 package com.neobank.neobank.card.credit;
 
-import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.TestContainerConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
 @ActiveProfiles("integration")
-@Import(PostgresTestContainerConfiguration.class)
+@Import(TestContainerConfiguration.class)
 class PayoffQuoteCacheIntegrationTest {
 
     private static final long VALID_SECONDS = 600;

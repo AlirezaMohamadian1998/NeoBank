@@ -18,7 +18,7 @@ import java.util.UUID;
 // their context closes, which would cut off the contexts still shutting down. Testcontainers removes
 // them when the JVM exits.
 @TestConfiguration(proxyBeanMethods = false)
-public class PostgresTestContainerConfiguration {
+public class TestContainerConfiguration {
 
     private static final int REDIS_PORT = 6379;
     private static final int MAILPIT_SMTP_PORT = 1025;

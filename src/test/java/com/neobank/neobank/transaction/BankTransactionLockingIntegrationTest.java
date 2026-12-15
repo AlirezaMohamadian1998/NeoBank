@@ -3,7 +3,7 @@ package com.neobank.neobank.transaction;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccountType;
-import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.TestContainerConfiguration;
 import com.neobank.neobank.shared.config.JpaAuditingConfig;
 import com.neobank.neobank.shared.config.TimeConfig;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({PostgresTestContainerConfiguration.class, JpaAuditingConfig.class, TimeConfig.class})
+@Import({TestContainerConfiguration.class, JpaAuditingConfig.class, TimeConfig.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class BankTransactionLockingIntegrationTest {
 

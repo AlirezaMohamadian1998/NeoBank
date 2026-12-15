@@ -7,7 +7,7 @@ import com.neobank.neobank.outbox.AggregateType;
 import com.neobank.neobank.outbox.OutboxEventRepository;
 import com.neobank.neobank.outbox.OutboxPublisher;
 import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
-import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.TestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.EntryDirection;
 import com.neobank.neobank.transaction.TransactionIntegrationTestSupport;
@@ -41,7 +41,7 @@ import static org.awaitility.Awaitility.await;
 
 @SpringBootTest
 @ActiveProfiles("integration")
-@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
+@Import({TestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class InternalAccountProjectionIntegrationTest extends TransactionIntegrationTestSupport {
 
     private static final BigDecimal STARTING_BALANCE = new BigDecimal("10000.00");

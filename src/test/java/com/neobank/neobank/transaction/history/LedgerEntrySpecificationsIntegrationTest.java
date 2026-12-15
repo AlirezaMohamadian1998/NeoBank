@@ -4,7 +4,7 @@ import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccountType;
-import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.TestContainerConfiguration;
 import com.neobank.neobank.shared.config.JpaAuditingConfig;
 import com.neobank.neobank.shared.config.TimeConfig;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -35,7 +35,7 @@ import static org.mockito.BDDMockito.given;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({PostgresTestContainerConfiguration.class, JpaAuditingConfig.class, TimeConfig.class})
+@Import({TestContainerConfiguration.class, JpaAuditingConfig.class, TimeConfig.class})
 class LedgerEntrySpecificationsIntegrationTest {
 
     @Autowired
@@ -653,7 +653,7 @@ class LedgerEntrySpecificationsIntegrationTest {
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({PostgresTestContainerConfiguration.class, JpaAuditingConfig.class, TimeConfig.class})
+@Import({TestContainerConfiguration.class, JpaAuditingConfig.class, TimeConfig.class})
 class LedgerEntrySpecificationsDateIntegrationTest {
 
     @Autowired

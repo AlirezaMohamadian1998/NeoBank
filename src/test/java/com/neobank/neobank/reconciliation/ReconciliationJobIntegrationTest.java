@@ -2,7 +2,7 @@ package com.neobank.neobank.reconciliation;
 
 import com.neobank.neobank.internalaccount.InternalAccountProjection;
 import com.neobank.neobank.outbox.OutboxEventRepository;
-import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.TestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.TransactionIntegrationTestSupport;
 import com.neobank.neobank.transaction.deposit.DepositService;
@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
 @ActiveProfiles("integration")
-@Import(PostgresTestContainerConfiguration.class)
+@Import(TestContainerConfiguration.class)
 class ReconciliationJobIntegrationTest extends TransactionIntegrationTestSupport {
 
     @Autowired
