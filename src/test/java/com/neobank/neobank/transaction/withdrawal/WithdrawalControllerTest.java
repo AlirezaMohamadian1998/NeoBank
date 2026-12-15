@@ -134,6 +134,21 @@ class WithdrawalControllerTest {
     }
 
     @Test
+    void withdrawRejectsAnAmountWithMoreThanTwoDecimals() throws Exception {
+        WithdrawalRequest request = new WithdrawalRequest(new BigDecimal("100.001"), "Test", CurrencyCode.TRY, null);
+
+        mockMvc.perform(post("/api/accounts/{accountNumber}/withdrawals", "12345678900321")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request))
+                        .header("Idempotency-Key", "1".repeat(32))
+                        .with(user("customer@example.com")).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.amount").value("Amount must be a valid decimal number"));
+
+        verifyNoInteractions(withdrawalService);
+    }
+
+    @Test
     void withdrawReturnsUnauthorizedWithoutAuthentication() throws Exception {
         String idempotencyKey = "11111111111111111111111111111111";
         String accountNumber = "12345678900987";

@@ -22,13 +22,17 @@ import com.neobank.neobank.transaction.TransactionType;
 import com.neobank.neobank.transaction.deposit.dto.DepositRequest;
 import com.neobank.neobank.transaction.deposit.dto.DepositResponse;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -36,6 +40,9 @@ import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class DepositApiIntegrationTest extends TransactionApiIntegrationTestSupport {
+
+    @Autowired
+    private StringRedisTemplate redisTemplate;
 
     @Test
     void fxLockCannotBeUsedForASecondDepositButTheFirstCanBeReplayed() throws Exception {
@@ -470,6 +477,48 @@ class DepositApiIntegrationTest extends TransactionApiIntegrationTestSupport {
 
         assertThat(idempotencyRecordRepository.count())
                 .isEqualTo(1);
+    }
+
+    @Test
+    void malformedIdempotencyKeyIsRejectedAndMovesNoMoney() throws Exception {
+        DepositRequest request = new DepositRequest(new BigDecimal("100.00"), "Test", CurrencyCode.TRY, null);
+
+        deposit(account.getAccountNumber(), request, "not-a-valid-key", customer.getEmail())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid idempotency key"));
+
+        assertThat(bankTransactionRepository.count()).isZero();
+        assertThat(idempotencyRecordRepository.count()).isZero();
+    }
+
+    @Test
+    void unknownExpiredOrAnotherCustomersFxLockIsRejectedAndMovesNoMoney() throws Exception {
+        given(providerRateCache.getLatestRates()).willReturn(new FxProviderRates(
+                "test-provider",
+                CurrencyCode.USD,
+                Map.of(
+                        CurrencyCode.USD, BigDecimal.ONE,
+                        CurrencyCode.EUR, new BigDecimal("0.85"),
+                        CurrencyCode.GBP, new BigDecimal("0.75"),
+                        CurrencyCode.TRY, new BigDecimal("40.00")
+                ),
+                Instant.now()
+        ));
+        String expiredLockId = fxRateService.createRateLock(CurrencyCode.USD, customer.getEmail()).lockId();
+        // Redis drops a lock when its time is up
+        redisTemplate.delete("fx-rate-lock:" + customer.getEmail() + ":" + expiredLockId);
+        String othersLockId = fxRateService.createRateLock(CurrencyCode.USD, "other@example.com").lockId();
+
+        for (String lockId : List.of(UUID.randomUUID().toString(), expiredLockId, othersLockId)) {
+            deposit(account.getAccountNumber(), new DepositRequest(new BigDecimal("100.00"), "Test", CurrencyCode.USD, lockId),
+                    UUID.randomUUID().toString().replace("-", ""), customer.getEmail())
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.detail").value("Invalid or expired FX rate lock"));
+        }
+
+        assertThat(bankTransactionRepository.count()).isZero();
+        getAccount(account.getAccountNumber(), customer.getEmail())
+                .andExpect(jsonPath("$.balance").value(0.00));
     }
 
     @Test
