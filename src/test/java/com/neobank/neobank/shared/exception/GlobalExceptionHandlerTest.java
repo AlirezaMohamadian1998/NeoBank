@@ -145,7 +145,7 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new IncorrectCurrentPasswordException("detail"), HttpStatus.BAD_REQUEST, "Incorrect current password"),
                 Arguments.of(new InvalidSignupLinkException("detail"), HttpStatus.BAD_REQUEST, "Invalid signup link"),
                 Arguments.of(new SamePasswordException("detail"), HttpStatus.BAD_REQUEST, "Same password"),
-                Arguments.of(new TooManyPasswordAttemptsException("detail"), HttpStatus.TOO_MANY_REQUESTS, "Too many password attempts"),
+                Arguments.of(new TooManyPasswordAttemptsException("detail", 30), HttpStatus.TOO_MANY_REQUESTS, "Too many password attempts"),
                 Arguments.of(new TooManyRequestsException(30), HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),
                 Arguments.of(new EmailAlreadyRegisteredException("detail"), HttpStatus.CONFLICT, "Email already registered"),
                 Arguments.of(new FxProviderUnavailableException("detail"), HttpStatus.SERVICE_UNAVAILABLE, "Fx provider unavailable"),

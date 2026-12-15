@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -111,8 +112,12 @@ class ChangePasswordIntegrationTest {
                     .andExpect(jsonPath("$.detail").value("Current password is incorrect"));
         }
 
-        changePassword(new ChangePasswordRequest(PASSWORD, NEW_PASSWORD), session)
-                .andExpect(status().isTooManyRequests());
+        String retryAfter = changePassword(new ChangePasswordRequest(PASSWORD, NEW_PASSWORD), session)
+                .andExpect(status().isTooManyRequests())
+                .andReturn()
+                .getResponse()
+                .getHeader(HttpHeaders.RETRY_AFTER);
+        assertThat(Long.parseLong(retryAfter)).isBetween(1L, 15 * 60L);
         mockMvc.perform(get("/api/customers/me").cookie(session))
                 .andExpect(status().isOk());
         loginRequest(PASSWORD).andExpect(status().isUnauthorized());

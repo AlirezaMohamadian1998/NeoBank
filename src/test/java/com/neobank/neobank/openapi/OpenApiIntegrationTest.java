@@ -201,12 +201,11 @@ class OpenApiIntegrationTest {
     }
 
     @Test
-    void onlyIpRateLimitsSendRetryAfter() throws Exception {
+    void ipRateLimitsAndTheChangePasswordLockoutSendRetryAfter() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/customers'].post.responses['429'].headers['Retry-After']").exists())
-                .andExpect(jsonPath("$.paths['/api/customers/me/password'].put.responses['429']").exists())
-                .andExpect(jsonPath("$.paths['/api/customers/me/password'].put.responses['429'].headers").doesNotExist());
+                .andExpect(jsonPath("$.paths['/api/customers/me/password'].put.responses['429'].headers['Retry-After']").exists());
     }
 
     @Test

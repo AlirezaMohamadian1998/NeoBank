@@ -27,7 +27,7 @@ public class AuthService {
         String email = request.email().trim();
         String password = request.password();
 
-        if (!loginLockoutService.tryReserveAttempt(email)) {
+        if (loginLockoutService.secondsUntilAllowed(email) > 0) {
             throw new LockedException("Account is temporarily locked");
         }
 

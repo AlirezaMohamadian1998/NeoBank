@@ -79,7 +79,8 @@ public class CustomerController {
     )
     @ApiResponse(responseCode = "204", description = "Password changed.")
     @ApiResponse(responseCode = "400", description = "Invalid body, the current password is wrong, or the new password is the same as the current one.")
-    @ApiResponse(responseCode = "429", description = "The customer is in a Login Lockout after too many wrong passwords. No `Retry-After` header.")
+    @ApiResponse(responseCode = "429", description = "The customer is in a Login Lockout after too many wrong passwords. `Retry-After` gives the seconds until it ends.",
+            headers = @Header(name = "Retry-After", description = "Seconds to wait before retrying.", schema = @Schema(type = "integer")))
     @PutMapping("/me/password")
     public ResponseEntity<Void> changePassword(
             @RequestBody @Valid ChangePasswordRequest request,
