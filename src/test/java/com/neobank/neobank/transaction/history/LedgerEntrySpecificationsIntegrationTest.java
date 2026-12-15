@@ -12,6 +12,7 @@ import com.neobank.neobank.transaction.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.auditing.DateTimeProvider;
 import org.springframework.data.domain.PageRequest;
@@ -33,6 +34,7 @@ import static org.assertj.core.api.AssertionsForClassTypes.tuple;
 import static org.mockito.BDDMockito.given;
 
 @DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({PostgresTestContainerConfiguration.class, JpaAuditingConfig.class, TimeConfig.class})
 class LedgerEntrySpecificationsIntegrationTest {
 
@@ -650,6 +652,7 @@ class LedgerEntrySpecificationsIntegrationTest {
 }
 
 @DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({PostgresTestContainerConfiguration.class, JpaAuditingConfig.class, TimeConfig.class})
 class LedgerEntrySpecificationsDateIntegrationTest {
 

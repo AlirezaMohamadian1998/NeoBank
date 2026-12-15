@@ -71,7 +71,6 @@ class IpRateLimitIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        redisTemplate.delete(redisTemplate.keys("ip-rate:*"));
         email = "rate-limit-" + UUID.randomUUID() + "@example.com";
 
         signUp(mockMvc, objectMapper, mailpit, notificationDelivery, email, PASSWORD);

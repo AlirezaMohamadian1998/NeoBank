@@ -12,7 +12,6 @@ import com.neobank.neobank.transaction.TransactionStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 
@@ -29,6 +28,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntFunction;
 
+import static com.neobank.neobank.shared.PostgresTestContainerConfiguration.POSTGRES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -49,9 +49,6 @@ class CardRefundSafetyIntegrationTest extends CardIntegrationTestSupport {
 
     @Autowired
     private CardRefundService cardRefundService;
-
-    @Autowired
-    private PostgreSQLContainer postgres;
 
     @MockitoSpyBean
     private IdempotencyService idempotencyService;
@@ -199,7 +196,7 @@ class CardRefundSafetyIntegrationTest extends CardIntegrationTestSupport {
     private void awaitLockWaiters(int expectedWaiters) throws Exception {
         Instant deadline = Instant.now().plus(Duration.ofSeconds(TIMEOUT_SECONDS));
 
-        try (Connection connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        try (Connection connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
              PreparedStatement statement = connection.prepareStatement(
                      "select count(*) from pg_locks where not granted"
              )) {
