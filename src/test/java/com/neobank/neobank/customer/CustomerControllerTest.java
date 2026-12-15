@@ -131,7 +131,10 @@ class CustomerControllerTest {
             "Ada Lovelace. Verify your account at http://example.com",
             "<b>Ada</b>",
             "Ada Lovelace 2",
-            "Ada\tLovelace"
+            "Ada\tLovelace",
+            "neobank.com",
+            "Support. neobank-help.com",
+            "J.R.Smith"
     })
     void completingSignupRejectsAFullNameThatCouldInjectTextIntoEmails(String fullName) throws Exception {
         CompleteSignupRequest request = new CompleteSignupRequest("link-token", "raw-password-123", fullName);
@@ -140,13 +143,13 @@ class CustomerControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.fullName").value("Full name may only contain letters, spaces, apostrophes, hyphens and dots"));
+                .andExpect(jsonPath("$.errors.fullName").value("Full name may only contain letters, spaces, apostrophes, hyphens and dots, and a dot must be followed by a space"));
 
         verifyNoInteractions(customerService);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"José Ñúñez", "Mary-Jane O'Neil", "Zoë D’Arcy", "Dr. Ada Lovelace", "محمد رضا", "李小龙"})
+    @ValueSource(strings = {"José Ñúñez", "Mary-Jane O'Neil", "Zoë D’Arcy", "Dr. Ada Lovelace", "J. R. Smith", "Martin Luther King Jr.", "محمد رضا", "李小龙"})
     void completingSignupAcceptsNamesInAnyScriptWithCommonPunctuation(String fullName) throws Exception {
         CompleteSignupRequest request = new CompleteSignupRequest("link-token", "raw-password-123", fullName);
         given(customerService.completeSignup(request))

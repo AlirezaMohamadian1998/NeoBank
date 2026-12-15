@@ -6,7 +6,7 @@ import com.neobank.neobank.customer.dto.StartSignupRequest;
 import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.NotificationDelivery;
-import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.TestContainerConfiguration;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.data.redis.RedisIndexedSessionRepository;
 import org.springframework.test.context.ActiveProfiles;
@@ -25,6 +26,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -44,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
+@Import({TestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class AuthSessionIntegrationTest {
 
     private static final String SESSION_COOKIE = "NEOBANK_SESSION";
@@ -75,6 +77,9 @@ class AuthSessionIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private JwtProperties jwtProperties;
 
     private String email;
 
@@ -186,6 +191,18 @@ class AuthSessionIntegrationTest {
     @Test
     void requestWithoutASessionOrTokenIsUnauthorized() throws Exception {
         mockMvc.perform(get("/api/customers/me"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aBearerTokenSignedWithAnotherSecretIsUnauthorized() throws Exception {
+        JwtProperties forgedProperties = new JwtProperties(
+                jwtProperties.issuer(), jwtProperties.accessTokenTtl(), "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=");
+        JwtConfig forgedConfig = new JwtConfig(forgedProperties);
+        String forged = new TokenService(forgedProperties, forgedConfig.jwtEncoder(forgedConfig.jwtSecretKey()), Clock.systemUTC())
+                .generateAccessToken(new UsernamePasswordAuthenticationToken(email, null, List.of()), 0);
+
+        mockMvc.perform(get("/api/customers/me").header("Authorization", "Bearer " + forged))
                 .andExpect(status().isUnauthorized());
     }
 

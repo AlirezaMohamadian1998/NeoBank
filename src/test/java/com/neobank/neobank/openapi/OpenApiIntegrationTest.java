@@ -1,6 +1,6 @@
 package com.neobank.neobank.openapi;
 
-import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.TestContainerConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import(PostgresTestContainerConfiguration.class)
+@Import(TestContainerConfiguration.class)
 class OpenApiIntegrationTest {
 
     @Autowired
@@ -201,12 +201,11 @@ class OpenApiIntegrationTest {
     }
 
     @Test
-    void onlyIpRateLimitsSendRetryAfter() throws Exception {
+    void ipRateLimitsAndTheChangePasswordLockoutSendRetryAfter() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/customers'].post.responses['429'].headers['Retry-After']").exists())
-                .andExpect(jsonPath("$.paths['/api/customers/me/password'].put.responses['429']").exists())
-                .andExpect(jsonPath("$.paths['/api/customers/me/password'].put.responses['429'].headers").doesNotExist());
+                .andExpect(jsonPath("$.paths['/api/customers/me/password'].put.responses['429'].headers['Retry-After']").exists());
     }
 
     @Test

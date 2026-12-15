@@ -4,7 +4,7 @@ import com.neobank.neobank.internalaccount.InternalAccountFixtures;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
-import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.TestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.SimulatedFailureException;
 import com.neobank.neobank.transaction.TransactionIntegrationTestSupport;
@@ -36,7 +36,7 @@ import static org.mockito.Mockito.doAnswer;
 
 @SpringBootTest
 @ActiveProfiles("integration")
-@Import(PostgresTestContainerConfiguration.class)
+@Import(TestContainerConfiguration.class)
 class DepositTransactionSafetyIntegrationTest extends TransactionIntegrationTestSupport {
 
     private static final String SECOND_IDEMPOTENCY_KEY = "22222222222222222222222222222222";

@@ -4,7 +4,7 @@ import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccountType;
-import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.TestContainerConfiguration;
 import com.neobank.neobank.shared.config.JpaAuditingConfig;
 import com.neobank.neobank.shared.config.TimeConfig;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -12,6 +12,7 @@ import com.neobank.neobank.transaction.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.auditing.DateTimeProvider;
 import org.springframework.data.domain.PageRequest;
@@ -33,7 +34,8 @@ import static org.assertj.core.api.AssertionsForClassTypes.tuple;
 import static org.mockito.BDDMockito.given;
 
 @DataJpaTest
-@Import({PostgresTestContainerConfiguration.class, JpaAuditingConfig.class, TimeConfig.class})
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import({TestContainerConfiguration.class, JpaAuditingConfig.class, TimeConfig.class})
 class LedgerEntrySpecificationsIntegrationTest {
 
     @Autowired
@@ -650,7 +652,8 @@ class LedgerEntrySpecificationsIntegrationTest {
 }
 
 @DataJpaTest
-@Import({PostgresTestContainerConfiguration.class, JpaAuditingConfig.class, TimeConfig.class})
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import({TestContainerConfiguration.class, JpaAuditingConfig.class, TimeConfig.class})
 class LedgerEntrySpecificationsDateIntegrationTest {
 
     @Autowired

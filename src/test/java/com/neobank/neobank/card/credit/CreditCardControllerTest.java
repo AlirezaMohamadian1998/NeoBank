@@ -234,6 +234,15 @@ class CreditCardControllerTest {
     }
 
     @Test
+    void repayRejectsAnAmountWithMoreThanTwoDecimals() throws Exception {
+        authenticatedPost("{\"sourceAccountNumber\":\"12345678900987\",\"amount\":250.001}", "/api/credit-cards/{cardReference}/repayments", CARD_REFERENCE)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.amount").value("Amount must be a valid decimal number"));
+
+        verifyNoInteractions(creditCardBalanceService);
+    }
+
+    @Test
     void payOutReturnsCreatedPayout() throws Exception {
         CreditCardPayoutRequest request = new CreditCardPayoutRequest("12345678900987", null);
 

@@ -231,6 +231,15 @@ class CardCaptureIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void captureWithMoreThanTwoDecimalsIsRejected() throws Exception {
+        capture(MERCHANT_ACCOUNT_NUMBER, authorizationReference, "100.001", "a".repeat(32), MERCHANT_EMAIL)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.amount").value("Amount must be a valid decimal number"));
+
+        assertThat(heldOnCardAccount()).isEqualByComparingTo("800.00");
+    }
+
+    @Test
     void heldMoneyCannotBeSpentByAnotherPayment() throws Exception {
         purchase(CARD_REFERENCE, MERCHANT_ACCOUNT_NUMBER, "300.00", CurrencyCode.TRY, "c".repeat(32))
                 .andExpect(status().isConflict())

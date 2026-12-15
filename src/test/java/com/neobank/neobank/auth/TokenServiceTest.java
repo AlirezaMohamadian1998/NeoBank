@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -16,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.BDDMockito.given;
@@ -32,10 +34,10 @@ class TokenServiceTest {
     PasswordVersionService passwordVersionService;
     Instant fixedInstant;
 
+    private static final String SECRET = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
+
     @BeforeEach
     void setUp() {
-        String SECRET = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
-
         JwtProperties jwtProperties = new JwtProperties(ISSUER, ACCESS_TOKEN_TTL, SECRET);
         JwtConfig jwtConfig = new JwtConfig(jwtProperties);
 
@@ -104,5 +106,63 @@ class TokenServiceTest {
         assertThatThrownBy(() -> jwtDecoder.decode(token))
                 .isInstanceOf(JwtValidationException.class)
                 .hasMessageContaining("Token was issued before the latest password change");
+    }
+
+    @Test
+    void anExpiredTokenIsRejected() {
+        Clock anHourAgo = Clock.fixed(fixedInstant.minus(Duration.ofHours(1)), Clock.systemUTC().getZone());
+        String token = tokenServiceWith(ISSUER, SECRET, anHourAgo).generateAccessToken(authenticated(), 0);
+
+        assertThatThrownBy(() -> jwtDecoder.decode(token))
+                .isInstanceOf(JwtValidationException.class)
+                .hasMessageContaining("expired");
+    }
+
+    @Test
+    void aTokenSignedWithAnotherSecretIsRejected() {
+        String token = tokenServiceWith(ISSUER, "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=", Clock.systemUTC())
+                .generateAccessToken(authenticated(), 0);
+
+        assertThatThrownBy(() -> jwtDecoder.decode(token))
+                .isInstanceOf(BadJwtException.class)
+                .hasMessageContaining("signature");
+    }
+
+    @Test
+    void aTokenFromAnotherIssuerIsRejected() {
+        String token = tokenServiceWith("another-bank", SECRET, Clock.systemUTC()).generateAccessToken(authenticated(), 0);
+
+        assertThatThrownBy(() -> jwtDecoder.decode(token))
+                .isInstanceOf(JwtValidationException.class)
+                .hasMessageContaining("iss");
+    }
+
+    @Test
+    void startupRefusesASecretThatIsNotBase64() {
+        JwtConfig jwtConfig = new JwtConfig(new JwtProperties(ISSUER, ACCESS_TOKEN_TTL, "not base64!"));
+
+        assertThatThrownBy(jwtConfig::jwtSecretKey)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("not a valid Base64 string");
+    }
+
+    @Test
+    void startupRefusesASecretShorterThan32Bytes() {
+        String shortSecret = Base64.getEncoder().encodeToString(new byte[31]);
+        JwtConfig jwtConfig = new JwtConfig(new JwtProperties(ISSUER, ACCESS_TOKEN_TTL, shortSecret));
+
+        assertThatThrownBy(jwtConfig::jwtSecretKey)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("at least 32 bytes");
+    }
+
+    private TokenService tokenServiceWith(String issuer, String secret, Clock clock) {
+        JwtProperties properties = new JwtProperties(issuer, ACCESS_TOKEN_TTL, secret);
+        JwtConfig jwtConfig = new JwtConfig(properties);
+        return new TokenService(properties, jwtConfig.jwtEncoder(jwtConfig.jwtSecretKey()), clock);
+    }
+
+    private Authentication authenticated() {
+        return new UsernamePasswordAuthenticationToken("customer@example.com", null, new ArrayList<>());
     }
 }

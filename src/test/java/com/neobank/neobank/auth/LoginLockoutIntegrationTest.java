@@ -5,7 +5,7 @@ import com.neobank.neobank.customer.CustomerRepository;
 import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.NotificationDelivery;
-import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.TestContainerConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -38,13 +39,14 @@ import static org.mockito.Mockito.atMost;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
+@Import({TestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class LoginLockoutIntegrationTest {
 
     private static final String PASSWORD = "raw-password-123";
@@ -90,7 +92,8 @@ class LoginLockoutIntegrationTest {
 
         attempt("/api/auth/login", email, PASSWORD)
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.detail").value("Invalid email or password."));
+                .andExpect(jsonPath("$.detail").value("Invalid email or password."))
+                .andExpect(header().doesNotExist(HttpHeaders.RETRY_AFTER));
     }
 
     @Test

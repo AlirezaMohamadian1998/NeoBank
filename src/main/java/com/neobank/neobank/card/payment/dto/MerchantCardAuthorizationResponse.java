@@ -33,5 +33,7 @@ public record MerchantCardAuthorizationResponse(
         @Schema(description = "The amount captured, in `currency`; null until captured.", example = "49.90")
         BigDecimal capturedAmount,
         @Schema(description = "The Purchase's transaction reference; null until captured.", example = "9f1c2d3e4b5a69788796a5b4c3d2e1f0")
-        String purchaseReference
+        String purchaseReference,
+        @Schema(description = "Whether the captured Purchase was refunded; false until captured.", example = "false")
+        boolean purchaseRefunded
 ) implements CardAuthorizationListItem {}

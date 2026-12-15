@@ -6,7 +6,7 @@ import com.neobank.neobank.customer.dto.ChangePasswordRequest;
 import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.NotificationDelivery;
-import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.TestContainerConfiguration;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -38,7 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
+@Import({TestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class ChangePasswordIntegrationTest {
 
     private static final String SESSION_COOKIE = "NEOBANK_SESSION";
@@ -111,8 +112,12 @@ class ChangePasswordIntegrationTest {
                     .andExpect(jsonPath("$.detail").value("Current password is incorrect"));
         }
 
-        changePassword(new ChangePasswordRequest(PASSWORD, NEW_PASSWORD), session)
-                .andExpect(status().isTooManyRequests());
+        String retryAfter = changePassword(new ChangePasswordRequest(PASSWORD, NEW_PASSWORD), session)
+                .andExpect(status().isTooManyRequests())
+                .andReturn()
+                .getResponse()
+                .getHeader(HttpHeaders.RETRY_AFTER);
+        assertThat(Long.parseLong(retryAfter)).isBetween(1L, 15 * 60L);
         mockMvc.perform(get("/api/customers/me").cookie(session))
                 .andExpect(status().isOk());
         loginRequest(PASSWORD).andExpect(status().isUnauthorized());

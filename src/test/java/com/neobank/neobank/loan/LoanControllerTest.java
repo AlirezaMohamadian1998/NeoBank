@@ -132,6 +132,18 @@ class LoanControllerTest {
     }
 
     @Test
+    void previewLoanRejectsAPrincipalWithMoreThanTwoDecimals() throws Exception {
+        mockMvc.perform(get("/api/loans/preview")
+                        .param("currency", "USD")
+                        .param("principal", "12000.001")
+                        .param("termMonths", "24")
+                        .with(user(EMAIL)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(loanService);
+    }
+
+    @Test
     void applyForLoanNeedsAnIdempotencyKey() throws Exception {
         mockMvc.perform(post("/api/loans")
                         .with(user(EMAIL)).with(csrf())

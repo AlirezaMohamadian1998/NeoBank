@@ -8,7 +8,7 @@ import com.neobank.neobank.customer.dto.StartSignupRequest;
 import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.NotificationDelivery;
-import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.TestContainerConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,7 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
+@Import({TestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class IpRateLimitIntegrationTest {
 
     private static final String PASSWORD = "raw-password-123";
@@ -71,7 +71,6 @@ class IpRateLimitIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        redisTemplate.delete(redisTemplate.keys("ip-rate:*"));
         email = "rate-limit-" + UUID.randomUUID() + "@example.com";
 
         signUp(mockMvc, objectMapper, mailpit, notificationDelivery, email, PASSWORD);

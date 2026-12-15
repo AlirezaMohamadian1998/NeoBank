@@ -31,7 +31,8 @@ public class CardPaymentMapper {
                 authorization.getCreatedAt(),
                 authorization.getExpiresAt(),
                 purchase == null ? null : purchase.getRequestedAmount(),
-                purchase == null ? null : purchase.getReference()
+                purchase == null ? null : purchase.getReference(),
+                authorization.isPurchaseRefunded()
         );
     }
 
@@ -53,7 +54,8 @@ public class CardPaymentMapper {
                 authorization.getCreatedAt(),
                 authorization.getExpiresAt(),
                 purchase == null ? null : purchase.getRequestedAmount(),
-                purchase == null ? null : purchase.getReference()
+                purchase == null ? null : purchase.getReference(),
+                authorization.isPurchaseRefunded()
         );
     }
 

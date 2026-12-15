@@ -14,13 +14,14 @@ import java.util.List;
 public class LoginLockoutService {
 
     // Counts the attempt and refreshes the expiry in one atomic step; once over the limit the expiry stays,
-    // so attempts during a lock don't extend it
+    // so attempts during a lock don't extend it. Returns 0 while allowed, else the lock's remaining seconds.
     private static final RedisScript<Long> COUNT_ATTEMPT = RedisScript.of("""
             local attempts = redis.call('INCR', KEYS[1])
             if attempts <= tonumber(ARGV[1]) then
                 redis.call('EXPIRE', KEYS[1], ARGV[2])
+                return 0
             end
-            return attempts
+            return math.max(redis.call('TTL', KEYS[1]), 1)
             """, Long.class);
 
     private final StringRedisTemplate redisTemplate;
@@ -32,7 +33,7 @@ public class LoginLockoutService {
     // Counted before the password is checked, so parallel requests can't all slip in under the limit.
     // Keyed by customer id: the email collation ignores case, so many spellings reach one account.
     // Unknown emails get no key, so made-up emails can't fill Redis.
-    public boolean tryReserveAttempt(String email) {
+    public long secondsUntilAllowed(String email) {
         return customerRepository.findByEmail(email)
                 .map(customer -> redisTemplate.execute(
                         COUNT_ATTEMPT,
@@ -40,8 +41,7 @@ public class LoginLockoutService {
                         String.valueOf(properties.maxFailedAttempts()),
                         String.valueOf(properties.lockDuration().toSeconds())
                 ))
-                .map(attempts -> attempts <= properties.maxFailedAttempts())
-                .orElse(true);
+                .orElse(0L);
     }
 
     public void clearAttempts(String email) {

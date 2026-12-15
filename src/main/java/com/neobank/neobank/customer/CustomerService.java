@@ -95,8 +95,9 @@ public class CustomerService {
         Customer customer = customerRepository.findByEmail(email)
                 .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
 
-        if (!loginLockoutService.tryReserveAttempt(email)) {
-            throw new TooManyPasswordAttemptsException("Too many failed password attempts, try again later");
+        long secondsUntilAllowed = loginLockoutService.secondsUntilAllowed(email);
+        if (secondsUntilAllowed > 0) {
+            throw new TooManyPasswordAttemptsException("Too many failed password attempts, try again later", secondsUntilAllowed);
         }
         if (!passwordEncoder.matches(request.currentPassword(), customer.getPasswordHash())) {
             throw new IncorrectCurrentPasswordException("Current password is incorrect");

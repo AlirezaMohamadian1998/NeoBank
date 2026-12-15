@@ -1,7 +1,7 @@
 package com.neobank.neobank.outbox;
 
 import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
-import com.neobank.neobank.shared.PostgresTestContainerConfiguration;
+import com.neobank.neobank.shared.TestContainerConfiguration;
 import org.apache.kafka.clients.admin.TopicDescription;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.test.context.ActiveProfiles;
@@ -27,13 +28,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @ActiveProfiles("integration")
-@Import({PostgresTestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
+@Import({TestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
 class OutboxPublisherIntegrationTest {
 
     @Autowired
@@ -62,6 +64,9 @@ class OutboxPublisherIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private OutboxProperties outboxProperties;
 
     private String aggregateId;
 
@@ -104,6 +109,44 @@ class OutboxPublisherIntegrationTest {
 
         assertThat(consumeFor(AggregateType.TRANSFER, 2)).extracting(this::n).containsExactly(1, 2);
         assertThat(outboxEventRepository.findAll()).allSatisfy(event -> assertThat(event.getPublishedAt()).isNotNull());
+    }
+
+    @Test
+    void aFailedSendLeavesTheBatchUnpublishedAndTheNextRunSendsIt() {
+        recordTransferEvent(1);
+        // Over Kafka's 1 MB record limit, so this send fails
+        transactionTemplate.executeWithoutResult(status ->
+                outboxService.record(AggregateType.TRANSFER, aggregateId, "TestEvent", 1, Map.of("n", 2, "pad", "x".repeat(1_100_000))));
+        recordTransferEvent(3);
+
+        assertThatThrownBy(outboxPublisher::publishPendingEvents).isInstanceOf(KafkaException.class);
+        assertThat(outboxEventRepository.findAll()).allSatisfy(event -> assertThat(event.getPublishedAt()).isNull());
+
+        jdbcTemplate.update("UPDATE outbox_events SET payload = '{\"n\": 2}'::jsonb WHERE payload ? 'pad'");
+        outboxPublisher.publishPendingEvents();
+
+        assertThat(outboxEventRepository.findAll()).allSatisfy(event -> assertThat(event.getPublishedAt()).isNotNull());
+        // Event 1 went out before the failed send, so it goes out again: consumers skip the duplicate
+        assertThat(consumeFor(AggregateType.TRANSFER, 4)).extracting(this::n).containsExactly(1, 1, 2, 3);
+    }
+
+    @Test
+    void moreEventsThanOneBatchGoOutOverSeveralRunsInOrder() {
+        int batchSize = outboxProperties.publishBatchSize();
+        transactionTemplate.executeWithoutResult(status -> {
+            for (int n = 1; n <= batchSize + 1; n++) {
+                outboxService.record(AggregateType.TRANSFER, aggregateId, "TestEvent", 1, Map.of("n", n));
+            }
+        });
+
+        outboxPublisher.publishPendingEvents();
+        assertThat(outboxEventRepository.findAll()).filteredOn(event -> event.getPublishedAt() == null).hasSize(1);
+
+        outboxPublisher.publishPendingEvents();
+        assertThat(outboxEventRepository.findAll()).allSatisfy(event -> assertThat(event.getPublishedAt()).isNotNull());
+
+        assertThat(consumeFor(AggregateType.TRANSFER, batchSize + 1)).extracting(this::n)
+                .containsExactlyElementsOf(IntStream.rangeClosed(1, batchSize + 1).boxed().toList());
     }
 
     @Test

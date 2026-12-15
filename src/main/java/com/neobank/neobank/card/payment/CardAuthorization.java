@@ -181,6 +181,11 @@ public class CardAuthorization extends BaseEntity {
         return !now.isBefore(expiresAt);
     }
 
+    // Only the Purchase can be refunded; the authorization stays CAPTURED
+    public boolean isPurchaseRefunded() {
+        return purchaseTransaction != null && purchaseTransaction.getStatus() == TransactionStatus.REFUNDED;
+    }
+
     private void ensureAuthorized() {
         if(status != CardAuthorizationStatus.AUTHORIZED) {
             throw new InvalidCardAuthorizationStatusException(

@@ -157,6 +157,7 @@ public class CardAuthorizationService {
             String accountNumber,
             EntryDirection direction,
             CardAuthorizationStatus status,
+            Boolean purchaseRefunded,
             String customerEmail,
             Pageable pageable
     ) {
@@ -179,6 +180,7 @@ public class CardAuthorizationService {
                         outgoing,
                         incoming,
                         status,
+                        purchaseRefunded,
                         newestFirst(pageable)
                 )
                 // a payment with an own card into an own account matches both sides; it is outgoing unless only incoming was asked for

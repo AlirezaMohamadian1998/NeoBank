@@ -168,7 +168,7 @@ Requests that need an `Idempotency-Key` show it as a header field; any 32 lowerc
 | Area | Endpoint examples |
 |---|---|
 | Customers | `POST /api/customers`, `POST /api/customers/signup-completion`, `GET /api/customers/me`, `PUT /api/customers/me/password` |
-| Authentication | `GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/token`, `POST /api/auth/password-reset-requests`, `POST /api/auth/password-reset` |
+| Authentication | `GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/token`, `POST /api/auth/password-reset-requests`, `POST /api/auth/password-reset`, `GET /api/auth/sessions`, `DELETE /api/auth/sessions`, `DELETE /api/auth/sessions/{id}` |
 | Accounts | `POST /api/accounts`, `GET /api/accounts`, `GET /api/accounts/{accountNumber}` |
 | Account lifecycle | `POST /api/accounts/{accountNumber}/freeze`, `POST .../unfreeze`, `POST .../close` |
 | Deposits | `POST /api/accounts/{accountNumber}/deposits` |
@@ -196,6 +196,8 @@ Protected endpoints require a session cookie or a bearer token; see [Authenticat
 
 List endpoints are paginated with `page` and `size`. A `size` above 100 is capped at 100.
 
+`503 Service Unavailable` means try again later. When the same `Idempotency-Key` is still being processed, another payment on the same card is being processed, or a database conflict outlasted the retries, it comes with `Retry-After: 1`; send the same request again with the same key. When the FX rate provider can't give current rates, it comes without the header.
+
 Every row in a transaction list includes the `transactionReference` of the movement it belongs to. `GET /api/transactions/{transactionReference}` opens its detail, and merchants use it as the `purchaseReference` when refunding. Refund rows, on both the cardholder's and the merchant's side, carry the `purchaseReference` of the purchase they reverse.
 
 ### Authentication
@@ -204,7 +206,7 @@ There are two ways to log in, each with its own Spring Security filter chain (se
 
 - **Web app: cookie session.** `POST /api/auth/login` with `email` and `password` returns `204 No Content` and a `NEOBANK_SESSION` cookie (HttpOnly, Secure, SameSite=Lax). The session lives in Redis and ends after 15 minutes without a request, or at `POST /api/auth/logout`, which returns `204`. Logging in replaces any earlier session and CSRF token. A customer can have up to five sessions at once (see [Sessions](#sessions)).
 - **API clients (Postman, scripts): bearer token.** `POST /api/auth/token` with the same body returns a JWT (`accessToken`, `tokenType`, `expiresIn`). Send it as `Authorization: Bearer <token>`. It expires after 15 minutes. Only a password change ends it earlier.
-- A request with an `Authorization: Bearer` header goes to the token chain, which is stateless and needs no CSRF token. Every other request, including signup, password resets, and login, goes to the session chain.
+- A request with an `Authorization: Bearer` header goes to the token chain, which is stateless and needs no CSRF token. `POST /api/auth/token` goes to the token chain too, so it needs no CSRF token. Every other request, including signup, password resets, and session login, goes to the session chain.
 - On the session chain, every `POST`, `PUT`, `PATCH`, and `DELETE` needs a CSRF token. `GET /api/auth/csrf` returns `204` and sets an `XSRF-TOKEN` cookie; send its value back in the `X-XSRF-TOKEN` header. Without it the request gets `403 Forbidden`.
 - Without a valid session or token, a protected endpoint returns `401 Unauthorized`.
 
@@ -215,14 +217,14 @@ With Postman: call `GET /api/auth/csrf` once and sign up with the `X-XSRF-TOKEN`
 Signup is email first (see [ADR 0003](docs/adr/0003-email-first-signup.md)):
 
 1. `POST /api/customers` with `email` returns `202 Accepted` with no body, whatever the email. A new address gets a "Finish signing up" email with a link to `{FRONTEND_BASE_URL}/signup/complete?token=...`. An address that is already a customer gets a "Someone tried to sign up with your email" notice instead, so the answer never reveals who is a customer.
-2. The web app posts the token from the link to `POST /api/customers/signup-completion` with `token`, `password` (12 to 128 characters), and `fullName` (letters in any script, spaces, apostrophes, hyphens, and dots; up to 120 characters). It returns `201 Created` with the customer. The customer then logs in as usual; completing signup doesn't log in.
+2. The web app posts the token from the link to `POST /api/customers/signup-completion` with `token`, `password` (12 to 128 characters), and `fullName` (letters in any script, spaces, apostrophes, hyphens, and dots, where a dot must be followed by a space or end the name; up to 120 characters). It returns `201 Created` with the customer. The customer then logs in as usual; completing signup doesn't log in.
 
 - The email comes from the link, never from the request, so only whoever reads that inbox can finish the signup. Until then no customer exists.
 - A link works once and for 24 hours (`signup.link-ttl`). An unknown, used, or expired link gets `400 Bad Request` (`Invalid signup link`); a request that fails validation leaves the link usable.
 - Asking again sends a new link; every unused link keeps working until one of them completes the signup, after which the others get `409 Conflict`.
 - Emails are trimmed and lowercased with a locale-independent rule, so a Turkish system locale doesn't turn `I` into a dotless `ı`.
 - The request only records the signup in the outbox, so the answer and how long it takes are the same for every email. The email is sent in the background and retried if sending fails.
-- The full name appears in other customers' emails, so it can't contain line breaks, digits, links, or markup.
+- The full name appears in other customers' emails, so it can't contain line breaks, digits, links, or markup. A dot followed by a letter is refused too, so a name like `neobank.com` can't turn into a link in a mail client; `J. R. Smith` and `Martin Luther King Jr.` are fine. Names stored before this rule stay as they are.
 
 #### Failed logins
 
@@ -253,7 +255,7 @@ Signup is email first (see [ADR 0003](docs/adr/0003-email-first-signup.md)):
 `PUT /api/customers/me/password` with `currentPassword` and `newPassword` returns `204`.
 
 - The new password follows the signup rules (12 to 128 characters) and must differ from the current one, otherwise `400`.
-- A wrong current password gets `400` and counts as a failed login, so a stolen session can't be used to guess the password. Once the account is locked, the change gets `429 Too Many Requests` even with the right password; the customer stays signed in.
+- A wrong current password gets `400` and counts as a failed login, so a stolen session can't be used to guess the password. Once the account is locked, the change gets `429 Too Many Requests` even with the right password, with a `Retry-After` header (seconds until the lock ends); the customer stays signed in. Login sends no such header, so it can't reveal which emails are customers, but here the caller is already signed in.
 - A successful change resets the failed-login count, ends every other session, and moves the current session to a new id. From a bearer request it ends every session.
 - Bearer tokens issued before the change stop working at once, including the token that made the change; a bearer client asks for a new token with the new password.
 - How it works: each customer has a password version in the database, raised in the same transaction as every change. A session and a token carry the version from their login, and a request whose version is behind gets `401` (the session is ended). Logins read the version before checking the password, so a login racing a change ends up behind too. Sessions and tokens from before versions existed count as version 0.
@@ -328,7 +330,7 @@ New cards start as `INACTIVE`. `PATCH /api/debit-cards/{cardReference}/status/{s
 - Expired cards can only be closed.
 - A card can't go back to `INACTIVE`.
 - `GET /api/debit-cards` and `GET /api/credit-cards` list cards of every status, or only those given in `status`, which can be repeated: `?status=FROZEN&status=INACTIVE`.
-- Other changes are rejected with `409 Conflict`.
+- Other changes are rejected with `409 Conflict`. Asking for `INACTIVE` is rejected with `400 Bad Request`.
 
 A debit card is funded by a current account; a savings account is rejected with `400 Bad Request` (`Invalid funding account`).
 
@@ -342,10 +344,11 @@ A card payment has two steps. An **authorization** holds the money on the card's
 - A card can't pay into its own linked account.
 - Cross-currency payments use the current rates at the time of the authorization, without a rate lock. The capture uses the same rates, whenever it happens.
 - An authorization is checked against what the card's linked account can still spend (the available balance of a debit card's account, the available credit of a credit card) and then against the card's spending limits. The daily spend counts at authorization and isn't given back by a release or expiry.
-- `GET /api/card-authorizations` lists the customer's authorizations on both sides, newest first, with optional `accountNumber`, `direction`, and `status` filters:
+- `GET /api/card-authorizations` lists the customer's authorizations on both sides, newest first, with optional `accountNumber`, `direction`, `status`, and `purchaseRefunded` filters:
   - `DEBIT` rows are outgoing, paid with one of their cards. They show the `heldAmount`, the card, and the linked account.
   - `CREDIT` rows are incoming, paid into one of their accounts with someone else's card. They show the `merchantAccountNumber` the payment went to, the amount, the card's last four digits, the times, and once captured the `capturedAmount` and `purchaseReference`, but not the payer's account or held amount.
   - A payment with their own card into their own account is listed once, as outgoing, without a `direction` filter. With `direction=CREDIT` it is listed as incoming, shown like any other `CREDIT` row.
+  - Every row has `purchaseRefunded`: `true` once the captured Purchase was refunded. The authorization itself stays `CAPTURED`, since only the Purchase is refunded. `purchaseRefunded=true` keeps only those rows, `purchaseRefunded=false` keeps all others, including authorizations not captured yet, and without it both are listed. So `direction=CREDIT&status=CAPTURED&purchaseRefunded=false` lists the sales a merchant can still refund.
   - `accountNumber` keeps one of their current, savings, or credit accounts: payments with the cards on it, and payments into it. Each row is then shown from that account's side, so a payment with their own card into their own shop account is `CREDIT` under the shop account. Another customer's account, or an unknown one, gives `404 Not Found`.
 
 #### Capture and release
@@ -642,7 +645,7 @@ On February 15 the job pays the period Jan 15 – Feb 15:
 | Endpoint | Lists | Filters |
 |---|---|---|
 | `GET /api/transactions` | The customer's current and savings accounts, or one of them: deposits, withdrawals, transfers, debit card purchases and refunds, credit card repayments and payouts, loan payouts, repayments, and payoffs, savings interest, and account closing payouts | `accountNumber`, `type`, `direction`, `requestedCurrency`, `dateFrom`/`dateTo`, `appliedMin`/`appliedMax` |
-| `GET /api/credit-cards/{cardReference}/transactions` | The whole credit account, for any period including the open cycle: purchases, refunds, repayments, payouts, and interest | `type`, `dateFrom`/`dateTo` |
+| `GET /api/credit-cards/{cardReference}/transactions` | The whole credit account, for any period including the open cycle: purchases, refunds, repayments, payouts, interest, late fees, and the repayment or payout that closes the account | `type`, `dateFrom`/`dateTo` |
 | `GET /api/cards/{cardReference}/transactions` | Purchases and refunds made with one card, debit or credit. Other cards on the same account and other movements are left out | `dateFrom`/`dateTo` |
 | `GET /api/credit-cards/{cardReference}/statements/{statementReference}/lines` | One closed statement, see [Credit card statements](#credit-card-statements) | none |
 
@@ -750,5 +753,7 @@ The test suite includes domain and service tests, controller tests, REST-client 
 ```bash
 bash mvnw test
 ```
+
+PostgreSQL, Redis, and Mailpit start once per test run and are shared by every Spring test context: each context gets its own empty database, and Redis is emptied before every test. Kafka still starts once per context.
 
 GitHub Actions runs `./mvnw -B verify`, Testcontainers included, on every pull request and every push to `main`.

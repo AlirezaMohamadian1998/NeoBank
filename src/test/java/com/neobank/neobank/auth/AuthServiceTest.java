@@ -60,8 +60,8 @@ class AuthServiceTest {
         given(passwordVersionService.currentVersion("customer@example.com"))
                 .willReturn(3L);
 
-        given(loginLockoutService.tryReserveAttempt("customer@example.com"))
-                .willReturn(true);
+        given(loginLockoutService.secondsUntilAllowed("customer@example.com"))
+                .willReturn(0L);
 
         given(authenticationManager.authenticate(any(Authentication.class)))
                 .willReturn(authentication);
@@ -104,8 +104,8 @@ class AuthServiceTest {
     void issueTokenDoesNotGenerateTokenWhenCredentialsAreInvalid() {
         LoginRequest request = new LoginRequest(" customer@example.com  ", "  raw-password  ");
 
-        given(loginLockoutService.tryReserveAttempt("customer@example.com"))
-                .willReturn(true);
+        given(loginLockoutService.secondsUntilAllowed("customer@example.com"))
+                .willReturn(0L);
 
         given(authenticationManager.authenticate(any(Authentication.class)))
                 .willThrow(BadCredentialsException.class);
@@ -122,8 +122,8 @@ class AuthServiceTest {
     void lockedAccountIsRejectedWithoutCheckingThePassword() {
         LoginRequest request = new LoginRequest("customer@example.com", "raw-password");
 
-        given(loginLockoutService.tryReserveAttempt("customer@example.com"))
-                .willReturn(false);
+        given(loginLockoutService.secondsUntilAllowed("customer@example.com"))
+                .willReturn(900L);
 
         assertThatThrownBy(() -> authService.authenticate(request))
                 .isInstanceOf(LockedException.class);

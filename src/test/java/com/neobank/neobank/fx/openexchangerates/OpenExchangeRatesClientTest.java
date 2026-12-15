@@ -16,8 +16,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
 
+import java.net.SocketTimeoutException;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,6 +28,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -43,6 +46,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 class OpenExchangeRatesClientTest {
 
     private static final long PROVIDER_TIMESTAMP = 1_787_731_200L;
+
+    private static final String LATEST_URL = "https://openexchangerates.test/api/latest.json?app_id=test-app-id&symbols=USD,EUR,GBP,TRY";
 
     private final OpenExchangeRatesClient client;
     private final MockRestServiceServer server;
@@ -133,6 +138,59 @@ class OpenExchangeRatesClientTest {
                 .isInstanceOf(FxProviderUnavailableException.class)
                 .hasMessage("Open Exchange Rates request failed")
                 .hasCauseInstanceOf(RestClientException.class);
+    }
+
+    @Test
+    void fetchLatestRatesTranslatesAnErrorWithANonJsonBody() {
+        server.expect(requestTo(LATEST_URL))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE).contentType(MediaType.TEXT_HTML).body("<html>Down</html>"));
+
+        assertThatThrownBy(() -> client.fetchLatestRates())
+                .isInstanceOf(FxProviderUnavailableException.class)
+                .hasMessage("Open Exchange Rates returned an error response");
+    }
+
+    @Test
+    void fetchLatestRatesTranslatesAnErrorWithANullBody() {
+        server.expect(requestTo(LATEST_URL))
+                .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR).contentType(MediaType.APPLICATION_JSON).body("null"));
+
+        assertThatThrownBy(() -> client.fetchLatestRates())
+                .isInstanceOf(FxProviderUnavailableException.class)
+                .hasMessage("Open Exchange Rates returned an empty error response");
+    }
+
+    @Test
+    void fetchLatestRatesRejectsAnEmptySuccessfulResponse() {
+        server.expect(requestTo(LATEST_URL))
+                .andRespond(withSuccess());
+
+        assertThatThrownBy(() -> client.fetchLatestRates())
+                .isInstanceOf(FxProviderUnavailableException.class)
+                .hasMessage("Open Exchange Rates returned an empty response");
+    }
+
+    @Test
+    void fetchLatestRatesTranslatesAnIoFailure() {
+        server.expect(requestTo(LATEST_URL))
+                .andRespond(withException(new SocketTimeoutException("Read timed out")));
+
+        assertThatThrownBy(() -> client.fetchLatestRates())
+                .isInstanceOf(FxProviderUnavailableException.class)
+                .hasMessage("Open Exchange Rates request failed")
+                .hasCauseInstanceOf(ResourceAccessException.class);
+    }
+
+    @Test
+    void fetchLatestRatesRejectsAResponseWithoutRates() {
+        server.expect(requestTo(LATEST_URL))
+                .andRespond(withSuccess("""
+                        {"timestamp": %d, "base": "USD"}
+                        """.formatted(PROVIDER_TIMESTAMP), MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.fetchLatestRates())
+                .isInstanceOf(FxProviderUnavailableException.class)
+                .hasMessage("Provider response is missing rates");
     }
 
     private String successfulResponse() {
