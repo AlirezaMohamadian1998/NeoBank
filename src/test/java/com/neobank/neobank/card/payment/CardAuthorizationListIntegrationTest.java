@@ -3,6 +3,7 @@ package com.neobank.neobank.card.payment;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
+import com.neobank.neobank.card.payment.dto.CardCaptureResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.card.support.TestCardLimits;
@@ -42,6 +43,8 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
 
     private String captured;
 
+    private String capturedPurchase;
+
     private String released;
 
     private String authorized;
@@ -57,8 +60,12 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
         savedMerchantAccount(MERCHANT_EMAIL, MERCHANT_ACCOUNT_NUMBER, "3".repeat(32), CurrencyCode.TRY);
 
         captured = authorize(MERCHANT_ACCOUNT_NUMBER, "300.00", "1".repeat(32));
-        capture(MERCHANT_ACCOUNT_NUMBER, captured, "250.00", "a".repeat(32), MERCHANT_EMAIL)
-                .andExpect(status().isCreated());
+        String captureBody = capture(MERCHANT_ACCOUNT_NUMBER, captured, "250.00", "a".repeat(32), MERCHANT_EMAIL)
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        capturedPurchase = objectMapper.readValue(captureBody, CardCaptureResponse.class).purchaseReference();
 
         mutableClock.advance(Duration.ofHours(1));
         released = authorize(MERCHANT_ACCOUNT_NUMBER, "200.00", "2".repeat(32));
@@ -75,7 +82,7 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void cardholderSeesOutgoingAuthorizationsNewestFirstWithTheHeldAmount() throws Exception {
-        list(customer.getEmail(), null, null)
+        list(customer.getEmail(), null, null, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(3))
                 .andExpect(jsonPath("$.content[0].authorizationReference").value(authorized))
@@ -95,7 +102,7 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void merchantSeesIncomingAuthorizationsWithoutTheCustomersDetails() throws Exception {
-        list(MERCHANT_EMAIL, null, null)
+        list(MERCHANT_EMAIL, null, null, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(3))
                 .andExpect(jsonPath("$.content[0].authorizationReference").value(authorized))
@@ -114,27 +121,84 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void directionFilterKeepsOnlyOneSide() throws Exception {
-        list(customer.getEmail(), "CREDIT", null)
+        list(customer.getEmail(), "CREDIT", null, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(0));
 
-        list(MERCHANT_EMAIL, "DEBIT", null)
+        list(MERCHANT_EMAIL, "DEBIT", null, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(0));
 
-        list(MERCHANT_EMAIL, "CREDIT", null)
+        list(MERCHANT_EMAIL, "CREDIT", null, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(3));
     }
 
     @Test
     void statusFilterKeepsOnlyThatStatus() throws Exception {
-        list(MERCHANT_EMAIL, null, "AUTHORIZED")
+        list(MERCHANT_EMAIL, null, "AUTHORIZED", null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].authorizationReference").value(authorized));
 
-        list(customer.getEmail(), null, "CAPTURED")
+        list(customer.getEmail(), null, "CAPTURED", null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].authorizationReference").value(captured));
+    }
+
+    @Test
+    void aPurchaseIsMarkedRefundedOnBothSidesOnlyAfterItsRefund() throws Exception {
+        list(MERCHANT_EMAIL, null, null, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[2].authorizationReference").value(captured))
+                .andExpect(jsonPath("$.content[2].purchaseRefunded").value(false));
+
+        refund(MERCHANT_ACCOUNT_NUMBER, capturedPurchase, "b".repeat(32), MERCHANT_EMAIL)
+                .andExpect(status().isCreated());
+
+        list(MERCHANT_EMAIL, null, null, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].purchaseRefunded").value(false))
+                .andExpect(jsonPath("$.content[1].purchaseRefunded").value(false))
+                .andExpect(jsonPath("$.content[2].authorizationReference").value(captured))
+                .andExpect(jsonPath("$.content[2].status").value("CAPTURED"))
+                .andExpect(jsonPath("$.content[2].purchaseRefunded").value(true));
+
+        list(customer.getEmail(), null, null, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[2].authorizationReference").value(captured))
+                .andExpect(jsonPath("$.content[2].purchaseRefunded").value(true));
+    }
+
+    @Test
+    void purchaseRefundedFilterSplitsRefundedPurchasesFromTheRest() throws Exception {
+        refund(MERCHANT_ACCOUNT_NUMBER, capturedPurchase, "b".repeat(32), MERCHANT_EMAIL)
+                .andExpect(status().isCreated());
+        capture(MERCHANT_ACCOUNT_NUMBER, authorized, "100.00", "c".repeat(32), MERCHANT_EMAIL)
+                .andExpect(status().isCreated());
+
+        list(MERCHANT_EMAIL, null, null, "true")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].authorizationReference").value(captured));
+
+        list(MERCHANT_EMAIL, null, null, "false")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].authorizationReference").value(authorized))
+                .andExpect(jsonPath("$.content[1].authorizationReference").value(released));
+
+        list(MERCHANT_EMAIL, null, null, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(3));
+
+        list(MERCHANT_EMAIL, "CREDIT", "CAPTURED", "false")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].authorizationReference").value(authorized));
+
+        list(customer.getEmail(), "DEBIT", null, "true")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].authorizationReference").value(captured));
@@ -147,13 +211,13 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
 
         String own = authorize("55".repeat(7), "50.00", "4".repeat(32));
 
-        list(customer.getEmail(), null, null)
+        list(customer.getEmail(), null, null, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(4))
                 .andExpect(jsonPath("$.content[0].authorizationReference").value(own))
                 .andExpect(jsonPath("$.content[0].direction").value("DEBIT"));
 
-        list(customer.getEmail(), "CREDIT", null)
+        list(customer.getEmail(), "CREDIT", null, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].authorizationReference").value(own))
@@ -163,7 +227,7 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.content[0].heldAmount").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.content[0].cardReference").doesNotHaveJsonPath());
 
-        list(customer.getEmail(), "DEBIT", null)
+        list(customer.getEmail(), "DEBIT", null, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(4))
                 .andExpect(jsonPath("$.content[0].authorizationReference").value(own))
@@ -215,7 +279,7 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.content[0].direction").value("DEBIT"))
                 .andExpect(jsonPath("$.content[0].linkedAccountNumber").value(creditCard.creditAccountNumber()));
 
-        list(customer.getEmail(), "DEBIT", null)
+        list(customer.getEmail(), "DEBIT", null, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(4));
     }
@@ -237,7 +301,7 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
     void customerWithoutCardsOrPaymentsSeesAnEmptyList() throws Exception {
         customerRepository.save(Customer.createNew("nobody@example.com", "{bcrypt}x", "No Body"));
 
-        list("nobody@example.com", null, null)
+        list("nobody@example.com", null, null, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.totalElements").value(0));
     }
@@ -253,10 +317,10 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void unknownFilterValuesAreRejected() throws Exception {
-        list(customer.getEmail(), null, "PENDING")
+        list(customer.getEmail(), null, "PENDING", null)
                 .andExpect(status().isBadRequest());
 
-        list(customer.getEmail(), "IN", null)
+        list(customer.getEmail(), "IN", null, null)
                 .andExpect(status().isBadRequest());
     }
 
@@ -271,7 +335,7 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
                 .with(user(email)));
     }
 
-    private ResultActions list(String email, String direction, String status) throws Exception {
+    private ResultActions list(String email, String direction, String status, String purchaseRefunded) throws Exception {
         var request = get("/api/card-authorizations").with(user(email));
 
         if(direction != null) {
@@ -280,6 +344,10 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
 
         if(status != null) {
             request.param("status", status);
+        }
+
+        if(purchaseRefunded != null) {
+            request.param("purchaseRefunded", purchaseRefunded);
         }
 
         return mockMvc.perform(request);

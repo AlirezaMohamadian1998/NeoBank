@@ -88,7 +88,8 @@ class CardControllerTest {
                 Instant.parse("2026-09-23T12:00:00Z"),
                 Instant.parse("2026-09-30T12:00:00Z"),
                 null,
-                null
+                null,
+                false
         );
 
         given(cardPaymentService.authorizePayment(cardReference, request, idempotencyKey, email))
@@ -143,7 +144,8 @@ class CardControllerTest {
                 Instant.parse("2026-09-23T12:00:00Z"),
                 Instant.parse("2026-09-30T12:00:00Z"),
                 request.amount(),
-                "7".repeat(32)
+                "7".repeat(32),
+                false
         );
 
         given(cardPaymentService.authorizePayment(cardReference, request, idempotencyKey, email))

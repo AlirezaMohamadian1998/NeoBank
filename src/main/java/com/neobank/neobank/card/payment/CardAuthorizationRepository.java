@@ -33,7 +33,13 @@ public interface CardAuthorizationRepository extends JpaRepository<CardAuthoriza
     @Query("""
             select a
             from CardAuthorization a
+            left join a.purchaseTransaction p
             where (:status is null or a.status = :status)
+              and (
+                    :purchaseRefunded is null
+                 or (:purchaseRefunded = true and p.status = com.neobank.neobank.transaction.TransactionStatus.REFUNDED)
+                 or (:purchaseRefunded = false and (p is null or p.status <> com.neobank.neobank.transaction.TransactionStatus.REFUNDED))
+              )
               and (
                     (:outgoing = true and a.card.id in :cardIds)
                  or (:incoming = true and a.merchantLedgerAccount.id in :ledgerIds)
@@ -45,6 +51,7 @@ public interface CardAuthorizationRepository extends JpaRepository<CardAuthoriza
             @Param("outgoing") boolean outgoing,
             @Param("incoming") boolean incoming,
             @Param("status") CardAuthorizationStatus status,
+            @Param("purchaseRefunded") Boolean purchaseRefunded,
             Pageable pageable
     );
 

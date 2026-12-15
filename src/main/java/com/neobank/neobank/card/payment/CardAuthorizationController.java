@@ -79,12 +79,20 @@ public class CardAuthorizationController {
             @Pattern(regexp = "\\d{14}", message = "Account number must be exactly 14 digits")
             String accountNumber,
 
-            @Parameter(description = "`DEBIT`: made with the customer's cards. `CREDIT`: to the customer as a merchant.") @RequestParam(required = false) EntryDirection direction,
-            @Parameter(description = "Only Authorizations with this status.") @RequestParam(required = false) CardAuthorizationStatus status,
+            @Parameter(description = "`DEBIT`: made with the customer's cards. `CREDIT`: to the customer as a merchant.")
+            @RequestParam(required = false) EntryDirection direction,
+
+            @Parameter(description = "Only Authorizations with this status.") @RequestParam(required = false)
+            CardAuthorizationStatus status,
+
+            @Parameter(description = "`true`: only those whose Purchase was refunded. `false`: all others, including those not captured yet. Without it, both.")
+            @RequestParam(required = false)
+            Boolean purchaseRefunded,
+
             Principal principal,
             Pageable pageable
     ) {
-        return new PagedModel<>(cardAuthorizationService.getAuthorizations(accountNumber, direction, status, principal.getName(), pageable));
+        return new PagedModel<>(cardAuthorizationService.getAuthorizations(accountNumber, direction, status, purchaseRefunded, principal.getName(), pageable));
     }
 
     @Operation(

@@ -12,9 +12,11 @@ import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.CurrencyContext;
 import com.neobank.neobank.transaction.FxInfo;
 import com.neobank.neobank.transaction.FxRate;
+import com.neobank.neobank.transaction.TransactionStatus;
 import com.neobank.neobank.transaction.TransactionType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -203,6 +205,29 @@ class CardAuthorizationTest {
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(fundingAccount.getAvailableBalance()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void purchaseIsNotRefundedBeforeCaptureOrWhileTheCapturedPurchaseStands() {
+        CardAuthorization authorization = authorize("80.00");
+
+        assertThat(authorization.isPurchaseRefunded()).isFalse();
+
+        authorization.capture(purchase("80.00", CurrencyCode.TRY), NOW);
+
+        assertThat(authorization.isPurchaseRefunded()).isFalse();
+    }
+
+    @Test
+    void purchaseIsRefundedOnceItsTransactionIsRefundedWhileTheAuthorizationStaysCaptured() {
+        CardAuthorization authorization = authorize("80.00");
+        BankTransaction purchase = purchase("80.00", CurrencyCode.TRY);
+        authorization.capture(purchase, NOW);
+
+        ReflectionTestUtils.setField(purchase, "status", TransactionStatus.REFUNDED);
+
+        assertThat(authorization.isPurchaseRefunded()).isTrue();
+        assertThat(authorization.getStatus()).isEqualTo(CardAuthorizationStatus.CAPTURED);
     }
 
     private FxInfo usdToTryRates(String tryPerUsd) {
