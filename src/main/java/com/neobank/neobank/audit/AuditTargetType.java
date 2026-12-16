@@ -8,7 +8,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
         + "- `ACCOUNT`: an account; the reference is its 14-digit number.\n"
         + "- `DEBIT_CARD`, `CREDIT_CARD`: a card; the reference is the card's reference.\n"
         + "- `LOAN`: a Loan; the reference is the Loan's reference.\n"
-        + "- `CREDIT_STATEMENT`, `LOAN_INSTALLMENT`, `TRANSACTION`: listed by an Admin, without a reference.")
+        + "- `CREDIT_STATEMENT`: a credit card statement; the reference is the statement's reference.\n"
+        + "- `LOAN_INSTALLMENT`: a Loan's Installments, listed by an Admin, without a reference.\n"
+        + "- `TRANSACTION`: a transaction; the reference is the transaction's reference.\n"
+        + "- `INTERNAL_ACCOUNT`: the bank's own accounts, or one account's postings, read by an Admin, without a reference.\n"
+        + "- `MONEY_SUMMARY`: the bank's money summary, read by an Admin, without a reference.")
 public enum AuditTargetType {
     SESSION,
     CUSTOMER,
@@ -18,5 +22,7 @@ public enum AuditTargetType {
     CREDIT_STATEMENT,
     LOAN,
     LOAN_INSTALLMENT,
-    TRANSACTION
+    TRANSACTION,
+    INTERNAL_ACCOUNT,
+    MONEY_SUMMARY
 }

@@ -1,10 +1,13 @@
 package com.neobank.neobank.admin;
 
 import com.neobank.neobank.account.AccountRepository;
-import com.neobank.neobank.admin.dto.LedgerEntryResponse;
 import com.neobank.neobank.admin.dto.BankTransactionFilter;
 import com.neobank.neobank.admin.dto.BankTransactionResponse;
 import com.neobank.neobank.admin.dto.BankTransactionSummaryResponse;
+import com.neobank.neobank.admin.dto.InternalAccountEntryResponse;
+import com.neobank.neobank.admin.dto.InternalAccountResponse;
+import com.neobank.neobank.admin.dto.LedgerEntryResponse;
+import com.neobank.neobank.admin.dto.MoneySummaryResponse;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.audit.AuditTargetType;
@@ -12,8 +15,14 @@ import com.neobank.neobank.creditaccount.CreditAccountRepository;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.CustomerRepository;
+import com.neobank.neobank.internalaccount.InternalAccount;
+import com.neobank.neobank.internalaccount.InternalAccountPurpose;
+import com.neobank.neobank.internalaccount.InternalAccountRepository;
+import com.neobank.neobank.internalaccount.InternalPostingTotal;
+import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.BankTransactionRepository;
+import com.neobank.neobank.transaction.EntryDirection;
 import com.neobank.neobank.transaction.LedgerEntry;
 import com.neobank.neobank.transaction.LedgerEntryRepository;
 import com.neobank.neobank.transaction.detail.TransactionDetailMapper;
@@ -30,9 +39,14 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 // The bank as a whole, straight from the ledger: every transaction, the bank's own included.
@@ -50,6 +64,8 @@ public class AdminFinanceService {
     private final CreditAccountRepository creditAccountRepository;
 
     private final LedgerEntryRepository ledgerEntryRepository;
+
+    private final InternalAccountRepository internalAccountRepository;
 
     private final AuditLogService auditLogService;
 
@@ -130,6 +146,79 @@ public class AdminFinanceService {
         );
     }
 
+    @Transactional
+    public List<InternalAccountResponse> getInternalAccounts(String adminPrincipalName) {
+        List<InternalAccountResponse> internalAccounts = internalAccountRepository.findAllByOrderByPurposeAscCurrencyAsc().stream()
+                .map(internalAccount -> new InternalAccountResponse(
+                        internalAccount.getPurpose(),
+                        internalAccount.getCurrency(),
+                        internalAccount.getProjectedBalance()
+                ))
+                .toList();
+        auditLogService.recordAdminView(adminPrincipalName, null, AuditEventType.RECORDS_SEARCHED, AuditTargetType.INTERNAL_ACCOUNT, null, null);
+        return internalAccounts;
+    }
+
+    // No such account gives an empty page, the same as an account with no postings
+    @Transactional
+    public Page<InternalAccountEntryResponse> getInternalAccountEntries(
+            String adminPrincipalName,
+            InternalAccountPurpose purpose,
+            CurrencyCode currency,
+            Pageable pageable
+    ) {
+        Page<InternalAccountEntryResponse> entries = ledgerEntryRepository.findInternalAccountEntries(
+                purpose,
+                currency,
+                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by(Sort.Direction.DESC, "createdAt", "id"))
+        );
+        auditLogService.recordAdminView(
+                adminPrincipalName,
+                null,
+                AuditEventType.RECORDS_SEARCHED,
+                AuditTargetType.INTERNAL_ACCOUNT,
+                null,
+                Map.of("purpose", purpose, "currency", currency)
+        );
+        return entries;
+    }
+
+    @Transactional
+    public List<MoneySummaryResponse> getMoneySummary(String adminPrincipalName, Instant from, Instant to) {
+        Map<CurrencyCode, List<InternalPostingTotal>> totalsByCurrency = ledgerEntryRepository.sumInternalPostings(from, to).stream()
+                .collect(Collectors.groupingBy(InternalPostingTotal::currency));
+
+        // Every currency the bank holds, so one with no postings in the period still shows, as zeros
+        List<MoneySummaryResponse> summary = internalAccountRepository.findAll().stream()
+                .map(InternalAccount::getCurrency)
+                .distinct()
+                .sorted(Comparator.comparing(CurrencyCode::name))
+                .map(currency -> {
+                    List<InternalPostingTotal> totals = totalsByCurrency.getOrDefault(currency, List.of());
+                    // SETTLEMENT is an asset, so a debit is money coming in; income grows with credits and expense with debits
+                    BigDecimal interestIncome = sum(totals, InternalAccountPurpose.INTEREST_INCOME, EntryDirection.CREDIT)
+                            .subtract(sum(totals, InternalAccountPurpose.INTEREST_INCOME, EntryDirection.DEBIT));
+                    BigDecimal feeIncome = sum(totals, InternalAccountPurpose.FEE_INCOME, EntryDirection.CREDIT)
+                            .subtract(sum(totals, InternalAccountPurpose.FEE_INCOME, EntryDirection.DEBIT));
+                    BigDecimal interestExpense = sum(totals, InternalAccountPurpose.INTEREST_EXPENSE, EntryDirection.DEBIT)
+                            .subtract(sum(totals, InternalAccountPurpose.INTEREST_EXPENSE, EntryDirection.CREDIT));
+                    return new MoneySummaryResponse(
+                            currency,
+                            sum(totals, InternalAccountPurpose.SETTLEMENT, EntryDirection.DEBIT),
+                            sum(totals, InternalAccountPurpose.SETTLEMENT, EntryDirection.CREDIT),
+                            interestIncome,
+                            feeIncome,
+                            interestExpense,
+                            interestIncome.add(feeIncome).subtract(interestExpense)
+                    );
+                })
+                .toList();
+        auditLogService.recordAdminView(
+                adminPrincipalName, null, AuditEventType.RECORD_VIEWED, AuditTargetType.MONEY_SUMMARY, null, Map.of("from", from, "to", to)
+        );
+        return summary;
+    }
+
     private BankTransactionSummaryResponse toSummary(BankTransaction transaction) {
         return new BankTransactionSummaryResponse(
                 transaction.getReference(),
@@ -139,5 +228,13 @@ public class AdminFinanceService {
                 transaction.getRequestedAmount(),
                 transaction.getRequestedCurrency()
         );
+    }
+
+    private BigDecimal sum(List<InternalPostingTotal> totals, InternalAccountPurpose purpose, EntryDirection direction) {
+        return totals.stream()
+                .filter(total -> total.purpose() == purpose && total.direction() == direction)
+                .map(InternalPostingTotal::total)
+                .findFirst()
+                .orElse(BigDecimal.ZERO);
     }
 }
