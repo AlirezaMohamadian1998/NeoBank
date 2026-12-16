@@ -1,6 +1,8 @@
 package com.neobank.neobank.audit;
 
 import com.neobank.neobank.admin.AdminRepository;
+import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.customer.CustomerRepository;
 import com.neobank.neobank.auth.SessionService;
 import com.neobank.neobank.auth.dto.ForgotPasswordRequest;
 import com.neobank.neobank.auth.dto.LoginRequest;
@@ -23,6 +25,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.ObjectMapper;
 
@@ -35,6 +38,7 @@ import java.util.UUID;
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static com.neobank.neobank.support.TestFixtures.signUp;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -54,6 +58,7 @@ class AuditLogIntegrationTest {
     private static final String ADMIN_EMAIL = "admin@neobank.test";
     private static final String ADMIN_PASSWORD = "admin-password-123";
     private static final String USER_AGENT = "AuditTest/1.0";
+    private static final RequestPostProcessor ADMIN = user("admin:" + ADMIN_EMAIL).roles("ADMIN");
 
     @Autowired
     private MockMvc mockMvc;
@@ -78,6 +83,9 @@ class AuditLogIntegrationTest {
 
     @Autowired
     private AuditLogService auditLogService;
+
+    @Autowired
+    private CustomerRepository customerRepository;
 
     private String email;
 
@@ -256,6 +264,64 @@ class AuditLogIntegrationTest {
         Cookie adminSession = login(ADMIN_EMAIL, ADMIN_PASSWORD, "/api/admin/auth/login");
 
         mockMvc.perform(get("/api/customers/me/audit-events").cookie(adminSession))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void anAdminReadsACustomersEventsAndTheAdminViewsAboutThem() throws Exception {
+        login(email, PASSWORD, "/api/auth/login");
+        Customer customer = customerRepository.findByEmail(email).orElseThrow();
+        auditLogService.recordAdminView(
+                "admin:" + ADMIN_EMAIL, customer, AuditEventType.RECORD_VIEWED, AuditTargetType.CUSTOMER, customer.getCustomerReference(), null);
+
+        mockMvc.perform(get("/api/admin/audit-events").param("customerReference", customer.getCustomerReference()).with(ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].eventType").value("RECORD_VIEWED"))
+                .andExpect(jsonPath("$.content[0].adminEmail").value(ADMIN_EMAIL))
+                .andExpect(jsonPath("$.content[0].subjectCustomerReference").value(customer.getCustomerReference()))
+                .andExpect(jsonPath("$.content[0].customerReference").doesNotExist())
+                .andExpect(jsonPath("$.content[1].eventType").value("SIGN_IN"))
+                .andExpect(jsonPath("$.content[1].customerReference").value(customer.getCustomerReference()))
+                .andExpect(jsonPath("$.content[1].adminEmail").doesNotExist());
+
+        mockMvc.perform(get("/api/admin/audit-events")
+                        .param("customerReference", customer.getCustomerReference())
+                        .param("eventType", "RECORDS_SEARCHED")
+                        .param("adminEmail", ADMIN_EMAIL)
+                        .with(ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].targetType").value("AUDIT_EVENT"))
+                .andExpect(jsonPath("$.content[0].details.customerReference").value(customer.getCustomerReference()));
+    }
+
+    @Test
+    void aCustomerSeesNoneOfTheAdminOnlyFields() throws Exception {
+        Cookie session = login(email, PASSWORD, "/api/auth/login");
+
+        mockMvc.perform(get("/api/customers/me/audit-events").cookie(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].customerReference").doesNotExist())
+                .andExpect(jsonPath("$.content[0].adminEmail").doesNotExist())
+                .andExpect(jsonPath("$.content[0].subjectCustomerReference").doesNotExist());
+    }
+
+    @Test
+    void searchingForAnUnknownCustomerIsNotFoundAndRecordsNothing() throws Exception {
+        long eventsBefore = eventCount();
+
+        mockMvc.perform(get("/api/admin/audit-events").param("customerReference", "f".repeat(32)).with(ADMIN))
+                .andExpect(status().isNotFound());
+
+        assertThat(eventCount()).isEqualTo(eventsBefore);
+    }
+
+    @Test
+    void aCustomerCannotSearchTheWholeAuditLog() throws Exception {
+        Cookie session = login(email, PASSWORD, "/api/auth/login");
+
+        mockMvc.perform(get("/api/admin/audit-events").cookie(session))
                 .andExpect(status().isForbidden());
     }
 

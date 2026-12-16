@@ -2,15 +2,21 @@ package com.neobank.neobank.audit;
 
 import com.neobank.neobank.admin.AdminCredentials;
 import com.neobank.neobank.admin.AdminRepository;
+import com.neobank.neobank.audit.dto.AuditEventFilter;
 import com.neobank.neobank.audit.dto.AuditEventResponse;
 import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.CustomerRepository;
+import com.neobank.neobank.shared.email.EmailAddresses;
+import jakarta.persistence.criteria.Predicate;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +26,8 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -92,8 +100,61 @@ public class AuditLogService {
                         event.getTargetReference(),
                         event.getDetails() == null ? null : objectMapper.readTree(event.getDetails()),
                         event.getIp(),
-                        event.getUserAgent()
+                        event.getUserAgent(),
+                        null,
+                        null,
+                        null
                 ));
+    }
+
+    @Transactional
+    public Page<AuditEventResponse> getEvents(String adminPrincipalName, AuditEventFilter filter, Pageable pageable) {
+        Customer customer = filter.customerReference() == null ? null : customerRepository.findByCustomerReference(filter.customerReference())
+                .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
+
+        Specification<AuditEvent> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (customer != null) {
+                predicates.add(cb.or(
+                        cb.equal(cb.treat(root, CustomerAuditEvent.class).get("customer"), customer),
+                        cb.equal(cb.treat(root, AdminAuditEvent.class).get("subjectCustomer"), customer)
+                ));
+            }
+            if (filter.adminEmail() != null) {
+                predicates.add(cb.equal(cb.treat(root, AdminAuditEvent.class).get("admin").get("email"), EmailAddresses.normalize(filter.adminEmail())));
+            }
+            if (filter.eventType() != null) {
+                predicates.add(cb.equal(root.get("eventType"), filter.eventType()));
+            }
+            if (filter.dateFrom() != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("createdAt"), filter.dateFrom()));
+            }
+            if (filter.dateTo() != null) {
+                predicates.add(cb.lessThan(root.get("createdAt"), filter.dateTo()));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+
+        // Only page and size are taken from the request, so a client's sort is ignored
+        Page<AuditEventResponse> events = auditEventRepository.findAll(
+                spec,
+                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by(Sort.Direction.DESC, "createdAt", "id"))
+        ).map(event -> new AuditEventResponse(
+                event.getCreatedAt(),
+                event.getEventType(),
+                event.getTargetType(),
+                event.getTargetReference(),
+                event.getDetails() == null ? null : objectMapper.readTree(event.getDetails()),
+                event.getIp(),
+                event.getUserAgent(),
+                event instanceof CustomerAuditEvent customerEvent ? customerEvent.getCustomer().getCustomerReference() : null,
+                event instanceof AdminAuditEvent adminEvent ? adminEvent.getAdmin().getEmail() : null,
+                event instanceof AdminAuditEvent adminEvent && adminEvent.getSubjectCustomer() != null
+                        ? adminEvent.getSubjectCustomer().getCustomerReference() : null
+        ));
+
+        recordAdminView(adminPrincipalName, customer, AuditEventType.RECORDS_SEARCHED, AuditTargetType.AUDIT_EVENT, null, filter);
+        return events;
     }
 
     private void save(
