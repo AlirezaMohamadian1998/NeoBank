@@ -62,13 +62,14 @@ public class SecurityConfig {
             HttpSecurity http,
             SecurityContextRepository securityContextRepository,
             CsrfTokenRepository csrfTokenRepository,
-            PasswordVersionService passwordVersionService
+            PasswordVersionService passwordVersionService,
+            SessionService sessionService
     ) throws Exception {
 
         http
                 .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
                 .securityContext(context -> context.securityContextRepository(securityContextRepository))
-                .addFilterBefore(new PasswordVersionFilter(passwordVersionService), AuthorizationFilter.class)
+                .addFilterBefore(new PasswordVersionFilter(passwordVersionService, sessionService), AuthorizationFilter.class)
                 .formLogin(login -> login.disable())
                 .httpBasic(basic -> basic.disable())
                 .exceptionHandling(exceptions -> exceptions

@@ -16,6 +16,8 @@ import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 
@@ -24,6 +26,8 @@ import java.util.List;
 public class SessionService {
 
     static final String USER_AGENT_ATTRIBUTE = "userAgent";
+
+    static final String SIGNED_IN_AT_ATTRIBUTE = "signedInAt";
 
     private static final int MAX_USER_AGENT_LENGTH = 255;
 
@@ -34,6 +38,8 @@ public class SessionService {
     private final SecurityContextRepository securityContextRepository;
 
     private final CsrfTokenRepository csrfTokenRepository;
+
+    private final Clock clock;
 
     // passwordVersion is read before the password check: if the password changes in between, this session gets the old
     // version and is ended
@@ -56,6 +62,7 @@ public class SessionService {
         }
         securityContextRepository.saveContext(context, httpRequest, httpResponse);
         httpRequest.getSession().setAttribute(PasswordVersionService.SESSION_ATTRIBUTE, passwordVersion);
+        httpRequest.getSession().setAttribute(SIGNED_IN_AT_ATTRIBUTE, clock.instant());
 
         // Setting null removes a user agent left from an earlier login on the same session
         String userAgent = httpRequest.getHeader(HttpHeaders.USER_AGENT);
@@ -64,6 +71,16 @@ public class SessionService {
                 userAgent == null || userAgent.length() <= MAX_USER_AGENT_LENGTH ? userAgent : userAgent.substring(0, MAX_USER_AGENT_LENGTH)
         );
         csrfTokenRepository.saveToken(csrfTokenRepository.generateToken(httpRequest), httpRequest, httpResponse);
+    }
+
+    // Sessions from before the lifetime existed have no sign-in time: they start counting at their next request
+    public boolean hasOutlivedMaxLifetime(HttpSession session) {
+        Instant signedInAt = (Instant) session.getAttribute(SIGNED_IN_AT_ATTRIBUTE);
+        if (signedInAt == null) {
+            session.setAttribute(SIGNED_IN_AT_ATTRIBUTE, clock.instant());
+            return false;
+        }
+        return !clock.instant().isBefore(signedInAt.plus(properties.maxLifetime()));
     }
 
     public List<SessionResponse> listSessions(String email, @Nullable String currentSessionId) {

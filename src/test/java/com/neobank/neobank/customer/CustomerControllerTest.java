@@ -24,7 +24,9 @@ import java.time.Instant;
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -209,7 +211,8 @@ class CustomerControllerTest {
                 .andExpect(jsonPath("$.errors.newPassword").exists())
                 .andExpect(content().string(not(containsString("too-short"))));
 
-        verifyNoInteractions(customerService, sessionService);
+        verifyNoInteractions(customerService);
+        verify(sessionService, never()).revokeOtherSessions(any(), any());
     }
 
 }
