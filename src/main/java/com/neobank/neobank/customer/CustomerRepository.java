@@ -1,6 +1,8 @@
 package com.neobank.neobank.customer;
 
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -28,4 +30,22 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
     @Modifying
     @Query(value = "UPDATE customers SET password_version = password_version + 1 WHERE email = :email", nativeQuery = true)
     void incrementPasswordVersion(@Param("email") String email);
+
+    Optional<Customer> findByCustomerReference(String customerReference);
+
+    // Native: PostgreSQL 17 refuses LIKE on the case-insensitive email collation, and emails are stored in lower case anyway.
+    // shortcut: a full scan of customers, fine for an Admin's occasional search; add a trigram index if it gets slow
+    @Query(
+            value = """
+                    SELECT * FROM customers
+                    WHERE email COLLATE "default" LIKE :pattern ESCAPE '\\' OR full_name ILIKE :pattern ESCAPE '\\'
+                    ORDER BY created_at DESC, id DESC
+                    """,
+            countQuery = """
+                    SELECT COUNT(*) FROM customers
+                    WHERE email COLLATE "default" LIKE :pattern ESCAPE '\\' OR full_name ILIKE :pattern ESCAPE '\\'
+                    """,
+            nativeQuery = true
+    )
+    Page<Customer> search(@Param("pattern") String pattern, Pageable pageable);
 }

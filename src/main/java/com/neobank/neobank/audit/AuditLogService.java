@@ -3,6 +3,7 @@ package com.neobank.neobank.audit;
 import com.neobank.neobank.admin.AdminCredentials;
 import com.neobank.neobank.admin.AdminRepository;
 import com.neobank.neobank.audit.dto.AuditEventResponse;
+import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -43,7 +44,7 @@ public class AuditLogService {
             @Nullable AuditTargetType targetType,
             @Nullable String targetReference
     ) {
-        save(principalName, eventType, targetType, targetReference, null);
+        save(principalName, eventType, targetType, targetReference, null, null);
     }
 
     // Keeps what the record was before and after, as {"from": ..., "to": ...}
@@ -56,7 +57,27 @@ public class AuditLogService {
             Object from,
             Object to
     ) {
-        save(principalName, eventType, targetType, targetReference, objectMapper.writeValueAsString(Map.of("from", from, "to", to)));
+        save(principalName, eventType, targetType, targetReference, objectMapper.writeValueAsString(Map.of("from", from, "to", to)), null);
+    }
+
+    // details holds what the Admin asked for, such as a search's query or a list's filter
+    @Transactional
+    public void recordAdminView(
+            String adminPrincipalName,
+            @Nullable Customer subjectCustomer,
+            AuditEventType eventType,
+            AuditTargetType targetType,
+            @Nullable String targetReference,
+            @Nullable Object details
+    ) {
+        save(
+                adminPrincipalName,
+                eventType,
+                targetType,
+                targetReference,
+                details == null ? null : objectMapper.writeValueAsString(details),
+                subjectCustomer
+        );
     }
 
     // Only the Customer's own actions: what Admins do or view never shows here
@@ -80,7 +101,8 @@ public class AuditLogService {
             AuditEventType eventType,
             @Nullable AuditTargetType targetType,
             @Nullable String targetReference,
-            @Nullable String details
+            @Nullable String details,
+            @Nullable Customer subjectCustomer
     ) {
         // Empty outside a web request, such as in a scheduled job
         Optional<HttpServletRequest> request = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
@@ -95,7 +117,7 @@ public class AuditLogService {
 
         if (AdminCredentials.isAdminPrincipal(principalName)) {
             adminRepository.findByEmail(AdminCredentials.emailOf(principalName))
-                    .map(admin -> AdminAuditEvent.createNew(admin, eventType, targetType, targetReference, details, ip, userAgent, clock.instant()))
+                    .map(admin -> AdminAuditEvent.createNew(admin, subjectCustomer, eventType, targetType, targetReference, details, ip, userAgent, clock.instant()))
                     .ifPresent(auditEventRepository::save);
         } else {
             customerRepository.findByEmail(principalName)

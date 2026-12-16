@@ -14,7 +14,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
         + "- `CARD_STATUS_CHANGED`: a card was activated, frozen, unfrozen, blocked or closed.\n"
         + "- `CARD_SPENDING_LIMITS_CHANGED`: a card's spending limits changed.\n"
         + "- `CREDIT_ACCOUNT_CLOSED`: a credit card was paid off and closed.\n"
-        + "- `LOAN_REPAYMENT_ACCOUNT_CHANGED`: a Loan's repayment account changed.")
+        + "- `LOAN_REPAYMENT_ACCOUNT_CHANGED`: a Loan's repayment account changed.\n"
+        + "- `RECORD_VIEWED`, `RECORDS_SEARCHED`: an Admin looked at one record, or at a list or search of them.")
 public enum AuditEventType {
     SIGN_IN,
     SIGN_OUT,
@@ -29,5 +30,7 @@ public enum AuditEventType {
     CARD_STATUS_CHANGED,
     CARD_SPENDING_LIMITS_CHANGED,
     CREDIT_ACCOUNT_CLOSED,
-    LOAN_REPAYMENT_ACCOUNT_CHANGED
+    LOAN_REPAYMENT_ACCOUNT_CHANGED,
+    RECORD_VIEWED,
+    RECORDS_SEARCHED
 }

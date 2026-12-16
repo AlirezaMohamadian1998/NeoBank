@@ -1,6 +1,7 @@
 package com.neobank.neobank.audit;
 
 import com.neobank.neobank.admin.Admin;
+import com.neobank.neobank.customer.Customer;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -19,8 +20,14 @@ public class AdminAuditEvent extends AuditEvent {
     @JoinColumn(name = "admin_id", updatable = false)
     private Admin admin;
 
+    // The customer whose data the Admin looked at; null for a sign-in or a search across customers
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "subject_customer_id", updatable = false)
+    private Customer subjectCustomer;
+
     private AdminAuditEvent(
             Admin admin,
+            @Nullable Customer subjectCustomer,
             AuditEventType eventType,
             @Nullable AuditTargetType targetType,
             @Nullable String targetReference,
@@ -31,10 +38,12 @@ public class AdminAuditEvent extends AuditEvent {
     ) {
         super(eventType, targetType, targetReference, details, ip, userAgent, createdAt);
         this.admin = admin;
+        this.subjectCustomer = subjectCustomer;
     }
 
     static AdminAuditEvent createNew(
             Admin admin,
+            @Nullable Customer subjectCustomer,
             AuditEventType eventType,
             @Nullable AuditTargetType targetType,
             @Nullable String targetReference,
@@ -43,6 +52,6 @@ public class AdminAuditEvent extends AuditEvent {
             @Nullable String userAgent,
             Instant createdAt
     ) {
-        return new AdminAuditEvent(admin, eventType, targetType, targetReference, details, ip, userAgent, createdAt);
+        return new AdminAuditEvent(admin, subjectCustomer, eventType, targetType, targetReference, details, ip, userAgent, createdAt);
     }
 }
