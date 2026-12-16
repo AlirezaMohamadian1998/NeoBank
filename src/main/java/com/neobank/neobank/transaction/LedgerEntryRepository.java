@@ -1,6 +1,11 @@
 package com.neobank.neobank.transaction;
 
+import com.neobank.neobank.admin.dto.InternalAccountEntryResponse;
+import com.neobank.neobank.admin.dto.LedgerEntryResponse;
+import com.neobank.neobank.internalaccount.InternalAccountPurpose;
+import com.neobank.neobank.internalaccount.InternalPostingTotal;
 import com.neobank.neobank.ledger.LedgerAccount;
+import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.history.TransferParty;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -33,6 +38,54 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long>,
               and e.bankTransaction.id in :transactionIds
             """)
     List<TransferParty> findTransferParties(@Param("transactionIds") Collection<Long> transactionIds);
+
+    // Each leg's account is a customer's account, a customer's credit account or one of the bank's own, so at most one join matches
+    @Query("""
+            select new com.neobank.neobank.admin.dto.LedgerEntryResponse(
+                e.reference,
+                coalesce(a.accountNumber, ca.accountNumber),
+                coalesce(accountOwner.customerReference, creditAccountOwner.customerReference),
+                ia.purpose,
+                e.direction,
+                e.amount,
+                e.currency,
+                e.balanceAfter
+            )
+            from LedgerEntry e
+            left join Account a on a.ledgerAccount = e.ledgerAccount
+            left join a.customer accountOwner
+            left join CreditAccount ca on ca.ledgerAccount = e.ledgerAccount
+            left join ca.customer creditAccountOwner
+            left join InternalAccount ia on ia.ledgerAccount = e.ledgerAccount
+            where e.bankTransaction = :bankTransaction
+            order by e.id
+            """)
+    List<LedgerEntryResponse> findWithOwnersByBankTransaction(@Param("bankTransaction") BankTransaction bankTransaction);
+
+    @Query("""
+            select new com.neobank.neobank.admin.dto.InternalAccountEntryResponse(
+                e.reference, e.bankTransaction.reference, e.bankTransaction.transactionType, e.direction, e.amount, e.createdAt
+            )
+            from LedgerEntry e, InternalAccount ia
+            where ia.ledgerAccount = e.ledgerAccount
+              and ia.purpose = :purpose
+              and ia.currency = :currency
+            """)
+    Page<InternalAccountEntryResponse> findInternalAccountEntries(
+            @Param("purpose") InternalAccountPurpose purpose,
+            @Param("currency") CurrencyCode currency,
+            Pageable pageable
+    );
+
+    @Query("""
+            select new com.neobank.neobank.internalaccount.InternalPostingTotal(e.currency, ia.purpose, e.direction, sum(e.amount))
+            from LedgerEntry e, InternalAccount ia
+            where ia.ledgerAccount = e.ledgerAccount
+              and e.createdAt >= :from
+              and e.createdAt < :to
+            group by e.currency, ia.purpose, e.direction
+            """)
+    List<InternalPostingTotal> sumInternalPostings(@Param("from") Instant from, @Param("to") Instant to);
 
     @Query("""
             select e from LedgerEntry e

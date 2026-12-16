@@ -2,6 +2,7 @@ package com.neobank.neobank.card.debit;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountRepository;
+import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.debit.dto.DebitCardIssueResponse;
 import com.neobank.neobank.card.issuing.CardIssuer;
@@ -36,6 +37,9 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class DebitCardServiceTest {
+
+    @Mock
+    private AuditLogService auditLogService;
 
     @Mock
     private AccountRepository accountRepository;
@@ -75,7 +79,8 @@ class DebitCardServiceTest {
                 clock,
                 cardIssuer,
                 cardLimitProperties,
-                cardDailySpendService
+                cardDailySpendService,
+                auditLogService
         );
     }
 

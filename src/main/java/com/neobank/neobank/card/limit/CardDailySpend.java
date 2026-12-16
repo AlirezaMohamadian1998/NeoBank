@@ -1,6 +1,7 @@
 package com.neobank.neobank.card.limit;
 
 import com.neobank.neobank.card.Card;
+import com.neobank.neobank.shared.money.Money;
 import com.neobank.neobank.shared.persistence.BaseEntity;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -57,7 +58,7 @@ public class CardDailySpend extends BaseEntity {
             throw new IllegalArgumentException("Amount must be greater than zero");
         }
 
-        if(amount.stripTrailingZeros().scale() > 2) {
+        if(Money.hasFractionalCents(amount)) {
             throw new IllegalArgumentException("Amount must have at most two decimal places");
         }
 

@@ -17,6 +17,15 @@ class CustomerTest {
     }
 
     @Test
+    void newCustomersGetTheirOwnPublicReference() {
+        Customer first = Customer.createNew("ada@example.com", "{bcrypt}hash", "Ada");
+        Customer second = Customer.createNew("ivy@example.com", "{bcrypt}hash", "Ivy");
+
+        assertThat(first.getCustomerReference()).matches("[0-9a-f]{32}");
+        assertThat(first.getCustomerReference()).isNotEqualTo(second.getCustomerReference());
+    }
+
+    @Test
     void emailLowercasingIgnoresATurkishDefaultLocale() {
         Locale defaultLocale = Locale.getDefault();
         Locale.setDefault(Locale.forLanguageTag("tr-TR"));

@@ -1,5 +1,7 @@
 package com.neobank.neobank.savings;
 
+import com.neobank.neobank.shared.money.Money;
+
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -48,7 +50,7 @@ public class InterestBreakdownLine {
             throw new IllegalArgumentException("A breakdown line's start date must be before its end date");
         }
 
-        if(amount == null || amount.signum() < 0 || amount.stripTrailingZeros().scale() > 2) {
+        if(amount == null || amount.signum() < 0 || Money.hasFractionalCents(amount)) {
             throw new IllegalArgumentException("A breakdown line's amount must be non-negative with at most 2 decimal places");
         }
 

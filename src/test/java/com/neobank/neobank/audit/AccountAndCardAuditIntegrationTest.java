@@ -1,0 +1,121 @@
+package com.neobank.neobank.audit;
+
+import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
+import com.neobank.neobank.card.debit.DebitCard;
+import com.neobank.neobank.card.limit.CardSpendingLimits;
+import com.neobank.neobank.card.limit.dto.CardSpendingLimitsUpdateRequest;
+import com.neobank.neobank.card.support.CardIntegrationTestSupport;
+import com.neobank.neobank.shared.money.CurrencyCode;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.MediaType;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+import static com.neobank.neobank.support.TestFixtures.csrf;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class AccountAndCardAuditIntegrationTest extends CardIntegrationTestSupport {
+
+    private static final String CARD_REFERENCE = "2".repeat(32);
+
+    @Test
+    void freezingAndUnfreezingAnAccountAreRecorded() throws Exception {
+        mockMvc.perform(post("/api/accounts/{accountNumber}/freeze", account.getAccountNumber())
+                        .with(user(customer.getEmail())).with(csrf()))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/accounts/{accountNumber}/unfreeze", account.getAccountNumber())
+                        .with(user(customer.getEmail())).with(csrf()))
+                .andExpect(status().isOk());
+
+        assertThat(events()).extracting(AuditEvent::getEventType, AuditEvent::getTargetType, AuditEvent::getTargetReference)
+                .containsExactly(
+                        tuple(AuditEventType.ACCOUNT_FROZEN, AuditTargetType.ACCOUNT, account.getAccountNumber()),
+                        tuple(AuditEventType.ACCOUNT_UNFROZEN, AuditTargetType.ACCOUNT, account.getAccountNumber())
+                );
+    }
+
+    @Test
+    void aRefusedFreezeRecordsNothing() throws Exception {
+        mockMvc.perform(post("/api/accounts/{accountNumber}/unfreeze", account.getAccountNumber())
+                        .with(user(customer.getEmail())).with(csrf()))
+                .andExpect(status().isConflict());
+
+        assertThat(events()).isEmpty();
+    }
+
+    @Test
+    void aDebitCardStatusChangeKeepsTheOldAndNewStatus() throws Exception {
+        savedActiveDebitCard(CARD_REFERENCE, limits("100.00", "250.00"));
+
+        mockMvc.perform(patch("/api/debit-cards/{cardReference}/status/{status}", CARD_REFERENCE, "FROZEN")
+                        .with(user(customer.getEmail())).with(csrf()))
+                .andExpect(status().isOk());
+
+        AuditEvent event = events().getFirst();
+        assertThat(event.getEventType()).isEqualTo(AuditEventType.CARD_STATUS_CHANGED);
+        assertThat(event.getTargetType()).isEqualTo(AuditTargetType.DEBIT_CARD);
+        assertThat(event.getTargetReference()).isEqualTo(CARD_REFERENCE);
+        assertDetails(event, "{\"from\": \"ACTIVE\", \"to\": \"FROZEN\"}");
+    }
+
+    @Test
+    void aDebitCardLimitChangeKeepsTheOldAndNewLimits() throws Exception {
+        DebitCard debitCard = savedActiveDebitCard(CARD_REFERENCE, limits("100.00", "250.00"));
+
+        mockMvc.perform(put("/api/debit-cards/{cardReference}/spending-limits", debitCard.getCardReference())
+                        .with(user(customer.getEmail())).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CardSpendingLimitsUpdateRequest(new BigDecimal("50.00"), new BigDecimal("200.00")))))
+                .andExpect(status().isOk());
+
+        AuditEvent event = events().getFirst();
+        assertThat(event.getEventType()).isEqualTo(AuditEventType.CARD_SPENDING_LIMITS_CHANGED);
+        assertThat(event.getTargetType()).isEqualTo(AuditTargetType.DEBIT_CARD);
+        assertDetails(event, """
+                {"from": {"perTransactionLimit": 100.00, "dailyLimit": 250.00},
+                 "to": {"perTransactionLimit": 50.00, "dailyLimit": 200.00}}
+                """);
+    }
+
+    @Test
+    void creditCardChangesAreRecordedAgainstTheCreditCard() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "3".repeat(32));
+
+        mockMvc.perform(put("/api/credit-cards/{cardReference}/spending-limits", issued.cardReference())
+                        .with(user(customer.getEmail())).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CardSpendingLimitsUpdateRequest(new BigDecimal("50.00"), new BigDecimal("200.00")))))
+                .andExpect(status().isOk());
+
+        List<AuditEvent> events = events();
+        assertThat(events).extracting(AuditEvent::getEventType)
+                .containsExactly(AuditEventType.CARD_STATUS_CHANGED, AuditEventType.CARD_SPENDING_LIMITS_CHANGED);
+        assertThat(events).allSatisfy(event -> {
+            assertThat(event.getTargetType()).isEqualTo(AuditTargetType.CREDIT_CARD);
+            assertThat(event.getTargetReference()).isEqualTo(issued.cardReference());
+        });
+        assertDetails(events.getFirst(), "{\"from\": \"INACTIVE\", \"to\": \"ACTIVE\"}");
+    }
+
+    private List<AuditEvent> events() {
+        return auditEventRepository.findAll(Sort.by("id"));
+    }
+
+    private void assertDetails(AuditEvent event, String expectedJson) {
+        assertThat(objectMapper.readTree(event.getDetails())).isEqualTo(objectMapper.readTree(expectedJson));
+    }
+
+    private static CardSpendingLimits limits(String perTransaction, String daily) {
+        return CardSpendingLimits.createNew(new BigDecimal(perTransaction), new BigDecimal(daily));
+    }
+}

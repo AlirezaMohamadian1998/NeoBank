@@ -1,0 +1,36 @@
+package com.neobank.neobank.audit;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+
+@Schema(enumAsRef = true, description = "What happened:\n"
+        + "- `SIGN_IN`: signed in, with a session or a bearer token.\n"
+        + "- `SIGN_OUT`: signed out of a session.\n"
+        + "- `SIGN_IN_FAILED`: a sign-in with a wrong password.\n"
+        + "- `LOGIN_LOCKOUT_STARTED`: too many wrong passwords; sign-in is refused for a while.\n"
+        + "- `PASSWORD_CHANGED`: the password was changed.\n"
+        + "- `PASSWORD_RESET`: the password was reset with a Reset Link.\n"
+        + "- `SESSION_REVOKED`: a session was ended from the sessions list, or by a password change or reset.\n"
+        + "- `ACCOUNT_FROZEN`, `ACCOUNT_UNFROZEN`, `ACCOUNT_CLOSED`: an account was frozen, unfrozen or closed.\n"
+        + "- `CARD_STATUS_CHANGED`: a card was activated, frozen, unfrozen, blocked or closed.\n"
+        + "- `CARD_SPENDING_LIMITS_CHANGED`: a card's spending limits changed.\n"
+        + "- `CREDIT_ACCOUNT_CLOSED`: a credit card was paid off and closed.\n"
+        + "- `LOAN_REPAYMENT_ACCOUNT_CHANGED`: a Loan's repayment account changed.\n"
+        + "- `RECORD_VIEWED`, `RECORDS_SEARCHED`: an Admin looked at one record, or at a list or search of them.")
+public enum AuditEventType {
+    SIGN_IN,
+    SIGN_OUT,
+    SIGN_IN_FAILED,
+    LOGIN_LOCKOUT_STARTED,
+    PASSWORD_CHANGED,
+    PASSWORD_RESET,
+    SESSION_REVOKED,
+    ACCOUNT_FROZEN,
+    ACCOUNT_UNFROZEN,
+    ACCOUNT_CLOSED,
+    CARD_STATUS_CHANGED,
+    CARD_SPENDING_LIMITS_CHANGED,
+    CREDIT_ACCOUNT_CLOSED,
+    LOAN_REPAYMENT_ACCOUNT_CHANGED,
+    RECORD_VIEWED,
+    RECORDS_SEARCHED
+}

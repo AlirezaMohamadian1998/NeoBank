@@ -6,6 +6,7 @@ import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.shared.money.Money;
 import com.neobank.neobank.shared.persistence.BaseEntity;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -82,7 +83,7 @@ public class CreditAccount extends BaseEntity {
             throw new IllegalArgumentException("Credit limit must be greater than zero");
         }
 
-        if(creditLimit.stripTrailingZeros().scale() > 2) {
+        if(Money.hasFractionalCents(creditLimit)) {
             throw new IllegalArgumentException("Credit limit must not have more than 2 decimal places");
         }
 

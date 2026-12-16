@@ -35,6 +35,8 @@ The companion React + TypeScript frontend lives in [NeoBank-Web](https://github.
 - Database versioning with Flyway
 - Open Exchange Rates integration behind a provider abstraction, with cached and normalized rates
 - An OpenAPI description of every endpoint, with Swagger UI: each request and response field, every error the endpoint can return, and both ways to sign in
+- An Audit Log, kept forever, of sign-ins and failed sign-ins, password changes and resets, ended sessions, and changes to accounts, cards and loans, with the IP address and user agent. Customers read their own events
+- An admin area for Admins, who are set in configuration and sign in separately from customers: read-only views of every customer's profile, accounts, cards, statements, loans and transactions, every transaction in the bank with all its postings, the bank's own accounts, a money summary per currency, and a search over the whole Audit Log. Every view and search an Admin makes is itself recorded
 
 ## Architecture
 
@@ -142,6 +144,25 @@ bash mvnw spring-boot:run -Dspring-boot.run.profiles=local
 
 On Windows, use `mvnw.cmd` instead of `bash mvnw`.
 
+### Admins
+
+Admins come only from configuration, as an email and a BCrypt password hash each:
+
+```yaml
+admin:
+  admins:
+    - email: admin@neobank.example
+      password-hash: "{bcrypt}$2y$10$..."
+```
+
+or as environment variables, `ADMIN_ADMINS_0_EMAIL` and `ADMIN_ADMINS_0_PASSWORD_HASH`, then `_1_` for a second Admin. One way to make a hash is `docker run --rm httpd:2.4-alpine htpasswd -nbB -C 10 "" '<password>' | tr -d ':\n'`, with `{bcrypt}` put in front. The app refuses to start with a malformed hash or the same email twice.
+
+- **Adding an Admin:** add the entry and redeploy. At startup the app creates the Admin's row in `admins` (email and creation time only; the hash stays in configuration) so their Audit Events can point to it.
+- **Changing an Admin's password:** put the new hash in configuration and redeploy. That ends the Admin's earlier sessions and bearer tokens; a redeploy without a new hash keeps them signed in.
+- **Removing an Admin:** delete the entry and redeploy. They can no longer sign in, and their row stays for the Audit Log.
+
+There is no Admin signup, password change or password reset through the API.
+
 ### Upgrading a deployment from before the outbox
 
 Password versions moved from Redis to PostgreSQL, and every customer's version starts at 0. A session or bearer token issued before a password change that Redis had counted would carry version 0 again and work. So the first deploy of this version ends every session and token once, by hand:
@@ -191,6 +212,11 @@ Requests that need an `Idempotency-Key` show it as a header field; any 32 lowerc
 | Loan repayments | `POST /api/loans/{loanReference}/repayments`, `PUT /api/loans/{loanReference}/repayment-account` |
 | Loan payoff | `POST /api/loans/{loanReference}/payoff-quotes`, `POST /api/loans/{loanReference}/payoff` |
 | Savings interest rates | `GET /api/savings/interest-rates` |
+| Audit Log | `GET /api/customers/me/audit-events` |
+| Admin sign-in | `POST /api/admin/auth/login`, `POST /api/admin/auth/token` |
+| Admin customer views | `GET /api/admin/customers`, `GET /api/admin/customers/{customerReference}`, `.../accounts`, `.../accounts/{accountNumber}`, `.../transactions`, `.../debit-cards`, `.../credit-cards`, `.../credit-cards/{cardReference}/statements`, `.../loans`, `.../loans/{loanReference}/installments` |
+| Admin finance | `GET /api/admin/transactions`, `GET /api/admin/transactions/{transactionReference}`, `GET /api/admin/internal-accounts`, `GET /api/admin/internal-accounts/{purpose}/{currency}/entries`, `GET /api/admin/money-summary` |
+| Admin Audit Log | `GET /api/admin/audit-events` |
 
 Protected endpoints require a session cookie or a bearer token; see [Authentication](#authentication). Money-movement, card issuance, card payment, card capture, card refund, credit card repayment, payout, and closing requests, loan applications, loan repayments, and loan payoffs require an `Idempotency-Key` header. Keys are kept for at least 24 hours (`idempotency.retention`) and cleaned up daily; replaying a key after it has been deleted runs as a new request. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which can be used once and expires after five minutes. An amount that converts to less than 0.01 in the other currency, in any of these or in a card payment, capture or refund, is rejected with `400 Bad Request` (`Amount too small`); an account closing reports it as an invalid closing.
 
@@ -204,11 +230,12 @@ Every row in a transaction list includes the `transactionReference` of the movem
 
 There are two ways to log in, each with its own Spring Security filter chain (see [ADR 0002](docs/adr/0002-cookie-sessions-for-web-bearer-jwt-for-api.md)).
 
-- **Web app: cookie session.** `POST /api/auth/login` with `email` and `password` returns `204 No Content` and a `NEOBANK_SESSION` cookie (HttpOnly, Secure, SameSite=Lax). The session lives in Redis and ends after 15 minutes without a request, or at `POST /api/auth/logout`, which returns `204`. Logging in replaces any earlier session and CSRF token. A customer can have up to five sessions at once (see [Sessions](#sessions)).
+- **Web app: cookie session.** `POST /api/auth/login` with `email` and `password` returns `204 No Content` and a `NEOBANK_SESSION` cookie (HttpOnly, Secure, SameSite=Lax). The session lives in Redis and ends after 15 minutes without a request, 12 hours after sign-in however active it is (`security.session.max-lifetime`), or at `POST /api/auth/logout`, which returns `204`. A session from before the 12-hour limit existed counts its 12 hours from its next request. Logging in replaces any earlier session and CSRF token. A customer can have up to five sessions at once (see [Sessions](#sessions)).
 - **API clients (Postman, scripts): bearer token.** `POST /api/auth/token` with the same body returns a JWT (`accessToken`, `tokenType`, `expiresIn`). Send it as `Authorization: Bearer <token>`. It expires after 15 minutes. Only a password change ends it earlier.
 - A request with an `Authorization: Bearer` header goes to the token chain, which is stateless and needs no CSRF token. `POST /api/auth/token` goes to the token chain too, so it needs no CSRF token. Every other request, including signup, password resets, and session login, goes to the session chain.
 - On the session chain, every `POST`, `PUT`, `PATCH`, and `DELETE` needs a CSRF token. `GET /api/auth/csrf` returns `204` and sets an `XSRF-TOKEN` cookie; send its value back in the `X-XSRF-TOKEN` header. Without it the request gets `403 Forbidden`.
 - Without a valid session or token, a protected endpoint returns `401 Unauthorized`.
+- **Admins** sign in at `POST /api/admin/auth/login` (session) or `POST /api/admin/auth/token` (bearer token), with the same rules, Login Lockout and per-IP limits as customers, and sign out at `POST /api/auth/logout`. The same email can be both a customer and an Admin, with separate sign-ins. An Admin can only call `/api/admin/**`, and a customer can call everything else: each gets `403 Forbidden` on the other's endpoints.
 
 With Postman: call `GET /api/auth/csrf` once and sign up with the `X-XSRF-TOKEN` header, then use `POST /api/auth/token` and the bearer token for everything else.
 
@@ -707,8 +734,30 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 - Refunds, releases, and expiries don't give back daily limit.
 - Card responses include `spendingLimits` with both limits, `spentToday`, and the currency.
 
+### Audit Log
+
+- Every sign-in, sign-out and failed sign-in of an existing customer, the start of a Login Lockout, password changes and resets, ended sessions, account freezes, unfreezes and closings, card status and spending limit changes, credit account closings and loan repayment account changes are recorded, with the time, the IP address and the user agent. Sign-ins with unknown emails aren't.
+- Changes record what it was before and after in `details`, as `from` and `to`.
+- Money movements aren't repeated in the Audit Log; they are in the transactions.
+- `GET /api/customers/me/audit-events` gives the customer their own events, newest first. Admins' views of their data aren't shown to them.
+- Events are never changed or deleted.
+
+### Admin area
+
+Admins read; they don't change anything through the API. Everything under `/api/admin` is read-only and recorded in the Audit Log: opening one record is one `RECORD_VIEWED` event with its reference, and a list or search is one `RECORDS_SEARCHED` event with its filters, never one per row. Each event names the customer it was about.
+
+- **Customers:** `GET /api/admin/customers?query=` searches by email or name. A customer's profile, accounts, transactions, cards, credit card statements and their lines, loans and installments are shown exactly as the customer sees them.
+- **Every transaction:** `GET /api/admin/transactions` lists every transaction in the bank, the bank's own included, filtered by `type`, `status`, `requestedCurrency`, `dateFrom`, `dateTo` and `customerReference`. `GET /api/admin/transactions/{transactionReference}` shows every posting with its account and owner, or the purpose of the bank's own account. Viewing a transfer between two customers records one event for each of them.
+- **The bank's own accounts:** `GET /api/admin/internal-accounts` lists each internal account with its projected balance, and `GET /api/admin/internal-accounts/{purpose}/{currency}/entries` its postings, newest first.
+- **Money summary:** `GET /api/admin/money-summary?from=&to=` gives, per currency, the money that came in and went out through the settlement accounts, interest income, fee income, interest paid and the net. It is summed from the postings, so it never lags, and lists every currency the bank holds, with zeros when nothing moved.
+- **Audit Log:** `GET /api/admin/audit-events` searches every customer's and Admin's events, filtered by `customerReference` (the customer's own events and Admin views about them), `adminEmail`, `eventType`, `dateFrom` and `dateTo`. Its events also show who did each one.
+
 ## Known limitations
 
+- Admins can only read. Approving requests or changing anything for a customer isn't possible through the API.
+- An Admin's password can only be changed by editing configuration and redeploying, and a forgotten one can't be reset by email.
+- There are no Admin roles: every Admin can see everything.
+- Every Admin view is its own Audit Log row; nothing groups an Admin's views yet.
 - Only purchases paid to a merchant account inside NeoBank can be refunded through the API. In real card networks, refunds of purchases at outside merchants reach the issuing bank through the network (for example Visa or Mastercard), not from the merchant; that path is not simulated.
 - Refunds are full refunds only.
 - An authorization is captured once, at most for the authorized amount. Incremental authorizations and several partial captures aren't supported.
@@ -748,7 +797,7 @@ If a cardholder buys at a merchant account they own too, they see the Card Purch
 
 ## Tests
 
-The test suite includes domain and service tests, controller tests, REST-client tests, PostgreSQL, Redis, and Mailpit integration tests for signup, password resets, password-changed emails and the mail cooldown (including failed sends, through Mailpit's chaos mode), session login, logout, CSRF, the failed-login lock (including parallel logins) and the per-IP rate limits and for the FX rate lock and payoff quote caches, and PostgreSQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists, Kafka integration tests for the outbox publisher, the internal account projection (parallel deposits in one currency, a redelivered event applied once, and dead-lettering), the transfer and failed-collection emails, and the auth emails through the outbox, plus reconciliation tests, contract tests that pin each event's JSON, and a test that the OpenAPI description renders, stays public, and documents every area.
+The test suite includes domain and service tests, controller tests, REST-client tests, PostgreSQL, Redis, and Mailpit integration tests for signup, password resets, password-changed emails and the mail cooldown (including failed sends, through Mailpit's chaos mode), session login, logout, CSRF, the failed-login lock (including parallel logins) and the per-IP rate limits and for the FX rate lock and payoff quote caches, and PostgreSQL integration tests for rollback, idempotency, and concurrent money movement, card payments, captures, releases and expiry, card refunds, card spending limits, credit limits, credit card repayments and payouts, credit card statements (including concurrent closings of the same statement), late fees, payoff quotes and credit account closing, loan applications (including parallel applications at the limit), the loan schedule, loan collection and manual repayments (including the job and a payment at the same time), loan late fees and penalty interest, loan payoff quotes and payoffs, savings interest (calculation, payment and catch-up, the account fields, the rates endpoint, and the transaction detail), and the transaction lists, Kafka integration tests for the outbox publisher, the internal account projection (parallel deposits in one currency, a redelivered event applied once, and dead-lettering), the transfer and failed-collection emails, and the auth emails through the outbox, Admin sign-in and the admin views, the Audit Log (including the views and searches it records), the maximum session lifetime, races between transfers that together overdraw an account, between a capture and a release, and between a loan payoff and the collection job, plus reconciliation tests, contract tests that pin each event's JSON, and a test that the OpenAPI description renders, stays public, and documents every area.
 
 ```bash
 bash mvnw test

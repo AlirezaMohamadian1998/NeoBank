@@ -3,6 +3,9 @@ package com.neobank.neobank.card.debit;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.account.AccountRepository;
+import com.neobank.neobank.audit.AuditEventType;
+import com.neobank.neobank.audit.AuditLogService;
+import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.debit.dto.DebitCardIssueResponse;
 import com.neobank.neobank.card.debit.dto.DebitCardRetrieveResponse;
@@ -52,6 +55,8 @@ public class DebitCardService {
     private final CardLimitProperties cardLimitProperties;
 
     private final CardDailySpendService cardDailySpendService;
+
+    private final AuditLogService auditLogService;
 
     @Transactional
     @Retryable(
@@ -155,7 +160,9 @@ public class DebitCardService {
         CardSpendingLimits newLimits = CardSpendingLimits.createNew(request.perTransactionLimit(), request.dailyLimit());
         CardSpendingLimits maximum = cardLimitProperties.getMaximumLimits(debitCard.getFundingAccount().getCurrency());
 
+        CardSpendingLimits oldLimits = debitCard.getSpendingLimits();
         debitCard.changeSpendingLimits(newLimits, maximum);
+        auditLogService.recordChange(email, AuditEventType.CARD_SPENDING_LIMITS_CHANGED, AuditTargetType.DEBIT_CARD, cardReference, oldLimits, newLimits);
 
         DebitCard savedDebitCard = debitCardRepository.save(debitCard);
         BigDecimal spentToday = cardDailySpendService.getAmountSpent(savedDebitCard, LocalDate.now(clock));
@@ -169,7 +176,9 @@ public class DebitCardService {
                 debitCardRepository.findByCardReferenceAndFundingAccount_Customer_Email(cardReference, email)
                         .orElseThrow(() -> new DebitCardNotFoundException("Debit card not found"));
 
+        CardStatus oldStatus = debitCard.getStatus();
         debitCard.changeStatus(targetStatus, YearMonth.now(clock));
+        auditLogService.recordChange(email, AuditEventType.CARD_STATUS_CHANGED, AuditTargetType.DEBIT_CARD, cardReference, oldStatus, targetStatus);
 
         DebitCard savedDebitCard = debitCardRepository.save(debitCard);
         BigDecimal spentToday = cardDailySpendService.getAmountSpent(savedDebitCard, LocalDate.now(clock));

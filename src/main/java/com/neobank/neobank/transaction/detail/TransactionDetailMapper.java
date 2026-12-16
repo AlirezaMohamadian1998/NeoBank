@@ -8,22 +8,13 @@ import com.neobank.neobank.transaction.LedgerEntry;
 import com.neobank.neobank.transaction.detail.dto.FxRatesResponse;
 import com.neobank.neobank.transaction.detail.dto.TransactionEntryResponse;
 import com.neobank.neobank.transaction.detail.dto.TransactionSummary;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
 public class TransactionDetailMapper {
 
     public static TransactionSummary toSummary(BankTransaction transaction, List<TransactionEntryResponse> entries) {
-        FxInfo fxInfo = transaction.getFxInfo();
-        FxRatesResponse fx = null;
-
-        if(fxInfo != null) {
-            FxRate source = fxInfo.getFxRate(CurrencyContext.SOURCE);
-            FxRate destination = fxInfo.getFxRate(CurrencyContext.DESTINATION);
-
-            fx = new FxRatesResponse(source.getCurrency(), source.getRate(), destination.getCurrency(), destination.getRate());
-        }
-
         return new TransactionSummary(
                 transaction.getReference(),
                 transaction.getTransactionType(),
@@ -32,9 +23,20 @@ public class TransactionDetailMapper {
                 transaction.getNote(),
                 transaction.getRequestedAmount(),
                 transaction.getRequestedCurrency(),
-                fx,
+                toFxRates(transaction.getFxInfo()),
                 entries
         );
+    }
+
+    public static @Nullable FxRatesResponse toFxRates(@Nullable FxInfo fxInfo) {
+        if(fxInfo == null) {
+            return null;
+        }
+
+        FxRate source = fxInfo.getFxRate(CurrencyContext.SOURCE);
+        FxRate destination = fxInfo.getFxRate(CurrencyContext.DESTINATION);
+
+        return new FxRatesResponse(source.getCurrency(), source.getRate(), destination.getCurrency(), destination.getRate());
     }
 
     public static TransactionEntryResponse toEntryResponse(LedgerEntry entry, String accountNumber) {

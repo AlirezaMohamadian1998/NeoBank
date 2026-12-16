@@ -1,5 +1,6 @@
 package com.neobank.neobank.customer;
 
+import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.auth.LoginLockoutService;
 import com.neobank.neobank.auth.PasswordResetProperties;
 import com.neobank.neobank.auth.PasswordVersionService;
@@ -58,6 +59,9 @@ class CustomerServiceTest {
     @Mock
     private PasswordVersionService passwordVersionService;
 
+    @Mock
+    private AuditLogService auditLogService;
+
     private CustomerService customerService;
 
     @BeforeEach
@@ -73,7 +77,8 @@ class CustomerServiceTest {
                 passwordVersionService,
                 new PasswordResetProperties(Duration.ofMinutes(30)),
                 new OutgoingMailProperties("no-reply@neobank.example", "http://localhost:5173", Duration.ofSeconds(60)),
-                outboxService
+                outboxService,
+                auditLogService
         );
     }
 

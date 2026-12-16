@@ -2,13 +2,16 @@ package com.neobank.neobank.account;
 
 import com.neobank.neobank.account.dto.AccountResponse;
 import com.neobank.neobank.account.dto.CreateAccountRequest;
+import com.neobank.neobank.audit.AuditEventType;
+import com.neobank.neobank.audit.AuditLogService;
+import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.CustomerRepository;
+import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.savings.SavingsInterestService;
 import com.neobank.neobank.savings.dto.SavingsInterestResponse;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
-import com.neobank.neobank.ledger.LedgerAccountStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.resilience.annotation.Retryable;
@@ -33,6 +36,8 @@ public class AccountService {
     private final SavingsInterestService savingsInterestService;
 
     private final Clock clock;
+
+    private final AuditLogService auditLogService;
 
     @Transactional
     public AccountResponse createAccount(CreateAccountRequest request, String customerEmail) {
@@ -80,6 +85,7 @@ public class AccountService {
                 .orElseThrow(AccountNotFoundException::new);
 
         account.freeze();
+        auditLogService.record(email, AuditEventType.ACCOUNT_FROZEN, AuditTargetType.ACCOUNT, accountNumber);
 
         return toResponse(account);
     }
@@ -98,6 +104,7 @@ public class AccountService {
                 .orElseThrow(AccountNotFoundException::new);
 
         account.unfreeze();
+        auditLogService.record(email, AuditEventType.ACCOUNT_UNFROZEN, AuditTargetType.ACCOUNT, accountNumber);
 
         return toResponse(account);
     }

@@ -22,7 +22,7 @@ public class IpRateLimitConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         ipRateLimitService.ifAvailable(service -> {
             registry.addInterceptor(new IpRateLimitInterceptor(service, "login", properties.login()))
-                    .addPathPatterns("/api/auth/login", "/api/auth/token");
+                    .addPathPatterns("/api/auth/login", "/api/auth/token", "/api/admin/auth/login", "/api/admin/auth/token");
             registry.addInterceptor(new IpRateLimitInterceptor(service, "registration", properties.registration()))
                     .addPathPatterns("/api/customers", "/api/customers/signup-completion");
             registry.addInterceptor(new IpRateLimitInterceptor(service, "password-reset", properties.passwordReset()))

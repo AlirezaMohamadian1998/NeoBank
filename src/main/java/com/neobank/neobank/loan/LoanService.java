@@ -4,6 +4,9 @@ import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.audit.AuditEventType;
+import com.neobank.neobank.audit.AuditLogService;
+import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.CustomerRepository;
@@ -69,6 +72,8 @@ public class LoanService {
     private final LoanProperties loanProperties;
 
     private final Clock clock;
+
+    private final AuditLogService auditLogService;
 
     @Transactional
     @Retryable(
@@ -176,7 +181,16 @@ public class LoanService {
 
         Account newRepaymentAccount = findOwnedAccountForShare(request.accountNumber(), email);
 
+        String oldAccountNumber = loan.getRepaymentAccount().getAccountNumber();
         loan.changeRepaymentAccount(newRepaymentAccount);
+        auditLogService.recordChange(
+                email,
+                AuditEventType.LOAN_REPAYMENT_ACCOUNT_CHANGED,
+                AuditTargetType.LOAN,
+                loanReference,
+                oldAccountNumber,
+                newRepaymentAccount.getAccountNumber()
+        );
 
         return LoanMapper.toResponse(loan, LocalDate.now(clock), loanProperties);
     }

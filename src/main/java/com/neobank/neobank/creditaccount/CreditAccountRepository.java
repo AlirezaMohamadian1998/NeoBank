@@ -35,6 +35,8 @@ public interface CreditAccountRepository extends JpaRepository<CreditAccount, Lo
 
     Optional<CreditAccount> findByLedgerAccount(LedgerAccount ledgerAccount);
 
+    List<CreditAccount> findAllByCustomer_Email(String email);
+
     List<CreditAccount> findAllByLedgerAccount_IdInAndCustomer_Email(Collection<Long> ledgerAccountIds, String email);
 
     @Query("""

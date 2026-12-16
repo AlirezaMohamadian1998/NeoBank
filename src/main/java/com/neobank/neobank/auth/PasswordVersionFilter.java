@@ -14,11 +14,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.Objects;
 
-// Ends a session that logged in before the customer's latest password change; the request then goes on unauthenticated
+// Ends a session that logged in before the latest password change, or past its maximum lifetime; the request then goes on unauthenticated
 @RequiredArgsConstructor
 class PasswordVersionFilter extends OncePerRequestFilter {
 
     private final PasswordVersionService passwordVersionService;
+
+    private final SessionService sessionService;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -29,7 +31,8 @@ class PasswordVersionFilter extends OncePerRequestFilter {
         if (session != null && authentication != null && !(authentication instanceof AnonymousAuthenticationToken)) {
             // Sessions from before password versions existed have no attribute and count as version 0
             long sessionVersion = Objects.requireNonNullElse((Long) session.getAttribute(PasswordVersionService.SESSION_ATTRIBUTE), 0L);
-            if (sessionVersion != passwordVersionService.currentVersion(authentication.getName())) {
+            if (sessionVersion != passwordVersionService.currentVersion(authentication.getName())
+                    || sessionService.hasOutlivedMaxLifetime(session)) {
                 session.invalidate();
                 SecurityContextHolder.clearContext();
             }

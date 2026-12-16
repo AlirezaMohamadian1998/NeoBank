@@ -1,5 +1,7 @@
 package com.neobank.neobank.customer;
 
+import com.neobank.neobank.audit.AuditEventType;
+import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.auth.InvalidResetLinkException;
 import com.neobank.neobank.auth.LinkTokens;
 import com.neobank.neobank.auth.LoginLockoutService;
@@ -13,6 +15,7 @@ import com.neobank.neobank.mail.MailService;
 import com.neobank.neobank.mail.OutgoingMailProperties;
 import com.neobank.neobank.outbox.AggregateType;
 import com.neobank.neobank.outbox.OutboxService;
+import com.neobank.neobank.shared.email.EmailAddresses;
 import com.neobank.neobank.shared.persistence.ConstraintViolations;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -38,11 +41,12 @@ public class CustomerService {
     private final PasswordResetProperties passwordResetProperties;
     private final OutgoingMailProperties mailProperties;
     private final OutboxService outboxService;
+    private final AuditLogService auditLogService;
 
     // Only records the request, so neither the answer nor how long it takes tells who is a customer
     @Transactional
     public void startSignup(String email) {
-        String normalizedEmail = Customer.normalizeEmail(email);
+        String normalizedEmail = EmailAddresses.normalize(email);
         // Keyed by the email's hash: one email's events stay in order without putting the address in Kafka keys
         outboxService.record(
                 AggregateType.CUSTOMER,
@@ -109,13 +113,14 @@ public class CustomerService {
         }
         customer.changePassword(passwordEncoder.encode(request.newPassword()));
         recordPasswordChanged(email);
+        auditLogService.record(email, AuditEventType.PASSWORD_CHANGED, null, null);
         return passwordVersionService.increment(email);
     }
 
     // Only records the request, so neither the answer nor how long it takes tells who is a customer
     @Transactional
     public void startPasswordReset(String email) {
-        String normalizedEmail = Customer.normalizeEmail(email);
+        String normalizedEmail = EmailAddresses.normalize(email);
         outboxService.record(
                 AggregateType.CUSTOMER,
                 LinkTokens.hash(normalizedEmail),
@@ -161,6 +166,7 @@ public class CustomerService {
                 .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
         customer.changePassword(passwordEncoder.encode(request.newPassword()));
         recordPasswordChanged(email);
+        auditLogService.record(email, AuditEventType.PASSWORD_RESET, null, null);
         passwordVersionService.increment(email);
         return email;
     }

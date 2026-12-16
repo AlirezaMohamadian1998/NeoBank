@@ -2,6 +2,7 @@ package com.neobank.neobank.account;
 
 import com.neobank.neobank.account.dto.AccountResponse;
 import com.neobank.neobank.account.dto.CreateAccountRequest;
+import com.neobank.neobank.audit.AuditEventRepository;
 import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
 import com.neobank.neobank.card.CardRepository;
@@ -73,6 +74,9 @@ class AccountIntegrationTest {
     private CustomerRepository customerRepository;
 
     @Autowired
+    private AuditEventRepository auditEventRepository;
+
+    @Autowired
     private LedgerAccountRepository ledgerAccountRepository;
 
     @Autowired
@@ -111,6 +115,7 @@ class AccountIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        auditEventRepository.deleteAll();
         cardRefundDetailsRepository.deleteAll();
         cardAuthorizationRepository.deleteAll();
         cardPurchaseDetailsRepository.deleteAll();

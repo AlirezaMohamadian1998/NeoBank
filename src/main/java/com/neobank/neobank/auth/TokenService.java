@@ -2,6 +2,7 @@ package com.neobank.neobank.auth;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.stereotype.Service;
@@ -15,6 +16,9 @@ import java.util.UUID;
 public class TokenService {
 
     static final String PASSWORD_VERSION_CLAIM = "pwv";
+
+    // Customers have no roles, so their tokens carry an empty list; tokens from before roles existed have no claim
+    static final String ROLES_CLAIM = "roles";
 
     private final JwtProperties jwtProperties;
 
@@ -41,6 +45,7 @@ public class TokenService {
                         .expiresAt(exp)
                         .id(UUID.randomUUID().toString())
                         .claim(PASSWORD_VERSION_CLAIM, passwordVersion)
+                        .claim(ROLES_CLAIM, authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList())
                         .build();
 
         Jwt jwt = jwtEncoder.encode(JwtEncoderParameters.from(header, claims));

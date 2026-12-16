@@ -284,3 +284,17 @@ _Avoid_: Default interest, late interest
 **Late Fee Waiting Period**:
 The days after an Installment's Due Date before its Late Fee is charged.
 _Avoid_: Grace Period, grace days
+
+### Administration
+
+**Admin**:
+A person the bank appoints to oversee and manage it; an Admin is not a Customer and holds no accounts.
+_Avoid_: Staff, operator, back office, superuser
+
+**Audit Log**:
+The permanent, append-only record of who changed access to the bank or the state of an account or card, and of what Admins looked at.
+_Avoid_: Activity log, security log, history
+
+**Audit Event**:
+One entry in the Audit Log: who acted, what they did, to what, when and from where.
+_Avoid_: Activity, log entry

@@ -17,6 +17,13 @@ import org.springframework.test.web.servlet.ResultActions;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,6 +44,9 @@ class CardReleaseIntegrationTest extends CardIntegrationTestSupport {
 
     @Autowired
     private MutableClock mutableClock;
+
+    @Autowired
+    private CardAuthorizationService cardAuthorizationService;
 
     private DebitCard debitCard;
 
@@ -137,6 +147,46 @@ class CardReleaseIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.detail").value("Card authorization is released"));
 
         assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("1000.00");
+    }
+
+    @Test
+    void captureAndReleaseAtTheSameTimeLetOnlyOneThrough() throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        List<Future<?>> calls;
+        try {
+            calls = List.of(
+                    executor.submit(() -> {
+                        start.await();
+                        return cardAuthorizationService.captureForMerchant(
+                                MERCHANT_ACCOUNT_NUMBER, authorizationReference, new BigDecimal("500.00"), "a".repeat(32), MERCHANT_EMAIL);
+                    }),
+                    executor.submit(() -> {
+                        start.await();
+                        return cardAuthorizationService.releaseForMerchant(MERCHANT_ACCOUNT_NUMBER, authorizationReference, MERCHANT_EMAIL);
+                    })
+            );
+            start.countDown();
+        } finally {
+            executor.shutdown();
+        }
+
+        int succeeded = 0;
+        for (Future<?> call : calls) {
+            try {
+                call.get(20, TimeUnit.SECONDS);
+                succeeded++;
+            } catch (ExecutionException e) {
+                assertThat(e.getCause()).isInstanceOf(InvalidCardAuthorizationStatusException.class);
+            }
+        }
+
+        assertThat(succeeded).isEqualTo(1);
+        assertThat(heldOnCardAccount()).isEqualByComparingTo("0.00");
+        CardAuthorizationStatus status = transactionTemplate.execute(transaction ->
+                cardAuthorizationRepository.findAndLockByReference(authorizationReference).orElseThrow().getStatus());
+        assertThat(balanceOf(account.getAccountNumber()))
+                .isEqualByComparingTo(status == CardAuthorizationStatus.CAPTURED ? "500.00" : "1000.00");
     }
 
     @Test

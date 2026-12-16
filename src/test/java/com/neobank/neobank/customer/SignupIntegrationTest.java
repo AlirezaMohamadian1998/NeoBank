@@ -8,6 +8,7 @@ import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.NotificationDelivery;
 import com.neobank.neobank.shared.TestContainerConfiguration;
+import com.neobank.neobank.shared.email.EmailAddresses;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -199,7 +200,7 @@ class SignupIntegrationTest {
         ResultActions result = mockMvc.perform(post("/api/customers").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(new StartSignupRequest(signupEmail))));
-        notificationDelivery.deliverEventsFor(Customer.normalizeEmail(signupEmail));
+        notificationDelivery.deliverEventsFor(EmailAddresses.normalize(signupEmail));
         return result;
     }
 

@@ -1,6 +1,7 @@
 package com.neobank.neobank.ledger;
 
 import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.shared.money.Money;
 import com.neobank.neobank.shared.persistence.BaseEntity;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -80,7 +81,7 @@ public class LedgerAccount extends BaseEntity {
             throw new IllegalArgumentException("Maximum balance must be greater than zero");
         }
 
-        if (maxBalance != null && maxBalance.stripTrailingZeros().scale() > 2) {
+        if (maxBalance != null && Money.hasFractionalCents(maxBalance)) {
             throw new IllegalArgumentException("Maximum balance must not have more than 2 decimal places");
         }
 
@@ -255,7 +256,7 @@ public class LedgerAccount extends BaseEntity {
             );
         }
 
-        if (amount.stripTrailingZeros().scale() > 2) {
+        if (Money.hasFractionalCents(amount)) {
             throw new IllegalArgumentException(
                     "Amount must not have more than 2 decimal places"
             );

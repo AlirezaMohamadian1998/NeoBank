@@ -3,6 +3,7 @@ package com.neobank.neobank.card.support;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.audit.AuditEventRepository;
 import com.neobank.neobank.card.CardRepository;
 import com.neobank.neobank.card.credit.CreditCardRepository;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueRequest;
@@ -15,10 +16,10 @@ import com.neobank.neobank.card.limit.CardSpendingLimits;
 import com.neobank.neobank.card.payment.CardAuthorizationRepository;
 import com.neobank.neobank.card.payment.CardPurchaseDetailsRepository;
 import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
-import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
 import com.neobank.neobank.card.payment.dto.CardAuthorizationResponse;
 import com.neobank.neobank.card.payment.dto.CardCaptureRequest;
 import com.neobank.neobank.card.payment.dto.CardCaptureResponse;
+import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
 import com.neobank.neobank.creditaccount.CreditStatementRepository;
 import com.neobank.neobank.customer.Customer;
@@ -83,6 +84,9 @@ public abstract class CardIntegrationTestSupport {
     protected CustomerRepository customerRepository;
 
     @Autowired
+    protected AuditEventRepository auditEventRepository;
+
+    @Autowired
     protected DebitCardRepository debitCardRepository;
 
     @Autowired
@@ -144,6 +148,7 @@ public abstract class CardIntegrationTestSupport {
 
     @BeforeEach
     protected void setUpCardIntegrationFixture() {
+        auditEventRepository.deleteAll();
         idempotencyRecordRepository.deleteAll();
         creditStatementRepository.deleteAll();
         cardRefundDetailsRepository.deleteAll();
