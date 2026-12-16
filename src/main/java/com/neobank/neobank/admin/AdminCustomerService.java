@@ -17,6 +17,7 @@ import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.CustomerRepository;
 import com.neobank.neobank.loan.LoanService;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
+import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
 import com.neobank.neobank.transaction.history.TransactionHistoryService;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryFilter;
@@ -79,6 +80,13 @@ public class AdminCustomerService {
         return accounts;
     }
 
+    public AccountResponse getAccount(String adminPrincipalName, String customerReference, String accountNumber) {
+        Customer customer = findCustomer(customerReference);
+        AccountResponse account = accountService.getCurrentCustomerAccount(accountNumber, customer.getEmail());
+        auditLogService.recordAdminView(adminPrincipalName, customer, AuditEventType.RECORD_VIEWED, AuditTargetType.ACCOUNT, accountNumber, null);
+        return account;
+    }
+
     public Page<TransactionHistoryItem> getTransactions(
             String adminPrincipalName,
             String customerReference,
@@ -98,11 +106,25 @@ public class AdminCustomerService {
         return debitCards;
     }
 
+    public DebitCardRetrieveResponse getDebitCard(String adminPrincipalName, String customerReference, String cardReference) {
+        Customer customer = findCustomer(customerReference);
+        DebitCardRetrieveResponse debitCard = debitCardService.getDebitCard(cardReference, customer.getEmail());
+        auditLogService.recordAdminView(adminPrincipalName, customer, AuditEventType.RECORD_VIEWED, AuditTargetType.DEBIT_CARD, cardReference, null);
+        return debitCard;
+    }
+
     public Page<CreditCardRetrieveResponse> getCreditCards(String adminPrincipalName, String customerReference, Pageable pageable) {
         Customer customer = findCustomer(customerReference);
         Page<CreditCardRetrieveResponse> creditCards = creditCardService.getCreditCards(customer.getEmail(), Set.of(), pageable);
         auditLogService.recordAdminView(adminPrincipalName, customer, AuditEventType.RECORDS_SEARCHED, AuditTargetType.CREDIT_CARD, null, null);
         return creditCards;
+    }
+
+    public CreditCardRetrieveResponse getCreditCard(String adminPrincipalName, String customerReference, String cardReference) {
+        Customer customer = findCustomer(customerReference);
+        CreditCardRetrieveResponse creditCard = creditCardService.getCreditCard(cardReference, customer.getEmail());
+        auditLogService.recordAdminView(adminPrincipalName, customer, AuditEventType.RECORD_VIEWED, AuditTargetType.CREDIT_CARD, cardReference, null);
+        return creditCard;
     }
 
     public Page<CreditStatementResponse> getCreditStatements(
@@ -120,11 +142,49 @@ public class AdminCustomerService {
         return statements;
     }
 
+    public CreditStatementResponse getCreditStatement(
+            String adminPrincipalName,
+            String customerReference,
+            String cardReference,
+            String statementReference
+    ) {
+        Customer customer = findCustomer(customerReference);
+        CreditStatementResponse statement = creditCardService.getStatement(cardReference, statementReference, customer.getEmail());
+        auditLogService.recordAdminView(
+                adminPrincipalName, customer, AuditEventType.RECORD_VIEWED, AuditTargetType.CREDIT_STATEMENT, statementReference,
+                Map.of("cardReference", cardReference)
+        );
+        return statement;
+    }
+
+    public Page<TransactionHistoryItem> getCreditStatementLines(
+            String adminPrincipalName,
+            String customerReference,
+            String cardReference,
+            String statementReference,
+            Pageable pageable
+    ) {
+        Customer customer = findCustomer(customerReference);
+        Page<TransactionHistoryItem> lines = creditCardService.getStatementLines(cardReference, statementReference, customer.getEmail(), pageable);
+        auditLogService.recordAdminView(
+                adminPrincipalName, customer, AuditEventType.RECORDS_SEARCHED, AuditTargetType.TRANSACTION, null,
+                Map.of("cardReference", cardReference, "statementReference", statementReference)
+        );
+        return lines;
+    }
+
     public Page<LoanSummaryResponse> getLoans(String adminPrincipalName, String customerReference, Pageable pageable) {
         Customer customer = findCustomer(customerReference);
         Page<LoanSummaryResponse> loans = loanService.getLoans(customer.getEmail(), pageable);
         auditLogService.recordAdminView(adminPrincipalName, customer, AuditEventType.RECORDS_SEARCHED, AuditTargetType.LOAN, null, null);
         return loans;
+    }
+
+    public LoanResponse getLoan(String adminPrincipalName, String customerReference, String loanReference) {
+        Customer customer = findCustomer(customerReference);
+        LoanResponse loan = loanService.getLoan(loanReference, customer.getEmail());
+        auditLogService.recordAdminView(adminPrincipalName, customer, AuditEventType.RECORD_VIEWED, AuditTargetType.LOAN, loanReference, null);
+        return loan;
     }
 
     public Page<LoanInstallmentResponse> getLoanInstallments(

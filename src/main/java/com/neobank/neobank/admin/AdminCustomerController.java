@@ -6,6 +6,7 @@ import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.debit.dto.DebitCardRetrieveResponse;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
+import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.dto.LoanSummaryResponse;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryFilter;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
@@ -78,6 +79,21 @@ public class AdminCustomerController {
         return ResponseEntity.ok(adminCustomerService.getAccounts(principal.getName(), customerReference));
     }
 
+    @Operation(summary = "Get one of a customer's Deposit Accounts", description = "The account with its Ledger balance and Available balance, as the customer sees it.")
+    @ApiResponse(responseCode = "200", description = "The account.")
+    @ApiResponse(responseCode = "400", description = "The customer reference isn't 32 hexadecimal characters, or the account number isn't 14 digits.")
+    @ApiResponse(responseCode = "404", description = "No customer has this reference, or the customer has no account with this number.")
+    @GetMapping("/{customerReference}/accounts/{accountNumber}")
+    public ResponseEntity<AccountResponse> getAccount(
+            Principal principal,
+            @Parameter(description = "The customer's 32-character reference.", example = "3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e")
+            @PathVariable @Pattern(regexp = "[a-f0-9]{32}", message = "Customer reference must be 32 hexadecimal characters") String customerReference,
+            @Parameter(description = "The account's 14-digit number.", example = "40281937465012")
+            @PathVariable @Pattern(regexp = "\\d{14}", message = "Account number must be exactly 14 digits") String accountNumber
+    ) {
+        return ResponseEntity.ok(adminCustomerService.getAccount(principal.getName(), customerReference, accountNumber));
+    }
+
     @Operation(
             summary = "List a customer's transaction history",
             description = "The same lines, filters and sort as `GET /api/transactions` gives the customer."
@@ -110,6 +126,21 @@ public class AdminCustomerController {
         return ResponseEntity.ok(new PagedModel<>(adminCustomerService.getDebitCards(principal.getName(), customerReference, pageable)));
     }
 
+    @Operation(summary = "Get one of a customer's debit cards", description = "The debit card, as the customer sees it.")
+    @ApiResponse(responseCode = "200", description = "The debit card.")
+    @ApiResponse(responseCode = "400", description = "The customer or card reference isn't 32 hexadecimal characters.")
+    @ApiResponse(responseCode = "404", description = "No customer has this reference, or the customer has no debit card with this reference.")
+    @GetMapping("/{customerReference}/debit-cards/{cardReference}")
+    public ResponseEntity<DebitCardRetrieveResponse> getDebitCard(
+            Principal principal,
+            @Parameter(description = "The customer's 32-character reference.", example = "3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e")
+            @PathVariable @Pattern(regexp = "[a-f0-9]{32}", message = "Customer reference must be 32 hexadecimal characters") String customerReference,
+            @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
+            @PathVariable @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters") String cardReference
+    ) {
+        return ResponseEntity.ok(adminCustomerService.getDebitCard(principal.getName(), customerReference, cardReference));
+    }
+
     @Operation(summary = "List a customer's credit cards", description = "Every credit card of the customer, newest first, 20 per page unless `size` says otherwise.")
     @ApiResponse(responseCode = "200", description = "A page of credit cards.")
     @ApiResponse(responseCode = "400", description = "The customer reference isn't 32 hexadecimal characters.")
@@ -122,6 +153,21 @@ public class AdminCustomerController {
             @PageableDefault(size = 20) Pageable pageable
     ) {
         return ResponseEntity.ok(new PagedModel<>(adminCustomerService.getCreditCards(principal.getName(), customerReference, pageable)));
+    }
+
+    @Operation(summary = "Get one of a customer's credit cards", description = "The credit card with its Credit Account, as the customer sees it.")
+    @ApiResponse(responseCode = "200", description = "The credit card.")
+    @ApiResponse(responseCode = "400", description = "The customer or card reference isn't 32 hexadecimal characters.")
+    @ApiResponse(responseCode = "404", description = "No customer has this reference, or the customer has no credit card with this reference.")
+    @GetMapping("/{customerReference}/credit-cards/{cardReference}")
+    public ResponseEntity<CreditCardRetrieveResponse> getCreditCard(
+            Principal principal,
+            @Parameter(description = "The customer's 32-character reference.", example = "3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e")
+            @PathVariable @Pattern(regexp = "[a-f0-9]{32}", message = "Customer reference must be 32 hexadecimal characters") String customerReference,
+            @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
+            @PathVariable @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters") String cardReference
+    ) {
+        return ResponseEntity.ok(adminCustomerService.getCreditCard(principal.getName(), customerReference, cardReference));
     }
 
     @Operation(summary = "List a credit card's statements", description = "The statements of one of the customer's credit cards, newest first, 20 per page unless `size` says otherwise.")
@@ -141,6 +187,42 @@ public class AdminCustomerController {
                 adminCustomerService.getCreditStatements(principal.getName(), customerReference, cardReference, pageable)));
     }
 
+    @Operation(summary = "Get a credit card statement", description = "One statement of one of the customer's credit cards, as the customer sees it.")
+    @ApiResponse(responseCode = "200", description = "The statement.")
+    @ApiResponse(responseCode = "400", description = "The customer, card or statement reference isn't 32 hexadecimal characters.")
+    @ApiResponse(responseCode = "404", description = "No customer has this reference, or the customer has no such credit card or statement.")
+    @GetMapping("/{customerReference}/credit-cards/{cardReference}/statements/{statementReference}")
+    public ResponseEntity<CreditStatementResponse> getCreditStatement(
+            Principal principal,
+            @Parameter(description = "The customer's 32-character reference.", example = "3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e")
+            @PathVariable @Pattern(regexp = "[a-f0-9]{32}", message = "Customer reference must be 32 hexadecimal characters") String customerReference,
+            @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
+            @PathVariable @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters") String cardReference,
+            @Parameter(description = "The statement's 32-character reference.", example = "5d2b8f0a3c6e9b1d4f7a0c3e6b9d2f5a")
+            @PathVariable @Pattern(regexp = "[a-f0-9]{32}", message = "Statement reference must be 32 hexadecimal characters") String statementReference
+    ) {
+        return ResponseEntity.ok(adminCustomerService.getCreditStatement(principal.getName(), customerReference, cardReference, statementReference));
+    }
+
+    @Operation(summary = "List a statement's lines", description = "A page of the transactions in one statement's period, oldest first, as the customer sees them.")
+    @ApiResponse(responseCode = "200", description = "A page of lines.")
+    @ApiResponse(responseCode = "400", description = "The customer, card or statement reference isn't 32 hexadecimal characters.")
+    @ApiResponse(responseCode = "404", description = "No customer has this reference, or the customer has no such credit card or statement.")
+    @GetMapping("/{customerReference}/credit-cards/{cardReference}/statements/{statementReference}/lines")
+    public ResponseEntity<PagedModel<TransactionHistoryItem>> getCreditStatementLines(
+            Principal principal,
+            @Parameter(description = "The customer's 32-character reference.", example = "3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e")
+            @PathVariable @Pattern(regexp = "[a-f0-9]{32}", message = "Customer reference must be 32 hexadecimal characters") String customerReference,
+            @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
+            @PathVariable @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters") String cardReference,
+            @Parameter(description = "The statement's 32-character reference.", example = "5d2b8f0a3c6e9b1d4f7a0c3e6b9d2f5a")
+            @PathVariable @Pattern(regexp = "[a-f0-9]{32}", message = "Statement reference must be 32 hexadecimal characters") String statementReference,
+            @PageableDefault(sort = "createdAt", direction = Sort.Direction.ASC) Pageable pageable
+    ) {
+        return ResponseEntity.ok(new PagedModel<>(
+                adminCustomerService.getCreditStatementLines(principal.getName(), customerReference, cardReference, statementReference, pageable)));
+    }
+
     @Operation(summary = "List a customer's Loans", description = "Every Loan of the customer, 20 per page unless `size` says otherwise.")
     @ApiResponse(responseCode = "200", description = "A page of Loans.")
     @ApiResponse(responseCode = "400", description = "The customer reference isn't 32 hexadecimal characters.")
@@ -153,6 +235,21 @@ public class AdminCustomerController {
             @PageableDefault(size = 20) Pageable pageable
     ) {
         return ResponseEntity.ok(new PagedModel<>(adminCustomerService.getLoans(principal.getName(), customerReference, pageable)));
+    }
+
+    @Operation(summary = "Get one of a customer's Loans", description = "The Loan with its terms and what is left to pay, as the customer sees it.")
+    @ApiResponse(responseCode = "200", description = "The Loan.")
+    @ApiResponse(responseCode = "400", description = "The customer or Loan reference isn't 32 hexadecimal characters.")
+    @ApiResponse(responseCode = "404", description = "No customer has this reference, or the customer has no Loan with this reference.")
+    @GetMapping("/{customerReference}/loans/{loanReference}")
+    public ResponseEntity<LoanResponse> getLoan(
+            Principal principal,
+            @Parameter(description = "The customer's 32-character reference.", example = "3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e")
+            @PathVariable @Pattern(regexp = "[a-f0-9]{32}", message = "Customer reference must be 32 hexadecimal characters") String customerReference,
+            @Parameter(description = "The Loan's 32-character reference.", example = "8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b")
+            @PathVariable @Pattern(regexp = "[a-f0-9]{32}", message = "Loan reference must be 32 hexadecimal characters") String loanReference
+    ) {
+        return ResponseEntity.ok(adminCustomerService.getLoan(principal.getName(), customerReference, loanReference));
     }
 
     @Operation(summary = "List a Loan's Installments", description = "The Installments of one of the customer's Loans, in schedule order, 12 per page unless `size` says otherwise.")
