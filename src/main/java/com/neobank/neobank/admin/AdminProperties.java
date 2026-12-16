@@ -1,6 +1,6 @@
 package com.neobank.neobank.admin;
 
-import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.shared.email.EmailAddresses;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -25,7 +25,7 @@ public record AdminProperties(
 
         Set<String> emails = new HashSet<>();
         for (ConfiguredAdmin admin : admins) {
-            if (admin.email() != null && !emails.add(Customer.normalizeEmail(admin.email()))) {
+            if (admin.email() != null && !emails.add(EmailAddresses.normalize(admin.email()))) {
                 throw new IllegalArgumentException("Admin email is configured twice: " + admin.email());
             }
         }

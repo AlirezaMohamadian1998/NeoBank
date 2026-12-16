@@ -13,6 +13,7 @@ import com.neobank.neobank.mail.MailService;
 import com.neobank.neobank.mail.OutgoingMailProperties;
 import com.neobank.neobank.outbox.AggregateType;
 import com.neobank.neobank.outbox.OutboxService;
+import com.neobank.neobank.shared.email.EmailAddresses;
 import com.neobank.neobank.shared.persistence.ConstraintViolations;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -42,7 +43,7 @@ public class CustomerService {
     // Only records the request, so neither the answer nor how long it takes tells who is a customer
     @Transactional
     public void startSignup(String email) {
-        String normalizedEmail = Customer.normalizeEmail(email);
+        String normalizedEmail = EmailAddresses.normalize(email);
         // Keyed by the email's hash: one email's events stay in order without putting the address in Kafka keys
         outboxService.record(
                 AggregateType.CUSTOMER,
@@ -115,7 +116,7 @@ public class CustomerService {
     // Only records the request, so neither the answer nor how long it takes tells who is a customer
     @Transactional
     public void startPasswordReset(String email) {
-        String normalizedEmail = Customer.normalizeEmail(email);
+        String normalizedEmail = EmailAddresses.normalize(email);
         outboxService.record(
                 AggregateType.CUSTOMER,
                 LinkTokens.hash(normalizedEmail),

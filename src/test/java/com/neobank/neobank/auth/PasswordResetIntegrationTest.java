@@ -5,11 +5,11 @@ import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
 import com.neobank.neobank.auth.dto.ResetPasswordRequest;
 import com.neobank.neobank.customer.dto.ChangePasswordRequest;
-import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.NotificationDelivery;
 import com.neobank.neobank.shared.TestContainerConfiguration;
+import com.neobank.neobank.shared.email.EmailAddresses;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -206,7 +206,7 @@ class PasswordResetIntegrationTest {
         ResultActions result = mockMvc.perform(post("/api/auth/password-reset-requests").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(new ForgotPasswordRequest(resetEmail))));
-        notificationDelivery.deliverEventsFor(Customer.normalizeEmail(resetEmail));
+        notificationDelivery.deliverEventsFor(EmailAddresses.normalize(resetEmail));
         return result;
     }
 

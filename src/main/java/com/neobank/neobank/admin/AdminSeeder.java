@@ -1,6 +1,6 @@
 package com.neobank.neobank.admin;
 
-import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.shared.email.EmailAddresses;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -26,6 +26,6 @@ public class AdminSeeder implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         Instant now = clock.instant();
         properties.admins().forEach(admin ->
-                adminRepository.insertIfMissing(Customer.normalizeEmail(admin.email()), now));
+                adminRepository.insertIfMissing(EmailAddresses.normalize(admin.email()), now));
     }
 }

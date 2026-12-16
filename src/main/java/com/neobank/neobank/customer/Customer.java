@@ -1,12 +1,12 @@
 package com.neobank.neobank.customer;
 
+import com.neobank.neobank.shared.email.EmailAddresses;
 import com.neobank.neobank.shared.persistence.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import lombok.*;
 
-import java.util.Locale;
 import java.util.UUID;
 
 @Entity
@@ -44,12 +44,7 @@ public class Customer extends BaseEntity {
 
         // Made here rather than passed in like other references, so the many callers stay unchanged
         String customerReference = UUID.randomUUID().toString().replace("-", "");
-        return new Customer(customerReference, normalizeEmail(email), passwordHash, fullName.trim());
-    }
-
-    // Locale.ROOT: under a Turkish default locale, "I" would lowercase to a dotless "ı"
-    public static String normalizeEmail(String email) {
-        return email.trim().toLowerCase(Locale.ROOT);
+        return new Customer(customerReference, EmailAddresses.normalize(email), passwordHash, fullName.trim());
     }
 
     public void changePassword(String newPasswordHash) {
