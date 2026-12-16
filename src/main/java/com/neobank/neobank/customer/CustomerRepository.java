@@ -10,6 +10,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -32,6 +34,8 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
     void incrementPasswordVersion(@Param("email") String email);
 
     Optional<Customer> findByCustomerReference(String customerReference);
+
+    List<Customer> findAllByCustomerReferenceIn(Collection<String> customerReferences);
 
     // Native: PostgreSQL 17 refuses LIKE on the case-insensitive email collation, and emails are stored in lower case anyway.
     // shortcut: a full scan of customers, fine for an Admin's occasional search; add a trigram index if it gets slow

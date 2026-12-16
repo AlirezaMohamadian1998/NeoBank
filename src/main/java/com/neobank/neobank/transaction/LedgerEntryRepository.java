@@ -1,5 +1,6 @@
 package com.neobank.neobank.transaction;
 
+import com.neobank.neobank.admin.dto.LedgerEntryResponse;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.transaction.history.TransferParty;
 import org.springframework.data.domain.Page;
@@ -33,6 +34,29 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long>,
               and e.bankTransaction.id in :transactionIds
             """)
     List<TransferParty> findTransferParties(@Param("transactionIds") Collection<Long> transactionIds);
+
+    // Each leg's account is a customer's account, a customer's credit account or one of the bank's own, so at most one join matches
+    @Query("""
+            select new com.neobank.neobank.admin.dto.LedgerEntryResponse(
+                e.reference,
+                coalesce(a.accountNumber, ca.accountNumber),
+                coalesce(accountOwner.customerReference, creditAccountOwner.customerReference),
+                ia.purpose,
+                e.direction,
+                e.amount,
+                e.currency,
+                e.balanceAfter
+            )
+            from LedgerEntry e
+            left join Account a on a.ledgerAccount = e.ledgerAccount
+            left join a.customer accountOwner
+            left join CreditAccount ca on ca.ledgerAccount = e.ledgerAccount
+            left join ca.customer creditAccountOwner
+            left join InternalAccount ia on ia.ledgerAccount = e.ledgerAccount
+            where e.bankTransaction = :bankTransaction
+            order by e.id
+            """)
+    List<LedgerEntryResponse> findWithOwnersByBankTransaction(@Param("bankTransaction") BankTransaction bankTransaction);
 
     @Query("""
             select e from LedgerEntry e
