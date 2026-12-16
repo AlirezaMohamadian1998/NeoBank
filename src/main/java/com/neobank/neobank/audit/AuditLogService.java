@@ -2,10 +2,14 @@ package com.neobank.neobank.audit;
 
 import com.neobank.neobank.admin.AdminCredentials;
 import com.neobank.neobank.admin.AdminRepository;
+import com.neobank.neobank.audit.dto.AuditEventResponse;
 import com.neobank.neobank.customer.CustomerRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,6 +57,22 @@ public class AuditLogService {
             Object to
     ) {
         save(principalName, eventType, targetType, targetReference, objectMapper.writeValueAsString(Map.of("from", from, "to", to)));
+    }
+
+    // Only the Customer's own actions: what Admins do or view never shows here
+    @Transactional(readOnly = true)
+    public Page<AuditEventResponse> getCustomerEvents(String email, Pageable pageable) {
+        // The order is fixed, so a client's sort is dropped instead of added to it
+        return auditEventRepository.findCustomerEventsNewestFirst(email, PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()))
+                .map(event -> new AuditEventResponse(
+                        event.getCreatedAt(),
+                        event.getEventType(),
+                        event.getTargetType(),
+                        event.getTargetReference(),
+                        event.getDetails() == null ? null : objectMapper.readTree(event.getDetails()),
+                        event.getIp(),
+                        event.getUserAgent()
+                ));
     }
 
     private void save(

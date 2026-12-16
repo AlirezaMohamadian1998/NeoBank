@@ -36,8 +36,10 @@ import static com.neobank.neobank.support.TestFixtures.csrf;
 import static com.neobank.neobank.support.TestFixtures.signUp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -73,6 +75,9 @@ class AuditLogIntegrationTest {
 
     @Autowired
     private AdminRepository adminRepository;
+
+    @Autowired
+    private AuditLogService auditLogService;
 
     private String email;
 
@@ -196,6 +201,62 @@ class AuditLogIntegrationTest {
                 "SELECT e.event_type FROM audit_events e JOIN admins a ON a.id = e.admin_id WHERE a.email = ? AND e.id > ? ORDER BY e.id",
                 String.class, ADMIN_EMAIL, lastId
         )).containsExactly("SIGN_IN_FAILED", "SIGN_IN", "SIGN_OUT");
+    }
+
+    @Test
+    void aCustomerReadsTheirOwnAuditLogNewestFirst() throws Exception {
+        Cookie session = login(email, PASSWORD, "/api/auth/login");
+        auditLogService.recordChange(email, AuditEventType.CARD_STATUS_CHANGED, AuditTargetType.DEBIT_CARD, "2".repeat(32), "ACTIVE", "FROZEN");
+
+        mockMvc.perform(get("/api/customers/me/audit-events").cookie(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].eventType").value("CARD_STATUS_CHANGED"))
+                .andExpect(jsonPath("$.content[0].targetType").value("DEBIT_CARD"))
+                .andExpect(jsonPath("$.content[0].details.from").value("ACTIVE"))
+                .andExpect(jsonPath("$.content[0].details.to").value("FROZEN"))
+                .andExpect(jsonPath("$.content[1].eventType").value("SIGN_IN"))
+                .andExpect(jsonPath("$.content[1].targetReference").value(publicId(session)))
+                .andExpect(jsonPath("$.content[1].ip").value("127.0.0.1"))
+                .andExpect(jsonPath("$.content[1].userAgent").value(USER_AGENT))
+                .andExpect(jsonPath("$.content[1].details").isEmpty());
+    }
+
+    @Test
+    void anotherCustomersAndAnAdminsEventsAreNotShown() throws Exception {
+        String otherEmail = "audit-other-" + UUID.randomUUID() + "@example.com";
+        signUp(mockMvc, objectMapper, mailpit, notificationDelivery, otherEmail, PASSWORD);
+        login(otherEmail, PASSWORD, "/api/auth/login");
+        auditLogService.record("admin:" + ADMIN_EMAIL, AuditEventType.SIGN_IN, null, null);
+        Cookie session = login(email, PASSWORD, "/api/auth/login");
+
+        mockMvc.perform(get("/api/customers/me/audit-events").cookie(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].targetReference").value(publicId(session)));
+    }
+
+    @Test
+    void theAuditLogIsPagedAndIgnoresASort() throws Exception {
+        Cookie session = login(email, PASSWORD, "/api/auth/login");
+        auditLogService.record(email, AuditEventType.PASSWORD_CHANGED, null, null);
+        auditLogService.record(email, AuditEventType.PASSWORD_RESET, null, null);
+
+        mockMvc.perform(get("/api/customers/me/audit-events").param("size", "2").param("sort", "createdAt,asc").cookie(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(3))
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].eventType").value("PASSWORD_RESET"))
+                .andExpect(jsonPath("$.content[1].eventType").value("PASSWORD_CHANGED"));
+    }
+
+    @Test
+    void anAdminCannotReadTheCustomerAuditLog() throws Exception {
+        redisTemplate.delete("login-failures:admin:" + adminRepository.findByEmail(ADMIN_EMAIL).orElseThrow().getId());
+        Cookie adminSession = login(ADMIN_EMAIL, ADMIN_PASSWORD, "/api/admin/auth/login");
+
+        mockMvc.perform(get("/api/customers/me/audit-events").cookie(adminSession))
+                .andExpect(status().isForbidden());
     }
 
     private List<Map<String, Object>> customerEvents() {
