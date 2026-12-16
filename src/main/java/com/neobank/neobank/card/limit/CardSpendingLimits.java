@@ -1,5 +1,7 @@
 package com.neobank.neobank.card.limit;
 
+import com.neobank.neobank.shared.money.Money;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import lombok.AccessLevel;
@@ -65,7 +67,7 @@ public class CardSpendingLimits {
             throw new InvalidCardLimitException(name + " must be greater than zero");
         }
 
-        if(limit.stripTrailingZeros().scale() > 2) {
+        if(Money.hasFractionalCents(limit)) {
             throw new InvalidCardLimitException(name + " must have at most two decimal places");
         }
 

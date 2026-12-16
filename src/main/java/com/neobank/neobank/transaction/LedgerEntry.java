@@ -2,6 +2,7 @@ package com.neobank.neobank.transaction;
 
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.shared.money.Money;
 import com.neobank.neobank.shared.persistence.BaseEntity;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -67,12 +68,12 @@ public class LedgerEntry extends BaseEntity {
             throw new IllegalArgumentException("Amount must be greater than zero");
         }
 
-        if(amount.stripTrailingZeros().scale() > 2) {
+        if(Money.hasFractionalCents(amount)) {
             throw new IllegalArgumentException("Amount must not have more than 2 decimal places");
         }
 
         // null on an Internal Account's entry: its balance is projected later, not changed by the posting
-        if(balanceAfter != null && balanceAfter.compareTo(BigDecimal.ZERO) != 0 && balanceAfter.stripTrailingZeros().scale() > 2) {
+        if(balanceAfter != null && balanceAfter.compareTo(BigDecimal.ZERO) != 0 && Money.hasFractionalCents(balanceAfter)) {
             throw new IllegalArgumentException("Balance after must not have more than 2 decimal places");
         }
 

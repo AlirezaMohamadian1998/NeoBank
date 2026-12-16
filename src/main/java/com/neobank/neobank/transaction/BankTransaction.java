@@ -2,6 +2,7 @@ package com.neobank.neobank.transaction;
 
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.shared.money.Money;
 import com.neobank.neobank.shared.persistence.BaseEntity;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -72,7 +73,7 @@ public class BankTransaction extends BaseEntity {
             throw new IllegalArgumentException("Amount must be greater than zero");
         }
 
-        if (requestedAmount.stripTrailingZeros().scale() > 2) {
+        if (Money.hasFractionalCents(requestedAmount)) {
             throw new IllegalArgumentException("Amount must not have more than 2 decimal places");
         }
 

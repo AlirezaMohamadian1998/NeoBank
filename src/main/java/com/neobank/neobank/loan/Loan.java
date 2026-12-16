@@ -7,6 +7,7 @@ import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.shared.money.Money;
 import com.neobank.neobank.shared.persistence.BaseEntity;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.TransactionType;
@@ -103,7 +104,7 @@ public class Loan extends BaseEntity {
             throw new IllegalArgumentException("Principal must be greater than zero");
         }
 
-        if(principal.stripTrailingZeros().scale() > 2) {
+        if(Money.hasFractionalCents(principal)) {
             throw new IllegalArgumentException("Principal must not have more than 2 decimal places");
         }
 

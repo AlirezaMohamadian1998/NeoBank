@@ -1,5 +1,7 @@
 package com.neobank.neobank.savings;
 
+import com.neobank.neobank.shared.money.Money;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import lombok.AccessLevel;
@@ -23,7 +25,7 @@ public class InterestTier {
     private BigDecimal annualRate;
 
     static InterestTier createNew(BigDecimal lowerLimit, BigDecimal annualRate) {
-        if(lowerLimit == null || lowerLimit.signum() < 0 || lowerLimit.stripTrailingZeros().scale() > 2) {
+        if(lowerLimit == null || lowerLimit.signum() < 0 || Money.hasFractionalCents(lowerLimit)) {
             throw new IllegalArgumentException("Tier lower limit must be non-negative with at most 2 decimal places");
         }
 

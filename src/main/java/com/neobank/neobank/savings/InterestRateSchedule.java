@@ -1,6 +1,7 @@
 package com.neobank.neobank.savings;
 
 import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.shared.money.Money;
 import com.neobank.neobank.shared.persistence.BaseEntity;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -57,7 +58,7 @@ public class InterestRateSchedule extends BaseEntity {
             throw new IllegalArgumentException("Minimum balance must be greater than zero");
         }
 
-        if(minimumBalance.stripTrailingZeros().scale() > 2) {
+        if(Money.hasFractionalCents(minimumBalance)) {
             throw new IllegalArgumentException("Minimum balance must not have more than 2 decimal places");
         }
 

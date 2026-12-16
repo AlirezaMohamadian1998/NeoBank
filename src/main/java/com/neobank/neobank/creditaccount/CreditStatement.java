@@ -1,5 +1,6 @@
 package com.neobank.neobank.creditaccount;
 
+import com.neobank.neobank.shared.money.Money;
 import com.neobank.neobank.shared.persistence.BaseEntity;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.TransactionType;
@@ -167,7 +168,7 @@ public class CreditStatement extends BaseEntity {
             throw new IllegalArgumentException(fieldName + " cannot be null");
         }
 
-        if(amount.stripTrailingZeros().scale() > 2) {
+        if(Money.hasFractionalCents(amount)) {
             throw new IllegalArgumentException(fieldName + " must not have more than 2 decimal places");
         }
 
