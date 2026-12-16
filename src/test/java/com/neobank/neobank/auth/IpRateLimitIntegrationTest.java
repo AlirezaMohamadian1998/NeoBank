@@ -109,6 +109,16 @@ class IpRateLimitIntegrationTest {
     }
 
     @Test
+    void adminSignInsShareTheLoginCounter() throws Exception {
+        // The customer's email is no Admin, so these are refused, but each one still counts
+        login("/api/admin/auth/login", IP, PASSWORD).andExpect(status().isUnauthorized());
+        login("/api/admin/auth/token", IP, PASSWORD).andExpect(status().isUnauthorized());
+        login("/api/auth/login", IP, PASSWORD).andExpect(status().isNoContent());
+
+        login("/api/admin/auth/login", IP, PASSWORD).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
     void anotherAddressIsNotLimited() throws Exception {
         for (int i = 0; i < 4; i++) {
             login("/api/auth/login", IP, PASSWORD);

@@ -1,6 +1,6 @@
 package com.neobank.neobank.auth;
 
-import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.admin.AdminRepository;
 import com.neobank.neobank.customer.CustomerRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -28,6 +28,8 @@ public class LoginLockoutService {
 
     private final CustomerRepository customerRepository;
 
+    private final AdminRepository adminRepository;
+
     private final LoginLockoutProperties properties;
 
     // Counted before the password is checked, so parallel requests can't all slip in under the limit.
@@ -35,21 +37,33 @@ public class LoginLockoutService {
     // Unknown emails get no key, so made-up emails can't fill Redis.
     public long secondsUntilAllowed(String email) {
         return customerRepository.findByEmail(email)
-                .map(customer -> redisTemplate.execute(
-                        COUNT_ATTEMPT,
-                        List.of(failuresKey(customer)),
-                        String.valueOf(properties.maxFailedAttempts()),
-                        String.valueOf(properties.lockDuration().toSeconds())
-                ))
+                .map(customer -> countAttempt("login-failures:" + customer.getId()))
                 .orElse(0L);
     }
 
     public void clearAttempts(String email) {
         customerRepository.findByEmail(email)
-                .ifPresent(customer -> redisTemplate.delete(failuresKey(customer)));
+                .ifPresent(customer -> redisTemplate.delete("login-failures:" + customer.getId()));
     }
 
-    private static String failuresKey(Customer customer) {
-        return "login-failures:" + customer.getId();
+    // Admins have their own keys, so an Admin and a Customer with the same email never lock each other out
+    public long secondsUntilAdminAllowed(String email) {
+        return adminRepository.findByEmail(email)
+                .map(admin -> countAttempt("login-failures:admin:" + admin.getId()))
+                .orElse(0L);
+    }
+
+    public void clearAdminAttempts(String email) {
+        adminRepository.findByEmail(email)
+                .ifPresent(admin -> redisTemplate.delete("login-failures:admin:" + admin.getId()));
+    }
+
+    private long countAttempt(String failuresKey) {
+        return redisTemplate.execute(
+                COUNT_ATTEMPT,
+                List.of(failuresKey),
+                String.valueOf(properties.maxFailedAttempts()),
+                String.valueOf(properties.lockDuration().toSeconds())
+        );
     }
 }

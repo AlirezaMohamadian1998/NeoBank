@@ -1,8 +1,17 @@
 package com.neobank.neobank.auth;
 
 import com.neobank.neobank.auth.dto.SessionResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.stereotype.Service;
@@ -16,9 +25,46 @@ public class SessionService {
 
     static final String USER_AGENT_ATTRIBUTE = "userAgent";
 
+    private static final int MAX_USER_AGENT_LENGTH = 255;
+
     private final FindByIndexNameSessionRepository<? extends Session> sessionRepository;
 
     private final SessionProperties properties;
+
+    private final SecurityContextRepository securityContextRepository;
+
+    private final CsrfTokenRepository csrfTokenRepository;
+
+    // passwordVersion is read before the password check: if the password changes in between, this session gets the old
+    // version and is ended
+    public void startSession(
+            Authentication authentication,
+            long passwordVersion,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse
+    ) {
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(authentication);
+
+        HttpSession existingSession = httpRequest.getSession(false);
+        // Runs before the id rotates: the store keeps the session under its old id until the response is sent
+        enforceSessionLimit(authentication.getName(), existingSession == null ? null : existingSession.getId());
+
+        // A session from before the login must not carry over (session fixation)
+        if (existingSession != null) {
+            httpRequest.changeSessionId();
+        }
+        securityContextRepository.saveContext(context, httpRequest, httpResponse);
+        httpRequest.getSession().setAttribute(PasswordVersionService.SESSION_ATTRIBUTE, passwordVersion);
+
+        // Setting null removes a user agent left from an earlier login on the same session
+        String userAgent = httpRequest.getHeader(HttpHeaders.USER_AGENT);
+        httpRequest.getSession().setAttribute(
+                USER_AGENT_ATTRIBUTE,
+                userAgent == null || userAgent.length() <= MAX_USER_AGENT_LENGTH ? userAgent : userAgent.substring(0, MAX_USER_AGENT_LENGTH)
+        );
+        csrfTokenRepository.saveToken(csrfTokenRepository.generateToken(httpRequest), httpRequest, httpResponse);
+    }
 
     public List<SessionResponse> listSessions(String email, @Nullable String currentSessionId) {
         return sessionRepository.findByPrincipalName(email).values().stream()
