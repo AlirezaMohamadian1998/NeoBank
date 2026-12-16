@@ -1,0 +1,59 @@
+package com.neobank.neobank.audit;
+
+import com.neobank.neobank.admin.AdminCredentials;
+import com.neobank.neobank.admin.AdminRepository;
+import com.neobank.neobank.customer.CustomerRepository;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpHeaders;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
+import java.time.Clock;
+import java.util.Optional;
+
+@Service
+@RequiredArgsConstructor
+public class AuditLogService {
+
+    private static final int MAX_USER_AGENT_LENGTH = 512;
+
+    private final AuditEventRepository auditEventRepository;
+    private final CustomerRepository customerRepository;
+    private final AdminRepository adminRepository;
+    private final Clock clock;
+
+    // Joins the caller's transaction, so an action that rolls back leaves no event.
+    // An unknown principal records nothing, so made-up emails can't fill the log.
+    @Transactional
+    public void record(
+            String principalName,
+            AuditEventType eventType,
+            @Nullable AuditTargetType targetType,
+            @Nullable String targetReference
+    ) {
+        // Empty outside a web request, such as in a scheduled job
+        Optional<HttpServletRequest> request = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
+                ? Optional.of(attributes.getRequest())
+                : Optional.empty();
+        // shortcut: getRemoteAddr is the proxy's address behind a load balancer, like the IP rate limit.
+        // Read X-Forwarded-For from a trusted proxy once there is one
+        String ip = request.map(HttpServletRequest::getRemoteAddr).orElse(null);
+        String userAgent = request.map(r -> r.getHeader(HttpHeaders.USER_AGENT))
+                .map(agent -> agent.length() <= MAX_USER_AGENT_LENGTH ? agent : agent.substring(0, MAX_USER_AGENT_LENGTH))
+                .orElse(null);
+
+        if (AdminCredentials.isAdminPrincipal(principalName)) {
+            adminRepository.findByEmail(AdminCredentials.emailOf(principalName))
+                    .map(admin -> AdminAuditEvent.createNew(admin, eventType, targetType, targetReference, ip, userAgent, clock.instant()))
+                    .ifPresent(auditEventRepository::save);
+        } else {
+            customerRepository.findByEmail(principalName)
+                    .map(customer -> CustomerAuditEvent.createNew(customer, eventType, targetType, targetReference, ip, userAgent, clock.instant()))
+                    .ifPresent(auditEventRepository::save);
+        }
+    }
+}

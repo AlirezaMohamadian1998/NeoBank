@@ -41,6 +41,14 @@ public class LoginLockoutService {
                 .orElse(0L);
     }
 
+    // Asked after a wrong password: the attempt that reaches the limit is the one that starts the Login Lockout.
+    // shortcut: two wrong passwords at the same moment can both see the limit and record it twice
+    public boolean hasReachedFailureLimit(String email) {
+        return customerRepository.findByEmail(email)
+                .map(customer -> attemptsCounted("login-failures:" + customer.getId()) >= properties.maxFailedAttempts())
+                .orElse(false);
+    }
+
     public void clearAttempts(String email) {
         customerRepository.findByEmail(email)
                 .ifPresent(customer -> redisTemplate.delete("login-failures:" + customer.getId()));
@@ -51,6 +59,12 @@ public class LoginLockoutService {
         return adminRepository.findByEmail(email)
                 .map(admin -> countAttempt("login-failures:admin:" + admin.getId()))
                 .orElse(0L);
+    }
+
+    public boolean hasAdminReachedFailureLimit(String email) {
+        return adminRepository.findByEmail(email)
+                .map(admin -> attemptsCounted("login-failures:admin:" + admin.getId()) >= properties.maxFailedAttempts())
+                .orElse(false);
     }
 
     public void clearAdminAttempts(String email) {
@@ -65,5 +79,10 @@ public class LoginLockoutService {
                 String.valueOf(properties.maxFailedAttempts()),
                 String.valueOf(properties.lockDuration().toSeconds())
         );
+    }
+
+    private long attemptsCounted(String failuresKey) {
+        String attempts = redisTemplate.opsForValue().get(failuresKey);
+        return attempts == null ? 0 : Long.parseLong(attempts);
     }
 }

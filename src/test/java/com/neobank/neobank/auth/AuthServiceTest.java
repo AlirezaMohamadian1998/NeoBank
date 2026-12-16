@@ -1,5 +1,6 @@
 package com.neobank.neobank.auth;
 
+import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.auth.dto.LoginRequest;
 import com.neobank.neobank.auth.dto.LoginResponse;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,9 @@ class AuthServiceTest {
 
     @Mock
     PasswordVersionService passwordVersionService;
+
+    @Mock
+    private AuditLogService auditLogService;
 
     @InjectMocks
     AuthService authService;

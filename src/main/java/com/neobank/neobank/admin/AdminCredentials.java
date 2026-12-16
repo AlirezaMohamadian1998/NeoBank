@@ -32,6 +32,10 @@ public class AdminCredentials {
         return principalName.startsWith(PRINCIPAL_PREFIX);
     }
 
+    public static String emailOf(String adminPrincipalName) {
+        return adminPrincipalName.substring(PRINCIPAL_PREFIX.length());
+    }
+
     public UserDetails loadAdmin(String email) {
         return findConfiguredAdmin(email)
                 .map(admin -> User.withUsername(principalName(email))
@@ -44,7 +48,7 @@ public class AdminCredentials {
     // A fingerprint of the configured hash, so a new password in config ends that Admin's older sessions and tokens.
     // -1 for an Admin no longer in config, which matches no session or token
     public long passwordVersion(String principalName) {
-        Optional<ConfiguredAdmin> admin = findConfiguredAdmin(principalName.substring(PRINCIPAL_PREFIX.length()));
+        Optional<ConfiguredAdmin> admin = findConfiguredAdmin(emailOf(principalName));
         if (admin.isEmpty()) {
             return -1;
         }

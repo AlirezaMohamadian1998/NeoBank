@@ -154,7 +154,7 @@ public class AuthController {
         // Deleting the current session from the store would let the session filter save it again;
         // invalidating it ends it and clears the cookie
         if (session != null && SessionService.publicId(session.getId()).equals(id)) {
-            session.invalidate();
+            sessionService.revokeCurrentSession(principal.getName(), session);
         } else {
             sessionService.revokeSession(principal.getName(), id);
         }

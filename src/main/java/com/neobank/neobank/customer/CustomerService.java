@@ -1,5 +1,7 @@
 package com.neobank.neobank.customer;
 
+import com.neobank.neobank.audit.AuditEventType;
+import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.auth.InvalidResetLinkException;
 import com.neobank.neobank.auth.LinkTokens;
 import com.neobank.neobank.auth.LoginLockoutService;
@@ -39,6 +41,7 @@ public class CustomerService {
     private final PasswordResetProperties passwordResetProperties;
     private final OutgoingMailProperties mailProperties;
     private final OutboxService outboxService;
+    private final AuditLogService auditLogService;
 
     // Only records the request, so neither the answer nor how long it takes tells who is a customer
     @Transactional
@@ -110,6 +113,7 @@ public class CustomerService {
         }
         customer.changePassword(passwordEncoder.encode(request.newPassword()));
         recordPasswordChanged(email);
+        auditLogService.record(email, AuditEventType.PASSWORD_CHANGED, null, null);
         return passwordVersionService.increment(email);
     }
 
@@ -162,6 +166,7 @@ public class CustomerService {
                 .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
         customer.changePassword(passwordEncoder.encode(request.newPassword()));
         recordPasswordChanged(email);
+        auditLogService.record(email, AuditEventType.PASSWORD_RESET, null, null);
         passwordVersionService.increment(email);
         return email;
     }
