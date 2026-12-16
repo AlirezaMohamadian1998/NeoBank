@@ -1,6 +1,7 @@
 package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.account.AccountNumberGenerator;
+import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
@@ -64,6 +65,9 @@ class CreditCardServiceTest {
     private static final String EMAIL = "customer@example.com";
 
     private static final String IDEMPOTENCY_KEY = "1".repeat(32);
+
+    @Mock
+    private AuditLogService auditLogService;
 
     @Mock
     private CreditCardRepository creditCardRepository;
@@ -152,7 +156,8 @@ class CreditCardServiceTest {
                 TestCardLimitProperties.standard(),
                 creditAccountProperties,
                 cardDailySpendService,
-                clock
+                clock,
+                auditLogService
         );
     }
 

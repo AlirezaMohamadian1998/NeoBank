@@ -1,6 +1,7 @@
 package com.neobank.neobank.account;
 
 import com.neobank.neobank.account.dto.CreateAccountRequest;
+import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.CustomerRepository;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -19,6 +20,9 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class AccountServiceTest {
+
+    @Mock
+    private AuditLogService auditLogService;
 
     @Mock
     private AccountRepository accountRepository;

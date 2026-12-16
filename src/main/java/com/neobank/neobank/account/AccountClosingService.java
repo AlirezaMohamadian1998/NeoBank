@@ -2,6 +2,9 @@ package com.neobank.neobank.account;
 
 import com.neobank.neobank.account.dto.AccountClosingRequest;
 import com.neobank.neobank.account.dto.AccountClosingResponse;
+import com.neobank.neobank.audit.AuditEventType;
+import com.neobank.neobank.audit.AuditLogService;
+import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.debit.DebitCardRepository;
@@ -58,6 +61,8 @@ public class AccountClosingService {
     private final ReferenceGenerator referenceGenerator;
 
     private final Clock clock;
+
+    private final AuditLogService auditLogService;
 
     @Transactional
     @Retryable(
@@ -167,6 +172,7 @@ public class AccountClosingService {
                 .forEach(DebitCard::closeCard);
 
         account.close(payoutAccount);
+        auditLogService.record(customerEmail, AuditEventType.ACCOUNT_CLOSED, AuditTargetType.ACCOUNT, accountNumber);
 
         // updatedAt is set on flush, and closedAt is read from it
         accountRepository.flush();

@@ -2,6 +2,7 @@ package com.neobank.neobank.loan;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -54,6 +55,12 @@ class LoanRepaymentAccountIntegrationTest extends TransactionApiIntegrationTestS
         transactionTemplate.executeWithoutResult(status ->
                 assertThat(loanRepository.findById(loan.getId()).orElseThrow().getRepaymentAccount().getId())
                         .isEqualTo(newAccount.getId()));
+        assertThat(auditEventRepository.findAll()).singleElement().satisfies(event -> {
+            assertThat(event.getEventType()).isEqualTo(AuditEventType.LOAN_REPAYMENT_ACCOUNT_CHANGED);
+            assertThat(event.getTargetReference()).isEqualTo(loan.getLoanReference());
+            assertThat(objectMapper.readTree(event.getDetails())).isEqualTo(objectMapper.readTree(
+                    "{\"from\": \"" + account.getAccountNumber() + "\", \"to\": \"" + newAccount.getAccountNumber() + "\"}"));
+        });
     }
 
     @Test
@@ -70,6 +77,7 @@ class LoanRepaymentAccountIntegrationTest extends TransactionApiIntegrationTestS
         changeRepaymentAccount(loan.getLoanReference(), savings.getAccountNumber(), customer.getEmail())
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Invalid repayment account"));
+        assertThat(auditEventRepository.count()).isZero();
     }
 
     @Test

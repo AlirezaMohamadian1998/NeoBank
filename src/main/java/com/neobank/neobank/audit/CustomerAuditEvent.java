@@ -24,11 +24,12 @@ public class CustomerAuditEvent extends AuditEvent {
             AuditEventType eventType,
             @Nullable AuditTargetType targetType,
             @Nullable String targetReference,
+            @Nullable String details,
             @Nullable String ip,
             @Nullable String userAgent,
             Instant createdAt
     ) {
-        super(eventType, targetType, targetReference, ip, userAgent, createdAt);
+        super(eventType, targetType, targetReference, details, ip, userAgent, createdAt);
         this.customer = customer;
     }
 
@@ -37,10 +38,11 @@ public class CustomerAuditEvent extends AuditEvent {
             AuditEventType eventType,
             @Nullable AuditTargetType targetType,
             @Nullable String targetReference,
+            @Nullable String details,
             @Nullable String ip,
             @Nullable String userAgent,
             Instant createdAt
     ) {
-        return new CustomerAuditEvent(customer, eventType, targetType, targetReference, ip, userAgent, createdAt);
+        return new CustomerAuditEvent(customer, eventType, targetType, targetReference, details, ip, userAgent, createdAt);
     }
 }

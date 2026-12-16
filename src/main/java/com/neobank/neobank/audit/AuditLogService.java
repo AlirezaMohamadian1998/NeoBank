@@ -12,7 +12,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import tools.jackson.databind.ObjectMapper;
+
 import java.time.Clock;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -25,6 +28,7 @@ public class AuditLogService {
     private final CustomerRepository customerRepository;
     private final AdminRepository adminRepository;
     private final Clock clock;
+    private final ObjectMapper objectMapper;
 
     // Joins the caller's transaction, so an action that rolls back leaves no event.
     // An unknown principal records nothing, so made-up emails can't fill the log.
@@ -34,6 +38,29 @@ public class AuditLogService {
             AuditEventType eventType,
             @Nullable AuditTargetType targetType,
             @Nullable String targetReference
+    ) {
+        save(principalName, eventType, targetType, targetReference, null);
+    }
+
+    // Keeps what the record was before and after, as {"from": ..., "to": ...}
+    @Transactional
+    public void recordChange(
+            String principalName,
+            AuditEventType eventType,
+            AuditTargetType targetType,
+            String targetReference,
+            Object from,
+            Object to
+    ) {
+        save(principalName, eventType, targetType, targetReference, objectMapper.writeValueAsString(Map.of("from", from, "to", to)));
+    }
+
+    private void save(
+            String principalName,
+            AuditEventType eventType,
+            @Nullable AuditTargetType targetType,
+            @Nullable String targetReference,
+            @Nullable String details
     ) {
         // Empty outside a web request, such as in a scheduled job
         Optional<HttpServletRequest> request = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
@@ -48,11 +75,11 @@ public class AuditLogService {
 
         if (AdminCredentials.isAdminPrincipal(principalName)) {
             adminRepository.findByEmail(AdminCredentials.emailOf(principalName))
-                    .map(admin -> AdminAuditEvent.createNew(admin, eventType, targetType, targetReference, ip, userAgent, clock.instant()))
+                    .map(admin -> AdminAuditEvent.createNew(admin, eventType, targetType, targetReference, details, ip, userAgent, clock.instant()))
                     .ifPresent(auditEventRepository::save);
         } else {
             customerRepository.findByEmail(principalName)
-                    .map(customer -> CustomerAuditEvent.createNew(customer, eventType, targetType, targetReference, ip, userAgent, clock.instant()))
+                    .map(customer -> CustomerAuditEvent.createNew(customer, eventType, targetType, targetReference, details, ip, userAgent, clock.instant()))
                     .ifPresent(auditEventRepository::save);
         }
     }

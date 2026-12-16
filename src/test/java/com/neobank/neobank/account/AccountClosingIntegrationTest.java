@@ -1,14 +1,15 @@
 package com.neobank.neobank.account;
 
-import com.neobank.neobank.internalaccount.InternalAccountFixtures;
-import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.account.dto.AccountClosingRequest;
+import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.card.support.TestCardLimits;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.FxRateService;
 import com.neobank.neobank.fx.ProviderRateCache;
+import com.neobank.neobank.internalaccount.InternalAccountFixtures;
+import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.loan.Loan;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
@@ -103,6 +104,10 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
         assertThat(statusOf(account)).isEqualTo(LedgerAccountStatus.CLOSED);
         assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("0.00");
         assertThat(balanceOf(payoutAccount.getAccountNumber())).isEqualByComparingTo("1000.00");
+        assertThat(auditEventRepository.findAll()).singleElement().satisfies(event -> {
+            assertThat(event.getEventType()).isEqualTo(AuditEventType.ACCOUNT_CLOSED);
+            assertThat(event.getTargetReference()).isEqualTo(account.getAccountNumber());
+        });
         assertThat(bankTransactionRepository.findByReference(payoutReference).orElseThrow().getTransactionType())
                 .isEqualTo(TransactionType.ACCOUNT_CLOSING_PAYOUT);
 
@@ -212,6 +217,7 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
         assertThat(replay).isEqualTo(first);
         assertThat(bankTransactionRepository.count()).isOne();
+        assertThat(auditEventRepository.count()).isOne();
         assertThat(balanceOf(payoutAccount.getAccountNumber())).isEqualByComparingTo("1000.00");
     }
 

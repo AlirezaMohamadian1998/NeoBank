@@ -1,6 +1,9 @@
 package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.account.AccountNumberGenerator;
+import com.neobank.neobank.audit.AuditEventType;
+import com.neobank.neobank.audit.AuditLogService;
+import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
@@ -85,6 +88,8 @@ public class CreditCardService {
     private final CardDailySpendService cardDailySpendService;
 
     private final Clock clock;
+
+    private final AuditLogService auditLogService;
 
     @Transactional
     @Retryable(
@@ -189,7 +194,9 @@ public class CreditCardService {
         CardSpendingLimits newLimits = CardSpendingLimits.createNew(request.perTransactionLimit(), request.dailyLimit());
         CardSpendingLimits maximum = cardLimitProperties.getMaximumLimits(creditCard.getCreditAccount().getCurrency());
 
+        CardSpendingLimits oldLimits = creditCard.getSpendingLimits();
         creditCard.changeSpendingLimits(newLimits, maximum);
+        auditLogService.recordChange(email, AuditEventType.CARD_SPENDING_LIMITS_CHANGED, AuditTargetType.CREDIT_CARD, cardReference, oldLimits, newLimits);
 
         CreditCard savedCreditCard = creditCardRepository.save(creditCard);
         BigDecimal spentToday = cardDailySpendService.getAmountSpent(savedCreditCard, LocalDate.now(clock));
@@ -201,7 +208,9 @@ public class CreditCardService {
     public CreditCardRetrieveResponse changeCardStatus(String cardReference, String email, CardStatus targetStatus) {
         CreditCard creditCard = findOwnedCreditCard(cardReference, email);
 
+        CardStatus oldStatus = creditCard.getStatus();
         creditCard.changeStatus(targetStatus, YearMonth.now(clock));
+        auditLogService.recordChange(email, AuditEventType.CARD_STATUS_CHANGED, AuditTargetType.CREDIT_CARD, cardReference, oldStatus, targetStatus);
 
         CreditCard savedCreditCard = creditCardRepository.save(creditCard);
         BigDecimal spentToday = cardDailySpendService.getAmountSpent(savedCreditCard, LocalDate.now(clock));

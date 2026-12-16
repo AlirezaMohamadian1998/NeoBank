@@ -2,6 +2,7 @@ package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.card.credit.dto.CreditCardClosingRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardClosingResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
@@ -14,9 +15,9 @@ import com.neobank.neobank.fx.ProviderRateCache;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.ledger.LedgerAccount;
-import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.ledger.LedgerAccountType;
+import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -224,6 +225,10 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
 
         assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("0.00");
         assertThat(cardLedger(issued.cardReference()).getStatus()).isEqualTo(LedgerAccountStatus.CLOSED);
+        assertThat(auditEventRepository.findAll(Sort.by("id")).getLast()).satisfies(event -> {
+            assertThat(event.getEventType()).isEqualTo(AuditEventType.CREDIT_ACCOUNT_CLOSED);
+            assertThat(event.getTargetReference()).isEqualTo(issued.cardReference());
+        });
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}", issued.cardReference())
                         .with(user(customer.getEmail())))

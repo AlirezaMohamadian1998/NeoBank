@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
@@ -35,6 +37,10 @@ public abstract class AuditEvent {
     @Column(updatable = false, length = 64)
     private String targetReference;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(updatable = false)
+    private String details;
+
     @Column(updatable = false, length = 45)
     private String ip;
 
@@ -45,6 +51,7 @@ public abstract class AuditEvent {
             AuditEventType eventType,
             @Nullable AuditTargetType targetType,
             @Nullable String targetReference,
+            @Nullable String details,
             @Nullable String ip,
             @Nullable String userAgent,
             Instant createdAt
@@ -52,6 +59,7 @@ public abstract class AuditEvent {
         this.eventType = eventType;
         this.targetType = targetType;
         this.targetReference = targetReference;
+        this.details = details;
         this.ip = ip;
         this.userAgent = userAgent;
         this.createdAt = createdAt;

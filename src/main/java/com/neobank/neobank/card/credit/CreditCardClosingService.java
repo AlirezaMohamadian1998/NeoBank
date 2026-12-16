@@ -4,6 +4,9 @@ import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.audit.AuditEventType;
+import com.neobank.neobank.audit.AuditLogService;
+import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.credit.dto.CreditCardClosingRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardClosingResponse;
@@ -53,6 +56,8 @@ public class CreditCardClosingService {
     private final RequestHasher requestHasher;
 
     private final Clock clock;
+
+    private final AuditLogService auditLogService;
 
     @Transactional
     @Retryable(
@@ -205,6 +210,7 @@ public class CreditCardClosingService {
         }
 
         creditAccount.close(payoffAccount);
+        auditLogService.record(customerEmail, AuditEventType.CREDIT_ACCOUNT_CLOSED, AuditTargetType.CREDIT_CARD, cardReference);
 
         if(creditCard.getStatus() != CardStatus.CLOSED) {
             creditCard.closeCard();

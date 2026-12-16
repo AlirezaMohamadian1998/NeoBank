@@ -24,11 +24,12 @@ public class AdminAuditEvent extends AuditEvent {
             AuditEventType eventType,
             @Nullable AuditTargetType targetType,
             @Nullable String targetReference,
+            @Nullable String details,
             @Nullable String ip,
             @Nullable String userAgent,
             Instant createdAt
     ) {
-        super(eventType, targetType, targetReference, ip, userAgent, createdAt);
+        super(eventType, targetType, targetReference, details, ip, userAgent, createdAt);
         this.admin = admin;
     }
 
@@ -37,10 +38,11 @@ public class AdminAuditEvent extends AuditEvent {
             AuditEventType eventType,
             @Nullable AuditTargetType targetType,
             @Nullable String targetReference,
+            @Nullable String details,
             @Nullable String ip,
             @Nullable String userAgent,
             Instant createdAt
     ) {
-        return new AdminAuditEvent(admin, eventType, targetType, targetReference, ip, userAgent, createdAt);
+        return new AdminAuditEvent(admin, eventType, targetType, targetReference, details, ip, userAgent, createdAt);
     }
 }
