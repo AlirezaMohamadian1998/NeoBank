@@ -157,6 +157,23 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
     }
 
     @Test
+    void daysInCreditDoNotLowerTheInterest() {
+        purchase("600.00", "2026-01-20T10:00:00Z");
+        catchUp("2026-02-15T00:15:00Z");
+
+        repay("100.00", "2026-02-25T10:00:00Z");
+        repay("600.00", "2026-03-13T10:00:00Z");
+        catchUp("2026-03-15T00:15:00Z");
+
+        CreditStatement statement = latestStatement();
+
+        // 10 days at 600 and 16 at 500; the last 2 days at -100 count as 0, not as a negative balance
+        assertThat(statement.getAverageDailyBalance()).isEqualByComparingTo("500.00");
+        assertThat(statement.getInterestCharged()).isEqualByComparingTo("9.59");
+        assertThat(statement.getClosingBalance()).isEqualByComparingTo("-90.41");
+    }
+
+    @Test
     void fullPaymentAfterTheDueDateStillChargesInterest() {
         purchase("600.00", "2026-01-20T10:00:00Z");
         catchUp("2026-02-15T00:15:00Z");

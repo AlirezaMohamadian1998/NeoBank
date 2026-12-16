@@ -5,6 +5,7 @@ import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
 import com.neobank.neobank.idempotency.IdempotencyService;
+import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.shared.TestContainerConfiguration;
@@ -24,6 +25,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -410,6 +412,47 @@ class TransferTransactionSafetyIntegrationTest extends TransactionIntegrationTes
 
         assertThat(idempotencyRecordRepository.count())
                 .isEqualTo(2);
+    }
+
+    @Test
+    void concurrentTransfersThatTogetherOverdrawTheSourceLetOnlyOneThrough() throws Exception {
+        Customer targetCustomer = customerRepository.save(Customer.createNew("target@example.com", "{bcrypt}raw-password321", "Lovelace Ada"));
+        Account targetAccount = accountRepository.save(Account.createNew(
+                "98765432100123", "8f3c8a21d9e64b5fa2c17e9084bd6a32", "Target Account", AccountType.CURRENT, targetCustomer, CurrencyCode.TRY));
+        creditAndSave(account, new BigDecimal("100.00"));
+        TransferRequest request = new TransferRequest(new BigDecimal("80.00"), targetAccount.getAccountNumber(), "test", CurrencyCode.TRY, null);
+
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        List<Future<TransferResponse>> transfers;
+        try {
+            transfers = List.of("1".repeat(32), "2".repeat(32)).stream()
+                    .map(key -> executor.submit(() -> {
+                        start.await();
+                        return transferService.transfer(request, account.getAccountNumber(), customer.getEmail(), key);
+                    }))
+                    .toList();
+            start.countDown();
+        } finally {
+            executor.shutdown();
+        }
+
+        int succeeded = 0;
+        int rejected = 0;
+        for (Future<TransferResponse> transfer : transfers) {
+            try {
+                transfer.get(20, TimeUnit.SECONDS);
+                succeeded++;
+            } catch (ExecutionException e) {
+                assertThat(e.getCause()).isInstanceOf(InsufficientFundsException.class);
+                rejected++;
+            }
+        }
+
+        assertThat(succeeded).isEqualTo(1);
+        assertThat(rejected).isEqualTo(1);
+        assertThat(accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow().getBalance()).isEqualByComparingTo("20.00");
+        assertThat(accountRepository.findByAccountNumber(targetAccount.getAccountNumber()).orElseThrow().getBalance()).isEqualByComparingTo("80.00");
     }
 
     @Test

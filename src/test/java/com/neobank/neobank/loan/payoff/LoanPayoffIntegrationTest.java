@@ -19,6 +19,7 @@ import com.neobank.neobank.loan.collection.dto.LoanRepaymentScope;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
 import com.neobank.neobank.loan.payoff.dto.LoanPayoffRequest;
+import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -36,6 +37,12 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,6 +67,9 @@ class LoanPayoffIntegrationTest extends TransactionApiIntegrationTestSupport {
 
     @Autowired
     private LoanCollectionJob loanCollectionJob;
+
+    @Autowired
+    private LoanPayoffService loanPayoffService;
 
     private InternalAccount interestIncomeAccount;
 
@@ -433,6 +443,47 @@ class LoanPayoffIntegrationTest extends TransactionApiIntegrationTestSupport {
         );
 
         assertThat(loanRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    void payoffAndTheCollectionJobAtTheSameTimeChargeTheCustomerOnlyOnce() throws Exception {
+        today("2026-02-15T00:30:00Z");
+        creditAndSave(reloaded(usdAccount), new BigDecimal("20000.00"));
+        BigDecimal balanceBefore = reloaded(usdAccount).getBalance();
+        String quoteId = quoteId();
+
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> job = executor.submit(() -> {
+                start.await();
+                loanCollectionJob.collectDueInstallments();
+                return null;
+            });
+            Future<?> payoff = executor.submit(() -> {
+                start.await();
+                try {
+                    loanPayoffService.payOff(loanReference, new LoanPayoffRequest(quoteId, null), customer.getEmail(), IDEMPOTENCY_KEY);
+                } catch (LoanPayoffQuoteExpiredException jobCollectedFirst) {
+                    // the job won the race, so the quote no longer matches the loan
+                }
+                return null;
+            });
+
+            start.countDown();
+            job.get(20, TimeUnit.SECONDS);
+            payoff.get(20, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        List<BankTransaction> charges = bankTransactionRepository.findAll().stream()
+                .filter(transaction -> transaction.getTransactionType() == TransactionType.LOAN_PAYOFF
+                        || transaction.getTransactionType() == TransactionType.LOAN_REPAYMENT)
+                .toList();
+        assertThat(charges).hasSize(1);
+        assertThat(reloaded(usdAccount).getBalance())
+                .isEqualByComparingTo(balanceBefore.subtract(charges.getFirst().getRequestedAmount()));
     }
 
     private String quoteId() throws Exception {

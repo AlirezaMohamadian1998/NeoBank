@@ -259,6 +259,22 @@ class AuditLogIntegrationTest {
     }
 
     @Test
+    void outOfRangePagingFallsBackToTheFirstPageAndTheAllowedSizes() throws Exception {
+        Cookie session = login(email, PASSWORD, "/api/auth/login");
+
+        mockMvc.perform(get("/api/customers/me/audit-events").param("page", "-1").param("size", "0").cookie(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.number").value(0))
+                .andExpect(jsonPath("$.page.size").value(20));
+        mockMvc.perform(get("/api/customers/me/audit-events").param("size", "-1").cookie(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.size").value(20));
+        mockMvc.perform(get("/api/customers/me/audit-events").param("size", "101").cookie(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.size").value(100));
+    }
+
+    @Test
     void anAdminCannotReadTheCustomerAuditLog() throws Exception {
         redisTemplate.delete("login-failures:admin:" + adminRepository.findByEmail(ADMIN_EMAIL).orElseThrow().getId());
         Cookie adminSession = login(ADMIN_EMAIL, ADMIN_PASSWORD, "/api/admin/auth/login");
