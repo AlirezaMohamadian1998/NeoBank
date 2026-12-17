@@ -31,6 +31,8 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Application> findAndLockByApplicationReferenceAndCustomer_Email(String applicationReference, String email);
 
+    Optional<Application> findByApplicationReference(String applicationReference);
+
     @Query("""
             select count(application) > 0 from Application application
             where application.customer = :customer
@@ -59,6 +61,22 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
             order by application.submittedAt desc, application.id desc""")
     Page<Application> findCustomerApplications(
             String email,
+            Collection<Class<? extends Application>> kinds,
+            Collection<String> statuses,
+            Instant now,
+            Pageable pageable
+    );
+
+    @Query("""
+            select application from Application application
+            where (:customerId is null or application.customer.id = :customerId)
+              and type(application) in :kinds
+              and (""" + STATUS + """
+            ) in :statuses
+            order by application.submittedAt, application.id"""
+    )
+    Page<Application> findApplicationsForAdmin(
+            Long customerId,
             Collection<Class<? extends Application>> kinds,
             Collection<String> statuses,
             Instant now,

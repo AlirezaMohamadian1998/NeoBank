@@ -1,11 +1,14 @@
 package com.neobank.neobank.application;
 
+import com.neobank.neobank.application.dto.AdminApplicationResponse;
 import com.neobank.neobank.application.dto.ApplicationResponse;
 import com.neobank.neobank.application.dto.CreditCardApplicationDetails;
 import com.neobank.neobank.application.dto.CreditLimitIncreaseDetails;
 import com.neobank.neobank.application.dto.LoanApplicationDetails;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @UtilityClass
@@ -52,6 +55,16 @@ public class ApplicationMapper {
                 loan,
                 creditCard,
                 creditLimitIncrease
+        );
+    }
+
+    public static AdminApplicationResponse toAdminResponse(Application application, Instant now, @Nullable BigDecimal suggestedCreditLimit) {
+        return new AdminApplicationResponse(
+                toResponse(application, now),
+                application.getCustomer().getCustomerReference(),
+                application.getDecidedBy() == null ? null : application.getDecidedBy().getEmail(),
+                application.getStatus(now) == ApplicationStatus.DECLINED ? application.isDeclinedAutomatically() : null,
+                suggestedCreditLimit
         );
     }
 }
