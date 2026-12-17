@@ -296,6 +296,8 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/admin/applications'].get.tags[0]").value("Admin applications"))
                 .andExpect(jsonPath("$.paths['/api/admin/applications'].get.description").value(containsString("oldest first")))
                 .andExpect(jsonPath("$.paths['/api/admin/applications/{applicationReference}'].get.responses['404']").exists())
+                .andExpect(jsonPath("$.paths['/api/admin/applications/{applicationReference}/decline'].post.summary").value("Decline an Application"))
+                .andExpect(jsonPath("$.components.schemas.ApplicationDeclineRequest.properties.reason.maxLength").value(500))
                 .andExpect(jsonPath("$.components.schemas.AdminApplicationResponse.properties.suggestedCreditLimit.description").isNotEmpty())
                 .andExpect(jsonPath("$.paths['/api/credit-cards/{cardReference}/credit-limit-increases'].post.summary").value("Apply for a higher Credit Limit"))
                 .andExpect(jsonPath("$.paths['/api/credit-cards/{cardReference}/credit-limit-increases'].post.responses['404']").exists())

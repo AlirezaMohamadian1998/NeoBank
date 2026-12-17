@@ -1,10 +1,12 @@
 package com.neobank.neobank.application;
 
 import com.neobank.neobank.application.dto.AdminApplicationResponse;
+import com.neobank.neobank.application.dto.ApplicationDeclineRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -76,5 +78,29 @@ public class AdminApplicationController {
             String applicationReference
     ) {
         return ResponseEntity.ok(applicationService.getApplicationForAdmin(principal.getName(), applicationReference));
+    }
+
+    @Operation(
+            summary = "Decline an Application",
+            description = "Declines a pending Application with a reason the customer sees. Nothing is opened or changed for the "
+                    + "customer, who can apply again straight away."
+    )
+    @ApiResponse(responseCode = "200", description = "The Application, declined.")
+    @ApiResponse(responseCode = "400", description = "The Application reference isn't 32 hexadecimal characters, or the reason is blank or longer than 500 characters.")
+    @ApiResponse(responseCode = "404", description = "No Application has this reference.")
+    @ApiResponse(responseCode = "409", description = "The Application is no longer pending: it was decided, cancelled or has expired.")
+    @PostMapping("/{applicationReference}/decline")
+    public ResponseEntity<AdminApplicationResponse> declineApplication(
+            Principal principal,
+            @Parameter(description = "The Application's 32-character reference.", example = "3c9e1f7a5b2d4e6f8a0c1b3d5e7f9a2b")
+            @PathVariable
+            @Pattern(regexp = "[a-f0-9]{32}", message = "Application reference must be 32 hexadecimal characters")
+            String applicationReference,
+
+            @RequestBody
+            @Valid
+            ApplicationDeclineRequest request
+    ) {
+        return ResponseEntity.ok(applicationService.declineApplication(principal.getName(), applicationReference, request.reason()));
     }
 }

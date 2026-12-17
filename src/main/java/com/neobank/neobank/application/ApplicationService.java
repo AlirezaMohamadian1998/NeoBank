@@ -1,5 +1,8 @@
 package com.neobank.neobank.application;
 
+import com.neobank.neobank.admin.Admin;
+import com.neobank.neobank.admin.AdminCredentials;
+import com.neobank.neobank.admin.AdminRepository;
 import com.neobank.neobank.application.dto.AdminApplicationResponse;
 import com.neobank.neobank.application.dto.ApplicationResponse;
 import com.neobank.neobank.audit.AuditEventType;
@@ -35,6 +38,8 @@ public class ApplicationService {
     private final CustomerRepository customerRepository;
 
     private final CreditAccountProperties creditAccountProperties;
+
+    private final AdminRepository adminRepository;
 
     private final Clock clock;
 
@@ -135,6 +140,28 @@ public class ApplicationService {
         );
 
         return response;
+    }
+
+    @Transactional
+    public AdminApplicationResponse declineApplication(String adminPrincipalName, String applicationReference, String reason) {
+        Application application = applicationRepository.findAndLockByApplicationReference(applicationReference)
+                .orElseThrow(() -> new ApplicationNotFoundException("Application not found"));
+
+        Admin admin = adminRepository.findByEmail(AdminCredentials.emailOf(adminPrincipalName)).orElseThrow();
+
+        Instant now = clock.instant();
+        application.decline(admin, reason, false, now);
+
+        auditLogService.recordAdminAction(
+                adminPrincipalName,
+                application.getCustomer(),
+                AuditEventType.APPLICATION_DECLINED,
+                AuditTargetType.APPLICATION,
+                applicationReference,
+                Map.of("reason", application.getDeclineReason(), "automatic", false)
+        );
+
+        return toAdminResponse(application, now);
     }
 
     private AdminApplicationResponse toAdminResponse(Application application, Instant now) {

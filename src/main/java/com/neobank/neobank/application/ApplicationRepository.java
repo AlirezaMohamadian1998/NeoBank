@@ -33,6 +33,9 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
 
     Optional<Application> findByApplicationReference(String applicationReference);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Application> findAndLockByApplicationReference(String applicationReference);
+
     @Query("""
             select count(application) > 0 from Application application
             where application.customer = :customer
