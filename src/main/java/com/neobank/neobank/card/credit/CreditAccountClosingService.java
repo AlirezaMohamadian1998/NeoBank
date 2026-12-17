@@ -94,7 +94,6 @@ public class CreditAccountClosingService {
                 UUID.randomUUID().toString(),
                 cardReference,
                 payoffAmount,
-                cardLedger.getVersion(),
                 today.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant()
         );
 
@@ -200,18 +199,13 @@ public class CreditAccountClosingService {
                 .filter(cachedQuote -> Instant.now(clock).isBefore(cachedQuote.expiresAt()))
                 .orElseThrow(() -> new PayoffQuoteExpiredException("Payoff quote not found or expired"));
 
-        if(!quote.ledgerVersion().equals(cardLedger.getVersion())) {
-            throw new PayoffQuoteExpiredException("The card's balance changed after the quote was made");
-        }
-
         CreditStatement closingStatement = creditStatementService.writeClosingStatement(creditAccount, today);
 
         BigDecimal payoffAmount = cardLedger.getBalance();
 
+        // Only the amount is compared: a change that leaves it as quoted, such as a new credit limit, keeps the quote good
         if(payoffAmount.compareTo(quote.payoffAmount()) != 0) {
-            throw new IllegalStateException(
-                    "Payoff amount " + payoffAmount.toPlainString() + " differs from quoted " + quote.payoffAmount().toPlainString()
-            );
+            throw new PayoffQuoteExpiredException("The payoff amount changed after the quote was made");
         }
 
         if(payoffAmount.signum() > 0) {

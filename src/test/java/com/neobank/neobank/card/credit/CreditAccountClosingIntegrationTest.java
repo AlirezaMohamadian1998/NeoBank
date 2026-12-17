@@ -2,6 +2,8 @@ package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.application.ApplicationNotPendingException;
+import com.neobank.neobank.application.ApplicationService;
 import com.neobank.neobank.audit.AuditEvent;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.card.credit.dto.CreditAccountClosingRequest;
@@ -12,6 +14,7 @@ import com.neobank.neobank.card.credit.dto.PayoffQuoteResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.creditaccount.CreditStatement;
 import com.neobank.neobank.creditaccount.CreditStatementJob;
+import com.neobank.neobank.creditaccount.CreditStatementService;
 import com.neobank.neobank.fx.FxRateService;
 import com.neobank.neobank.fx.ProviderRateCache;
 import com.neobank.neobank.internalaccount.InternalAccount;
@@ -42,11 +45,20 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.oneOf;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -71,6 +83,15 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Autowired
     private FxRateService fxRateService;
+
+    @MockitoSpyBean
+    private CreditStatementService creditStatementService;
+
+    @Autowired
+    private CreditAccountClosingService creditAccountClosingService;
+
+    @Autowired
+    private ApplicationService applicationService;
 
     @BeforeEach
     void setUpIncomeAccounts() {
@@ -269,6 +290,63 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void approvingAnIncreaseWhileTheAccountClosesEndsInOneOutcomeDespiteTheDeadlock() throws Exception {
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        String increase = objectMapper.readTree(mockMvc.perform(post("/api/credit-cards/{cardReference}/credit-limit-increases", issued.cardReference())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreditLimitIncreaseRequest(new BigDecimal("200000.00"))))
+                        .header("Idempotency-Key", "4".repeat(32))
+                        .with(user(customer.getEmail())).with(csrf()))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("applicationReference").asString();
+        PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
+        mutableClock.setInstant(Instant.parse("2026-01-25T11:00:00Z"));
+
+        // Closing pauses holding the credit account lock, before its cancel of the increase is written. The approval
+        // then locks the increase and waits for the credit account, so each waits for the other
+        CountDownLatch closingHoldsTheCreditAccount = new CountDownLatch(1);
+        AtomicBoolean paused = new AtomicBoolean();
+        doAnswer(invocation -> {
+            if(paused.compareAndSet(false, true)) {
+                closingHoldsTheCreditAccount.countDown();
+                Thread.sleep(1000);
+            }
+
+            return invocation.callRealMethod();
+        }).when(creditStatementService).closeCyclesAndChargeLateFeesUpTo(any(), any());
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        try {
+            Future<?> closing = executor.submit(() -> creditAccountClosingService.close(
+                    issued.cardReference(),
+                    new CreditAccountClosingRequest(quote.quoteId(), account.getAccountNumber(), null),
+                    "3".repeat(32),
+                    customer.getEmail()
+            ));
+            Future<?> approval = executor.submit(() -> {
+                closingHoldsTheCreditAccount.await();
+                return applicationService.approveApplication("admin:admin@neobank.test", increase, new BigDecimal("200000.00"));
+            });
+
+            closing.get(30, TimeUnit.SECONDS);
+
+            try {
+                approval.get(30, TimeUnit.SECONDS);
+            } catch(ExecutionException e) {
+                assertThat(e.getCause()).isInstanceOf(ApplicationNotPendingException.class);
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        Boolean creditAccountClosed = transactionTemplate.execute(status -> creditAccountRepository.findAll().getFirst().isClosed());
+        assertThat(creditAccountClosed).isTrue();
+        mockMvc.perform(get("/api/applications/{reference}", increase).with(user(customer.getEmail())))
+                .andExpect(jsonPath("$.status").value(oneOf("CANCELLED", "APPROVED")));
+    }
+
+    @Test
     void closingWithoutGraceChargesTheQuotedInterest() throws Exception {
         Account payoffAccount = savedPayoffAccount("2000.00");
 
@@ -453,9 +531,25 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
         closeCard(issued.cardReference(), quote.quoteId(), account, "4".repeat(32), "2026-01-25T11:00:00Z")
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value("The card's balance changed after the quote was made"));
+                .andExpect(jsonPath("$.detail").value("The payoff amount changed after the quote was made"));
 
         assertThat(cardLedger(issued.cardReference()).getBalance()).isEqualByComparingTo("610.00");
+    }
+
+    @Test
+    void aPurchaseRefundedInFullAfterTheQuoteKeepsItGood() throws Exception {
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
+
+        PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
+
+        String purchaseReference = purchase(issued.cardReference(), "10.00", "3".repeat(32), "2026-01-25T10:30:00Z");
+        refund(account.getAccountNumber(), purchaseReference, "5".repeat(32), customer.getEmail()).andExpect(status().isCreated());
+
+        closeCard(issued.cardReference(), quote.quoteId(), account, "4".repeat(32), "2026-01-25T11:00:00Z")
+                .andExpect(status().isOk());
+
+        assertThat(cardLedger(issued.cardReference()).getStatus()).isEqualTo(LedgerAccountStatus.CLOSED);
     }
 
     @Test

@@ -259,7 +259,7 @@ public class CreditCardController {
     @ApiResponse(responseCode = "400", description = "Invalid body or `Idempotency-Key`, the payoff account is a Savings Account, `lockId` "
             + "was sent though nothing is converted, or the amount is too small to convert.")
     @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference, or no account with the payoff number.")
-    @ApiResponse(responseCode = "409", description = "The quote is unknown, expired, or the balance changed since it was made; the credit "
+    @ApiResponse(responseCode = "409", description = "The quote is unknown, expired, or the amount to pay off changed since it was made; the credit "
             + "account is closed or has card payments on hold; the payoff account is frozen, closed or has too low an "
             + "Available balance; the FX rate lock is missing, expired, used or has the wrong base currency; or the `Idempotency-Key` was used with a different body.")
     @PostMapping("/{cardReference}/close")

@@ -80,7 +80,6 @@ class PayoffQuoteCacheIntegrationTest {
                 UUID.randomUUID().toString(),
                 UUID.randomUUID().toString(),
                 new BigDecimal("600.00"),
-                3L,
                 expiresAt
         );
     }
