@@ -1,5 +1,6 @@
 package com.neobank.neobank.application;
 
+import com.neobank.neobank.account.Account;
 import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.customer.Customer;
 import jakarta.persistence.LockModeType;
@@ -11,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface ApplicationRepository extends JpaRepository<Application, Long> {
@@ -37,10 +39,16 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     boolean hasPendingApplication(Customer customer, Class<? extends Application> kind, Instant now);
 
     @Query("""
-            select count(application) > 0 from CreditLimitIncrease application
+            select application from CreditLimitIncrease application
             where application.creditAccount = :creditAccount
               and 'PENDING' =\s""" + STATUS)
-    boolean hasPendingCreditLimitIncrease(CreditAccount creditAccount, Instant now);
+    List<CreditLimitIncrease> findPendingCreditLimitIncreases(CreditAccount creditAccount, Instant now);
+
+    @Query("""
+            select application.applicationReference from LoanApplication application
+            where (application.disbursementAccount = :account or application.repaymentAccount = :account)
+              and 'PENDING' =\s""" + STATUS)
+    List<String> findPendingLoanApplicationReferences(Account account, Instant now);
 
     @Query("""
             select application from Application application

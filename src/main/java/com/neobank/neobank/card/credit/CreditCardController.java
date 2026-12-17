@@ -236,7 +236,7 @@ public class CreditCardController {
                     + "closing statement, and closes the credit card and its credit account. If the customer had paid in "
                     + "more than they owed, the credit balance goes to that account instead. That account then receives any "
                     + "later refunds. When it has another currency, send `lockId` from `POST /api/fx/rate-locks` with the "
-                    + "card's currency as base."
+                    + "card's currency as base. A pending Credit Limit Increase on the credit account is cancelled."
     )
     @ApiResponse(responseCode = "200", description = "The card and its credit account are closed.")
     @ApiResponse(responseCode = "400", description = "Invalid body or `Idempotency-Key`, the payoff account is a Savings Account, `lockId` "

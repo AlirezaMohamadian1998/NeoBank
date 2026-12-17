@@ -100,7 +100,7 @@ public class AccountController {
             + "`lockId` was sent though nothing is converted, or the balance is too small to convert.")
     @ApiResponse(responseCode = "404", description = "The customer has no account, or no Payout Account, with this number.")
     @ApiResponse(responseCode = "409", description = "The account is frozen or closed, the Payout Account is closed, the account has "
-            + "card payments on hold or waiting for capture or repays an active loan, the FX rate lock is missing, "
+            + "card payments on hold or waiting for capture, repays an active loan or is used by a pending Loan Application, the FX rate lock is missing, "
             + "expired, used or has the wrong base currency, or the `Idempotency-Key` was used with a different body.")
     @PostMapping("/{accountNumber}/close")
     public ResponseEntity<AccountClosingResponse> close(

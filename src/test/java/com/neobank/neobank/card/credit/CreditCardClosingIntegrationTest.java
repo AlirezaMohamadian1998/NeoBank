@@ -2,10 +2,12 @@ package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.audit.AuditEvent;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.card.credit.dto.CreditCardClosingRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardClosingResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
+import com.neobank.neobank.card.credit.dto.CreditLimitIncreaseRequest;
 import com.neobank.neobank.card.credit.dto.PayoffQuoteResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.creditaccount.CreditStatement;
@@ -240,6 +242,30 @@ class CreditCardClosingIntegrationTest extends CardIntegrationTestSupport {
         creditStatementJob.generateDueStatementsAndChargeLateFees();
 
         assertThat(statements()).hasSize(1);
+    }
+
+    @Test
+    void closingCancelsAPendingCreditLimitIncrease() throws Exception {
+        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        String increase = objectMapper.readTree(mockMvc.perform(post("/api/credit-cards/{cardReference}/credit-limit-increases", issued.cardReference())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreditLimitIncreaseRequest(new BigDecimal("200000.00"))))
+                        .header("Idempotency-Key", "4".repeat(32))
+                        .with(user(customer.getEmail())).with(csrf()))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("applicationReference").asString();
+        PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
+
+        closeCard(issued.cardReference(), quote.quoteId(), account, "3".repeat(32), "2026-01-25T11:00:00Z")
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/applications/{reference}", increase).with(user(customer.getEmail())))
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.decidedAt").value("2026-01-25T11:00:00Z"));
+        assertThat(auditEventRepository.findAll())
+                .filteredOn(event -> event.getEventType() == AuditEventType.APPLICATION_CANCELLED)
+                .extracting(AuditEvent::getTargetReference)
+                .containsExactly(increase);
     }
 
     @Test

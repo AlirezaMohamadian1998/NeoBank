@@ -2,6 +2,7 @@ package com.neobank.neobank.account;
 
 import com.neobank.neobank.account.dto.AccountClosingRequest;
 import com.neobank.neobank.account.dto.AccountClosingResponse;
+import com.neobank.neobank.application.ApplicationRepository;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.audit.AuditTargetType;
@@ -32,6 +33,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -47,6 +49,8 @@ public class AccountClosingService {
     private final CardAuthorizationRepository cardAuthorizationRepository;
 
     private final LoanRepository loanRepository;
+
+    private final ApplicationRepository applicationRepository;
 
     private final SavingsInterestService savingsInterestService;
 
@@ -146,6 +150,14 @@ public class AccountClosingService {
         // a locking read sees a loan moved to this account while the closing waited for its lock; a plain read uses an older snapshot
         if(loanRepository.findAllForShareByRepaymentAccount(account).stream().anyMatch(loan -> loan.getStatus() == LoanStatus.ACTIVE)) {
             throw new AccountNotClosableException("Account repays an active loan; change the loan's repayment account first");
+        }
+
+        List<String> pendingApplications = applicationRepository.findPendingLoanApplicationReferences(account, now);
+
+        if(!pendingApplications.isEmpty()) {
+            throw new AccountNotClosableException(
+                    "Account is used by pending Applications " + String.join(", ", pendingApplications) + "; cancel them first"
+            );
         }
 
         if(account.getAccountType() == AccountType.SAVINGS) {

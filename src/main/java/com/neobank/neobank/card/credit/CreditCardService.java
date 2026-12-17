@@ -270,7 +270,7 @@ public class CreditCardService {
             return replay.get();
         }
 
-        if(applicationRepository.hasPendingCreditLimitIncrease(creditAccount, now)) {
+        if(!applicationRepository.findPendingCreditLimitIncreases(creditAccount, now).isEmpty()) {
             throw new ApplicationAlreadyPendingException("A Credit Limit Increase is already pending for this credit account");
         }
 

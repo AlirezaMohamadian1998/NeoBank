@@ -4,6 +4,8 @@ import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.application.ApplicationRepository;
+import com.neobank.neobank.application.CreditLimitIncrease;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.audit.AuditTargetType;
@@ -56,6 +58,8 @@ public class CreditCardClosingService {
     private final RequestHasher requestHasher;
 
     private final Clock clock;
+
+    private final ApplicationRepository applicationRepository;
 
     private final AuditLogService auditLogService;
 
@@ -177,6 +181,13 @@ public class CreditCardClosingService {
 
         creditAccount.ensureOpen();
         creditAccount.ensureNothingOnHold();
+
+        Instant now = clock.instant();
+
+        for(CreditLimitIncrease increase : applicationRepository.findPendingCreditLimitIncreases(creditAccount, now)) {
+            increase.cancel(now);
+            auditLogService.record(customerEmail, AuditEventType.APPLICATION_CANCELLED, AuditTargetType.APPLICATION, increase.getApplicationReference());
+        }
 
         LocalDate today = LocalDate.now(clock);
 
