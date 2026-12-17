@@ -242,7 +242,7 @@ class OpenApiIntegrationTest {
 
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath(cards + "/close'].post.summary").value("Pay off and close a credit card"))
+                .andExpect(jsonPath(cards + "/close'].post.summary").value("Pay off and close the credit account"))
                 .andExpect(jsonPath(cards + "/close'].post.responses['409']").exists())
                 .andExpect(jsonPath(cards + "/payoff-quotes'].post.description").value(containsString("end of the day")))
                 .andExpect(jsonPath("$.paths['/api/credit-cards'].post.description").value(containsString("due 25 days")))

@@ -3,8 +3,8 @@ package com.neobank.neobank.card.credit;
 import com.neobank.neobank.shared.exception.ApiException;
 import org.springframework.http.HttpStatus;
 
-public class InvalidCreditCardClosingException extends ApiException {
-    public InvalidCreditCardClosingException(String message) {
+public class InvalidCreditAccountClosingException extends ApiException {
+    public InvalidCreditAccountClosingException(String message) {
         super(HttpStatus.BAD_REQUEST, "Invalid credit card closing", message);
     }
 }

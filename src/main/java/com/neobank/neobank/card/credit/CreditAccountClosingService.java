@@ -10,8 +10,8 @@ import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.card.CardStatus;
-import com.neobank.neobank.card.credit.dto.CreditCardClosingRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardClosingResponse;
+import com.neobank.neobank.card.credit.dto.CreditAccountClosingRequest;
+import com.neobank.neobank.card.credit.dto.CreditAccountClosingResponse;
 import com.neobank.neobank.card.credit.dto.PayoffQuoteResponse;
 import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
@@ -37,7 +37,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
-public class CreditCardClosingService {
+public class CreditAccountClosingService {
 
     private final CreditAccountRepository creditAccountRepository;
 
@@ -123,9 +123,9 @@ public class CreditCardClosingService {
                     ConcurrencyFailureException.class
             }
     )
-    public CreditCardClosingResponse close(
+    public CreditAccountClosingResponse close(
             String cardReference,
-            CreditCardClosingRequest request,
+            CreditAccountClosingRequest request,
             String idempotencyKey,
             String customerEmail
     ) {
@@ -146,7 +146,7 @@ public class CreditCardClosingService {
         boolean isCrossCurrency = payoffAccount.getCurrency() != creditAccount.getCurrency();
 
         if(!isCrossCurrency && request.lockId() != null) {
-            throw new InvalidCreditCardClosingException("Lock ID is not required for same currency closing");
+            throw new InvalidCreditAccountClosingException("Lock ID is not required for same currency closing");
         }
 
         if(isCrossCurrency && request.lockId() == null) {
@@ -176,7 +176,7 @@ public class CreditCardClosingService {
         }
 
         if(payoffAccount.getAccountType() != AccountType.CURRENT) {
-            throw new InvalidCreditCardClosingException("Credit cards can only be paid off and closed with a current account");
+            throw new InvalidCreditAccountClosingException("Credit cards can only be paid off and closed with a current account");
         }
 
         creditAccount.ensureOpen();

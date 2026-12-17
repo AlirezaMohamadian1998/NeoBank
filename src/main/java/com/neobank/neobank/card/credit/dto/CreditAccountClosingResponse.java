@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 @Schema(description = "A closed credit card and credit account.")
-public record CreditCardClosingResponse(
+public record CreditAccountClosingResponse(
         @Schema(description = "The card's reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
         String cardReference,
         @Schema(description = "The 14-digit number of the closed credit account.", example = "50391827364510")

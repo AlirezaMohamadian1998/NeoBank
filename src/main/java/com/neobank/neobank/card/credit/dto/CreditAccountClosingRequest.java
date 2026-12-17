@@ -5,7 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 
 @Schema(description = "Pays off and closes a credit card.")
-public record CreditCardClosingRequest(
+public record CreditAccountClosingRequest(
         @NotNull(message = "Quote ID cannot be null")
         @Schema(description = "The `quoteId` of a Payoff Quote from today, made since the balance last changed.", example = "6b1d9e2f-0a3c-4e5b-9d7f-1a2b3c4d5e6f")
         @Pattern(regexp = "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",

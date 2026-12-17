@@ -1,8 +1,8 @@
 package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.card.CardStatus;
-import com.neobank.neobank.card.credit.dto.CreditCardClosingRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardClosingResponse;
+import com.neobank.neobank.card.credit.dto.CreditAccountClosingRequest;
+import com.neobank.neobank.card.credit.dto.CreditAccountClosingResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutRequest;
@@ -44,7 +44,7 @@ public class CreditCardController {
 
     private final CreditCardBalanceService creditCardBalanceService;
 
-    private final CreditCardClosingService creditCardClosingService;
+    private final CreditAccountClosingService creditAccountClosingService;
 
     @Operation(
             summary = "Issue a credit card",
@@ -227,11 +227,11 @@ public class CreditCardController {
             Principal principal
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(creditCardClosingService.quotePayoff(cardReference, principal.getName()));
+                .body(creditAccountClosingService.quotePayoff(cardReference, principal.getName()));
     }
 
     @Operation(
-            summary = "Pay off and close a credit card",
+            summary = "Pay off and close the credit account",
             description = "A Payoff: pays the Payoff Quote's amount from one of the customer's Current Accounts, writes a "
                     + "closing statement, and closes the credit card and its credit account. If the customer had paid in "
                     + "more than they owed, the credit balance goes to that account instead. That account then receives any "
@@ -246,16 +246,16 @@ public class CreditCardController {
             + "account is closed or has card payments on hold; the payoff account is frozen, closed or has too low an "
             + "Available balance; the FX rate lock is missing, expired, used or has the wrong base currency; or the `Idempotency-Key` was used with a different body.")
     @PostMapping("/{cardReference}/close")
-    public ResponseEntity<CreditCardClosingResponse> close(
+    public ResponseEntity<CreditAccountClosingResponse> close(
             @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
             @PathVariable
             @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
             String cardReference,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @RequestBody @Valid CreditCardClosingRequest request,
+            @RequestBody @Valid CreditAccountClosingRequest request,
             Principal principal
     ) {
-        return ResponseEntity.ok(creditCardClosingService.close(cardReference, request, idempotencyKey, principal.getName()));
+        return ResponseEntity.ok(creditAccountClosingService.close(cardReference, request, idempotencyKey, principal.getName()));
     }
 
     @Operation(

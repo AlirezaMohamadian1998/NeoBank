@@ -1,7 +1,7 @@
 package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.account.Account;
-import com.neobank.neobank.card.credit.dto.CreditCardClosingResponse;
+import com.neobank.neobank.card.credit.dto.CreditAccountClosingResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardCurrencyTermsResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutResponse;
@@ -116,12 +116,12 @@ public class CreditCardMapper {
         );
     }
 
-    public static CreditCardClosingResponse toClosingResponse(
+    public static CreditAccountClosingResponse toClosingResponse(
             CreditCard creditCard,
             Account payoffAccount,
             CreditStatement closingStatement
     ) {
-        return new CreditCardClosingResponse(
+        return new CreditAccountClosingResponse(
                 creditCard.getCardReference(),
                 creditCard.getCreditAccount().getAccountNumber(),
                 payoffAccount.getAccountNumber(),
