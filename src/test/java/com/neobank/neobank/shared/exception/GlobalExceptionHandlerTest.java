@@ -50,6 +50,7 @@ import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
 import com.neobank.neobank.account.AccountNotClosableException;
 import com.neobank.neobank.account.InvalidAccountClosingException;
+import com.neobank.neobank.application.ApplicationNotPendingException;
 import com.neobank.neobank.ledger.AccountClosedException;
 import com.neobank.neobank.ledger.AccountFrozenException;
 import com.neobank.neobank.ledger.InsufficientFundsException;
@@ -153,6 +154,7 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new IdempotencyConflictException("detail"), HttpStatus.CONFLICT, "Idempotency Conflict"),
                 Arguments.of(new IdempotencyResultNotFoundException("detail"), HttpStatus.INTERNAL_SERVER_ERROR, "Idempotency result not found"),
                 Arguments.of(new InvalidIdempotencyKeyException("detail"), HttpStatus.BAD_REQUEST, "Invalid idempotency key"),
+                Arguments.of(new ApplicationNotPendingException("detail"), HttpStatus.CONFLICT, "Application not pending"),
                 Arguments.of(new LoanNotFoundException("detail"), HttpStatus.NOT_FOUND, "Loan not found"),
                 Arguments.of(new InvalidLoanApplicationException("detail"), HttpStatus.BAD_REQUEST, "Invalid loan application"),
                 Arguments.of(new LoanLimitReachedException("detail"), HttpStatus.CONFLICT, "Loan limit reached"),

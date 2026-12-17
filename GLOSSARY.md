@@ -75,7 +75,7 @@ The merchant dropping an Authorization without capturing it, which removes its H
 _Avoid_: Void, cancellation, reversal
 
 **Expiry**:
-The automatic end of an Authorization that was neither captured nor released within its hold period, which removes its Hold.
+The automatic end of something nobody acted on in time: an Authorization that was neither captured nor released within its hold period, which removes its Hold, or an Application nobody decided before its expiry time.
 _Avoid_: Lapse, timeout
 
 **Refund**:
@@ -284,6 +284,44 @@ _Avoid_: Default interest, late interest
 **Late Fee Waiting Period**:
 The days after an Installment's Due Date before its Late Fee is charged.
 _Avoid_: Grace Period, grace days
+
+### Applications
+
+**Application**:
+A customer asking the bank for credit, as a Credit Card Application, a Loan Application or a Credit Limit Increase; an Admin approves or declines it.
+_Avoid_: Request, approval request, ticket
+
+**Credit Card Application**:
+A customer asking for a Credit Card; its Approval opens a Credit Account with the Credit Limit the Admin sets.
+_Avoid_: Credit Account Application, card request
+
+**Loan Application**:
+A customer asking for a Loan of an amount and term; its rate is fixed when applying, and Approval pays the Loan out.
+_Avoid_: Loan request
+
+**Credit Limit Increase**:
+A customer asking for a higher Credit Limit on a Credit Account; the Admin may approve it in full or for less.
+_Avoid_: Limit request, limit upgrade
+
+**Approval**:
+An Admin accepting an Application, which carries it out at once.
+_Avoid_: Acceptance, sign-off
+
+**Decline**:
+Refusing an Application with a reason the customer sees: by an Admin, or by the bank itself when the Application can no longer be carried out.
+_Avoid_: Reject, deny
+
+**Cancel**:
+The customer taking back their own pending Application.
+_Avoid_: Withdraw, retract
+
+**Credit History**:
+Every Loan and Credit Account the customer has had with the bank, open or closed, and how they repaid them.
+_Avoid_: Credit report, credit score
+
+**Statement Payment Outcome**:
+How a Credit Statement was paid by its Due Date: in full, partially (at least the Minimum Payment), missed, or not yet due.
+_Avoid_: Payment status, statement status
 
 ### Administration
 

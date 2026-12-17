@@ -3,6 +3,7 @@ package com.neobank.neobank.card.support;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.application.ApplicationRepository;
 import com.neobank.neobank.audit.AuditEventRepository;
 import com.neobank.neobank.card.CardRepository;
 import com.neobank.neobank.card.credit.CreditCardRepository;
@@ -84,6 +85,9 @@ public abstract class CardIntegrationTestSupport {
     protected CustomerRepository customerRepository;
 
     @Autowired
+    protected ApplicationRepository applicationRepository;
+
+    @Autowired
     protected AuditEventRepository auditEventRepository;
 
     @Autowired
@@ -148,6 +152,7 @@ public abstract class CardIntegrationTestSupport {
 
     @BeforeEach
     protected void setUpCardIntegrationFixture() {
+        applicationRepository.deleteAll();
         auditEventRepository.deleteAll();
         idempotencyRecordRepository.deleteAll();
         creditStatementRepository.deleteAll();

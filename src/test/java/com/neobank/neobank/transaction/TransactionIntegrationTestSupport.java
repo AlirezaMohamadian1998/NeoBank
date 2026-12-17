@@ -3,6 +3,7 @@ package com.neobank.neobank.transaction;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.application.ApplicationRepository;
 import com.neobank.neobank.audit.AuditEventRepository;
 import com.neobank.neobank.card.CardRepository;
 import com.neobank.neobank.card.debit.DebitCardRepository;
@@ -43,6 +44,9 @@ public abstract class TransactionIntegrationTestSupport {
 
     @Autowired
     protected CustomerRepository customerRepository;
+
+    @Autowired
+    protected ApplicationRepository applicationRepository;
 
     @Autowired
     protected AuditEventRepository auditEventRepository;
@@ -99,6 +103,7 @@ public abstract class TransactionIntegrationTestSupport {
 
     @BeforeEach
     protected void setUpTransactionIntegrationFixture() {
+        applicationRepository.deleteAll();
         auditEventRepository.deleteAll();
         idempotencyRecordRepository.deleteAll();
         creditStatementRepository.deleteAll();
