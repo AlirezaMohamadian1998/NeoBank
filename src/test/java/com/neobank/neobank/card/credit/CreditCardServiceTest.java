@@ -1,6 +1,8 @@
 package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.account.AccountNumberGenerator;
+import com.neobank.neobank.application.ApplicationProperties;
+import com.neobank.neobank.application.ApplicationRepository;
 import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueRequest;
@@ -46,6 +48,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -137,6 +140,9 @@ class CreditCardServiceTest {
 
     private final Customer customer = Customer.createNew(EMAIL, "{bcrypt}encoded-password", "Ada Lovelace");
 
+    @Mock
+    private ApplicationRepository applicationRepository;
+
     private CreditCardService creditCardService;
 
     @BeforeEach
@@ -157,7 +163,9 @@ class CreditCardServiceTest {
                 creditAccountProperties,
                 cardDailySpendService,
                 clock,
-                auditLogService
+                auditLogService,
+                applicationRepository,
+                new ApplicationProperties(Duration.ofDays(30))
         );
     }
 

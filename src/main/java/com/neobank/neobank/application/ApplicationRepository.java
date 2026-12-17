@@ -1,5 +1,6 @@
 package com.neobank.neobank.application;
 
+import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.customer.Customer;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -29,6 +30,12 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
               and type(application) = :kind
               and 'PENDING' =\s""" + STATUS)
     boolean hasPendingApplication(Customer customer, Class<? extends Application> kind, Instant now);
+
+    @Query("""
+            select count(application) > 0 from CreditLimitIncrease application
+            where application.creditAccount = :creditAccount
+              and 'PENDING' =\s""" + STATUS)
+    boolean hasPendingCreditLimitIncrease(CreditAccount creditAccount, Instant now);
 
     @Query("""
             select application from Application application

@@ -15,6 +15,7 @@ import com.neobank.neobank.card.credit.CreditCardNotFoundException;
 import com.neobank.neobank.card.credit.InvalidCreditCardClosingException;
 import com.neobank.neobank.card.credit.InvalidCreditCardPayoutException;
 import com.neobank.neobank.card.credit.InvalidCreditCardRepaymentException;
+import com.neobank.neobank.card.credit.InvalidCreditLimitIncreaseException;
 import com.neobank.neobank.card.credit.PayoffQuoteExpiredException;
 import com.neobank.neobank.card.debit.DebitCardNotFoundException;
 import com.neobank.neobank.card.limit.CardDailySpendRaceException;
@@ -125,6 +126,7 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new InvalidCreditCardClosingException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit card closing"),
                 Arguments.of(new InvalidCreditCardPayoutException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit card payout"),
                 Arguments.of(new InvalidCreditCardRepaymentException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit card repayment"),
+                Arguments.of(new InvalidCreditLimitIncreaseException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit limit increase"),
                 Arguments.of(new PayoffQuoteExpiredException("detail"), HttpStatus.CONFLICT, "Payoff quote expired"),
                 Arguments.of(new DebitCardNotFoundException("detail"), HttpStatus.NOT_FOUND, "Debit card not found"),
                 Arguments.of(new CardLimitExceededException("detail"), HttpStatus.CONFLICT, "Card limit exceeded"),

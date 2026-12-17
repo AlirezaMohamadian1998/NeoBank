@@ -28,6 +28,12 @@ public record ApplicationResponse(
         String declineReason,
         @Schema(description = "What a Loan Application asks for; only for `LOAN`.")
         @JsonInclude(JsonInclude.Include.NON_NULL)
-        LoanApplicationDetails loan
+        LoanApplicationDetails loan,
+        @Schema(description = "What a Credit Card Application asks for; only for `CREDIT_CARD`.")
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        CreditCardApplicationDetails creditCard,
+        @Schema(description = "What a Credit Limit Increase asks for; only for `CREDIT_LIMIT_INCREASE`.")
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        CreditLimitIncreaseDetails creditLimitIncrease
 ) {
 }

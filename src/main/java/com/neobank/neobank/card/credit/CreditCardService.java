@@ -1,15 +1,24 @@
 package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.account.AccountNumberGenerator;
+import com.neobank.neobank.application.ApplicationAlreadyPendingException;
+import com.neobank.neobank.application.ApplicationMapper;
+import com.neobank.neobank.application.ApplicationProperties;
+import com.neobank.neobank.application.ApplicationRepository;
+import com.neobank.neobank.application.CreditCardApplication;
+import com.neobank.neobank.application.CreditLimitIncrease;
+import com.neobank.neobank.application.dto.ApplicationResponse;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.card.CardStatus;
+import com.neobank.neobank.card.credit.dto.CreditCardApplicationRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTermsResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTransactionFilter;
+import com.neobank.neobank.card.credit.dto.CreditLimitIncreaseRequest;
 import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.issuing.CardIssuer;
 import com.neobank.neobank.card.issuing.IssuedCard;
@@ -45,7 +54,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
@@ -90,6 +101,10 @@ public class CreditCardService {
     private final Clock clock;
 
     private final AuditLogService auditLogService;
+
+    private final ApplicationRepository applicationRepository;
+
+    private final ApplicationProperties applicationProperties;
 
     @Transactional
     @Retryable(
@@ -156,6 +171,137 @@ public class CreditCardService {
         ));
 
         return CreditCardMapper.toIssueResponse(creditCard);
+    }
+
+    @Transactional
+    @Retryable(
+            maxRetries = 4,
+            delay = 200,
+            multiplier = 2,
+            maxDelay = 4000,
+            jitter = 50,
+            includes = {
+                    ConcurrencyFailureException.class,
+                    IdempotencyKeyRaceException.class
+            }
+    )
+    public ApplicationResponse submitCreditCardApplication(CreditCardApplicationRequest request, String email, String idempotencyKey) {
+        IdempotencyService.requireValidKey(idempotencyKey);
+
+        // The lock must be the first query, so a parallel Application's committed row is visible to the pending check below.
+        Customer customer = customerRepository.findAndLockByEmail(email)
+                .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
+
+        Instant now = clock.instant();
+
+        String requestHash = requestHasher.hashRequest(String.join(
+                "|",
+                "SUBMIT_CREDIT_CARD_APPLICATION",
+                request.currency().name()
+        ));
+
+        Optional<ApplicationResponse> replay = findReplayedApplication(idempotencyKey, email, requestHash, now);
+
+        if(replay.isPresent()) {
+            return replay.get();
+        }
+
+        if(applicationRepository.hasPendingApplication(customer, CreditCardApplication.class, now)) {
+            throw new ApplicationAlreadyPendingException("A Credit Card Application is already pending");
+        }
+
+        CreditCardApplication application = applicationRepository.save(CreditCardApplication.createNew(
+                referenceGenerator.generate(),
+                customer,
+                request.currency(),
+                creditAccountProperties.getDefaultAnnualInterestRate(request.currency()),
+                now,
+                applicationProperties.validity()
+        ));
+
+        idempotencyService.save(IdempotencyRecord.createNew(idempotencyKey, requestHash, customer, application.getApplicationReference()));
+
+        auditLogService.record(
+                customer.getEmail(),
+                AuditEventType.APPLICATION_SUBMITTED,
+                AuditTargetType.APPLICATION,
+                application.getApplicationReference()
+        );
+
+        return ApplicationMapper.toResponse(application, now);
+    }
+
+    @Transactional
+    @Retryable(
+            maxRetries = 4,
+            delay = 200,
+            multiplier = 2,
+            maxDelay = 4000,
+            jitter = 50,
+            includes = {
+                    ConcurrencyFailureException.class,
+                    IdempotencyKeyRaceException.class
+            }
+    )
+    public ApplicationResponse submitCreditLimitIncrease(
+            String cardReference,
+            CreditLimitIncreaseRequest request,
+            String email,
+            String idempotencyKey
+    ) {
+        IdempotencyService.requireValidKey(idempotencyKey);
+
+        // The lock must be the first query, so a parallel increase's committed row is visible to the pending check below
+        CreditAccount creditAccount = creditAccountRepository.findAndLockByCardReferenceAndCustomerEmail(cardReference, email)
+                .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
+
+        Instant now = clock.instant();
+
+        String requestHash = requestHasher.hashRequest(String.join(
+                "|",
+                "SUBMIT_CREDIT_LIMIT_INCREASE",
+                cardReference,
+                request.requestedCreditLimit().setScale(2, RoundingMode.UNNECESSARY).toPlainString()
+        ));
+
+        Optional<ApplicationResponse> replay = findReplayedApplication(idempotencyKey, email, requestHash, now);
+
+        if(replay.isPresent()) {
+            return replay.get();
+        }
+
+        if(applicationRepository.hasPendingCreditLimitIncrease(creditAccount, now)) {
+            throw new ApplicationAlreadyPendingException("A Credit Limit Increase is already pending for this credit account");
+        }
+
+        creditAccount.ensureOpen();
+
+        if(request.requestedCreditLimit().compareTo(creditAccount.getCreditLimit()) <= 0) {
+            throw new InvalidCreditLimitIncreaseException(
+                    "Requested credit limit must be above the current limit of " + creditAccount.getCreditLimit().toPlainString()
+            );
+        }
+
+        CreditLimitIncrease application = applicationRepository.save(CreditLimitIncrease.createNew(
+                referenceGenerator.generate(),
+                creditAccount,
+                request.requestedCreditLimit(),
+                now,
+                applicationProperties.validity()
+        ));
+
+        Customer customer = creditAccount.getCustomer();
+
+        idempotencyService.save(IdempotencyRecord.createNew(idempotencyKey, requestHash, customer, application.getApplicationReference()));
+
+        auditLogService.record(
+                customer.getEmail(),
+                AuditEventType.APPLICATION_SUBMITTED,
+                AuditTargetType.APPLICATION,
+                application.getApplicationReference()
+        );
+
+        return ApplicationMapper.toResponse(application, now);
     }
 
     @Transactional(readOnly = true)
@@ -285,5 +431,12 @@ public class CreditCardService {
     private CreditCard findOwnedCreditCard(String cardReference, String email) {
         return creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(cardReference, email)
                 .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
+    }
+
+    private Optional<ApplicationResponse> findReplayedApplication(String idempotencyKey, String email, String requestHash, Instant now) {
+        return idempotencyService.findAndValidateRecord(idempotencyKey, email, requestHash)
+                .map(record -> applicationRepository.findByApplicationReferenceAndCustomer_Email(record.getResultReference(), email)
+                        .orElseThrow(() -> new IdempotencyResultNotFoundException("Idempotency result not found")))
+                .map(application -> ApplicationMapper.toResponse(application, now));
     }
 }

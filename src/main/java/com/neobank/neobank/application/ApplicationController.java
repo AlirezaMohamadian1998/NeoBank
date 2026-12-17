@@ -1,6 +1,9 @@
 package com.neobank.neobank.application;
 
 import com.neobank.neobank.application.dto.ApplicationResponse;
+import com.neobank.neobank.card.credit.CreditCardService;
+import com.neobank.neobank.card.credit.dto.CreditCardApplicationRequest;
+import com.neobank.neobank.card.credit.dto.CreditLimitIncreaseRequest;
 import com.neobank.neobank.loan.LoanService;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,6 +32,8 @@ public class ApplicationController {
     private final ApplicationService applicationService;
 
     private final LoanService loanService;
+
+    private final CreditCardService creditCardService;
 
     @Operation(
             summary = "Apply for a Loan",
@@ -59,6 +64,64 @@ public class ApplicationController {
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(loanService.submitLoanApplication(request, principal.getName(), idempotencyKey));
+    }
+
+    @Operation(
+            summary = "Apply for a credit card",
+            description = """
+                    Asks the bank for a credit card on a new credit account in `currency`. Nothing is opened yet: the
+                    Application waits for an Admin to approve or decline it. On Approval the Admin sets the Credit Limit, and
+                    the credit account and an `INACTIVE` card are opened that day.
+
+                    - The interest rate is fixed now, at the currency's rate in `GET /api/credit-cards/terms`.
+                    - Only one Credit Card Application can be pending at a time. It expires after ${application.validity} if
+                      nobody decides it; after that the customer can apply again.
+                    """
+    )
+    @ApiResponse(responseCode = "201", description = "The Application, pending.")
+    @ApiResponse(responseCode = "400", description = "Invalid body or `Idempotency-Key`.")
+    @ApiResponse(responseCode = "409", description = "A Credit Card Application is already pending, or the `Idempotency-Key` was used "
+            + "with a different body.")
+    @PostMapping("/credit-card-applications")
+    public ResponseEntity<ApplicationResponse> applyForCreditCard(
+            Principal principal,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestBody @Valid CreditCardApplicationRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(creditCardService.submitCreditCardApplication(request, principal.getName(), idempotencyKey));
+    }
+
+    @Operation(
+            summary = "Apply for a higher Credit Limit",
+            description = """
+                    Asks the bank to raise the Credit Limit of the card's credit account to `requestedCreditLimit`. Nothing
+                    changes yet: the Application waits for an Admin, who can approve the requested limit or a lower one that is
+                    still above the current limit.
+
+                    - The requested limit must be above the current one, and the credit account must be open.
+                    - Only one Credit Limit Increase can be pending per credit account. It expires after ${application.validity}
+                      if nobody decides it; after that the customer can apply again.
+                    """
+    )
+    @ApiResponse(responseCode = "201", description = "The Application, pending.")
+    @ApiResponse(responseCode = "400", description = "Invalid body, card reference or `Idempotency-Key`, or the requested limit isn't above "
+            + "the current one.")
+    @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference.")
+    @ApiResponse(responseCode = "409", description = "A Credit Limit Increase is already pending for the credit account, the credit "
+            + "account is closed, or the `Idempotency-Key` was used with a different body.")
+    @PostMapping("/credit-cards/{cardReference}/credit-limit-increases")
+    public ResponseEntity<ApplicationResponse> applyForCreditLimitIncrease(
+            @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
+            @PathVariable
+            @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
+            String cardReference,
+            Principal principal,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestBody @Valid CreditLimitIncreaseRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(creditCardService.submitCreditLimitIncrease(cardReference, request, principal.getName(), idempotencyKey));
     }
 
     @Operation(

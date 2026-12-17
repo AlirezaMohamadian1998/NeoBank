@@ -1,6 +1,8 @@
 package com.neobank.neobank.application;
 
 import com.neobank.neobank.application.dto.ApplicationResponse;
+import com.neobank.neobank.application.dto.CreditCardApplicationDetails;
+import com.neobank.neobank.application.dto.CreditLimitIncreaseDetails;
 import com.neobank.neobank.application.dto.LoanApplicationDetails;
 import lombok.experimental.UtilityClass;
 
@@ -22,6 +24,23 @@ public class ApplicationMapper {
                 )
                 : null;
 
+        CreditCardApplicationDetails creditCard = application instanceof CreditCardApplication creditCardApplication
+                ? new CreditCardApplicationDetails(
+                        creditCardApplication.getCurrency(),
+                        creditCardApplication.getAnnualInterestRate(),
+                        creditCardApplication.getCreditCard() == null ? null : creditCardApplication.getCreditCard().getCardReference()
+                )
+                : null;
+
+        CreditLimitIncreaseDetails creditLimitIncrease = application instanceof CreditLimitIncrease increase
+                ? new CreditLimitIncreaseDetails(
+                        increase.getCreditAccount().getAccountNumber(),
+                        increase.getCreditAccount().getCurrency(),
+                        increase.getRequestedCreditLimit(),
+                        increase.getApprovedCreditLimit()
+                )
+                : null;
+
         return new ApplicationResponse(
                 application.getApplicationReference(),
                 application.getKind(),
@@ -30,7 +49,9 @@ public class ApplicationMapper {
                 application.getExpiresAt(),
                 application.getDecidedAt(),
                 application.getDeclineReason(),
-                loan
+                loan,
+                creditCard,
+                creditLimitIncrease
         );
     }
 }
