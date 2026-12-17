@@ -40,7 +40,7 @@ public class LedgerAccount extends BaseEntity {
     @Column(precision = 19, scale = 2, updatable = false)
     private BigDecimal minBalance;
 
-    @Column(precision = 19, scale = 2, updatable = false)
+    @Column(precision = 19, scale = 2)
     private BigDecimal maxBalance;
 
     @Column(nullable = false, precision = 19, scale = 2)
@@ -194,6 +194,24 @@ public class LedgerAccount extends BaseEntity {
         }
 
         status = LedgerAccountStatus.ACTIVE;
+    }
+
+    public void changeMaxBalance(BigDecimal newMaxBalance) {
+        ensureNotClosed();
+
+        if (maxBalance == null) {
+            throw new IllegalStateException("Only a ledger account with a maximum balance can have it changed");
+        }
+
+        if (newMaxBalance == null || newMaxBalance.signum() <= 0) {
+            throw new IllegalArgumentException("Maximum balance must be greater than zero");
+        }
+
+        if (Money.hasFractionalCents(newMaxBalance)) {
+            throw new IllegalArgumentException("Maximum balance must not have more than 2 decimal places");
+        }
+
+        maxBalance = newMaxBalance.setScale(2, RoundingMode.UNNECESSARY);
     }
 
     public void close() {

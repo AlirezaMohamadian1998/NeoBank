@@ -199,8 +199,14 @@ public class ApplicationService {
 
                 creditCardService.approveCreditCardApplication(creditCardApplication, admin, creditLimit, now);
             }
-            // shortcut: Credit Limit Increases can't be approved yet, step 9 adds them
-            default -> throw new UnsupportedOperationException("Credit Limit Increases can't be approved yet");
+            case CreditLimitIncrease creditLimitIncrease -> {
+                if(creditLimit == null) {
+                    throw new InvalidApplicationApprovalException("A Credit Limit Increase needs a credit limit to be approved");
+                }
+
+                creditCardService.approveCreditLimitIncrease(creditLimitIncrease, admin, creditLimit, now);
+            }
+            default -> throw new IllegalStateException("Unknown Application kind " + application.getKind());
         }
 
         recordDecision(adminPrincipalName, application);

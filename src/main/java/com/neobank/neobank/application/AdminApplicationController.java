@@ -115,6 +115,8 @@ public class AdminApplicationController {
                     - A Credit Card Application needs `creditLimit`; `suggestedCreditLimit` in the Application is the bank's
                       default for the currency. The credit account opens with that limit and the rate fixed when applying,
                       with an `INACTIVE` card the customer activates.
+                    - A Credit Limit Increase needs `creditLimit`: above the credit account's current limit and at most the
+                      requested one. The new limit applies at once.
 
                     The accounts are checked again first. If one has been frozen or closed since the customer applied, the
                     bank declines the Application on its own instead: the response is still 200, with `status` `DECLINED`,
@@ -123,7 +125,8 @@ public class AdminApplicationController {
     )
     @ApiResponse(responseCode = "200", description = "The Application, approved, or declined by the bank when a check failed.")
     @ApiResponse(responseCode = "400", description = "The Application reference isn't 32 hexadecimal characters, or `creditLimit` is "
-            + "missing for a Credit Card Application, sent for a Loan Application, or not a positive amount with at most 2 decimals. "
+            + "missing for a Credit Card Application or a Credit Limit Increase, sent for a Loan Application, not a positive amount "
+            + "with at most 2 decimals, or, for a Credit Limit Increase, not above the current limit or above the requested one. "
             + "The Application stays pending.")
     @ApiResponse(responseCode = "404", description = "No Application has this reference.")
     @ApiResponse(responseCode = "409", description = "The Application is no longer pending: it was decided, cancelled or has expired.")

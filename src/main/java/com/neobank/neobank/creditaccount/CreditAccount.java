@@ -134,6 +134,11 @@ public class CreditAccount extends BaseEntity {
         this.payoffAccount = payoffAccount;
     }
 
+    public void changeCreditLimit(BigDecimal newCreditLimit) {
+        ensureOpen();
+        ledgerAccount.changeMaxBalance(newCreditLimit);
+    }
+
     public boolean isClosed() {
         return ledgerAccount.getStatus() == LedgerAccountStatus.CLOSED;
     }

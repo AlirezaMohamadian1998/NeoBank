@@ -8,6 +8,7 @@ import com.neobank.neobank.application.ApplicationProperties;
 import com.neobank.neobank.application.ApplicationRepository;
 import com.neobank.neobank.application.CreditCardApplication;
 import com.neobank.neobank.application.CreditLimitIncrease;
+import com.neobank.neobank.application.InvalidApplicationApprovalException;
 import com.neobank.neobank.application.dto.ApplicationResponse;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditLogService;
@@ -332,6 +333,26 @@ public class CreditCardService {
         );
 
         return CreditCardMapper.toRetrieveResponse(replacement, BigDecimal.ZERO);
+    }
+
+    @Transactional
+    public void approveCreditLimitIncrease(CreditLimitIncrease application, Admin admin, BigDecimal creditLimit, Instant now) {
+        CreditAccount creditAccount = creditAccountRepository.findAndLockById(application.getCreditAccount().getId()).orElseThrow();
+
+        if(creditLimit.compareTo(creditAccount.getCreditLimit()) <= 0) {
+            throw new InvalidApplicationApprovalException(
+                    "The credit limit must be above the current limit of " + creditAccount.getCreditLimit().toPlainString()
+            );
+        }
+
+        if(creditLimit.compareTo(application.getRequestedCreditLimit()) > 0) {
+            throw new InvalidApplicationApprovalException(
+                    "The credit limit can't be above the requested limit of " + application.getRequestedCreditLimit().toPlainString()
+            );
+        }
+
+        creditAccount.changeCreditLimit(creditLimit);
+        application.approve(admin, creditLimit, now);
     }
 
     @Transactional(readOnly = true)
