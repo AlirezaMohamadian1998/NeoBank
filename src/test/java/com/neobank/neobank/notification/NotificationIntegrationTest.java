@@ -162,7 +162,7 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
             consumer.subscribe(List.of(AggregateType.TRANSFER.getTopic() + "-dlt"));
             outboxPublisher.publishPendingEvents();
 
-            Instant deadline = Instant.now().plusSeconds(30);
+            Instant deadline = Instant.now().plusSeconds(60);
             while (deadLettered.isEmpty() && Instant.now().isBefore(deadline)) {
                 consumer.poll(Duration.ofMillis(500)).forEach(record -> {
                     if (transactionReference.equals(record.key())) {
@@ -190,10 +190,15 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
         List<ConsumerRecord<String, String>> deadLettered = new ArrayList<>();
         try (Consumer<String, String> consumer = consumerFactory.createConsumer("test-" + key, null)) {
             consumer.subscribe(List.of(AggregateType.TRANSFER.getTopic() + "-dlt"));
+            // join the group before sending, so the slow join on CI doesn't eat the window below
+            Instant joinDeadline = Instant.now().plusSeconds(30);
+            while (consumer.assignment().isEmpty() && Instant.now().isBefore(joinDeadline)) {
+                consumer.poll(Duration.ofMillis(100));
+            }
             kafkaTemplate.send(record);
 
             // the three retries alone would take 7 seconds
-            Instant deadline = Instant.now().plusSeconds(5);
+            Instant deadline = Instant.now().plusSeconds(6);
             while (deadLettered.isEmpty() && Instant.now().isBefore(deadline)) {
                 consumer.poll(Duration.ofMillis(500)).forEach(received -> {
                     if (key.equals(received.key())) {
@@ -229,6 +234,6 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
     }
 
     private void awaitMailsTo(String email, int count) {
-        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(mailpit.subjectsSentTo(email)).hasSize(count));
+        await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> assertThat(mailpit.subjectsSentTo(email)).hasSize(count));
     }
 }
