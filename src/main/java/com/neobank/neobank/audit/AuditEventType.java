@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
         + "- `ACCOUNT_FROZEN`, `ACCOUNT_UNFROZEN`, `ACCOUNT_CLOSED`: an account was frozen, unfrozen or closed.\n"
         + "- `CARD_STATUS_CHANGED`: a card was activated, frozen, unfrozen, blocked or closed.\n"
         + "- `CARD_SPENDING_LIMITS_CHANGED`: a card's spending limits changed.\n"
+        + "- `CARD_REPLACED`: a blocked or closed credit card was replaced by a new card on the same credit account.\n"
         + "- `CREDIT_ACCOUNT_CLOSED`: a credit card was paid off and closed.\n"
         + "- `CREDIT_LIMIT_CHANGED`: a customer lowered a credit card's Credit Limit.\n"
         + "- `LOAN_REPAYMENT_ACCOUNT_CHANGED`: a Loan's repayment account changed.\n"
@@ -32,6 +33,7 @@ public enum AuditEventType {
     ACCOUNT_CLOSED,
     CARD_STATUS_CHANGED,
     CARD_SPENDING_LIMITS_CHANGED,
+    CARD_REPLACED,
     CREDIT_ACCOUNT_CLOSED,
     CREDIT_LIMIT_CHANGED,
     LOAN_REPAYMENT_ACCOUNT_CHANGED,

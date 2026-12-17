@@ -267,6 +267,73 @@ public class CreditCardService {
         application.approve(admin, creditCard, now);
     }
 
+    @Transactional
+    @Retryable(
+            maxRetries = 4,
+            delay = 200,
+            multiplier = 2,
+            maxDelay = 4000,
+            jitter = 50,
+            includes = {
+                    ConcurrencyFailureException.class,
+                    IdempotencyKeyRaceException.class
+            }
+    )
+    public CreditCardRetrieveResponse replaceCreditCard(String cardReference, String email, String idempotencyKey) {
+        IdempotencyService.requireValidKey(idempotencyKey);
+
+        // Locked first, so a parallel replacement's card is visible to the check for a card in use below
+        CreditAccount creditAccount = creditAccountRepository.findAndLockByCardReferenceAndCustomerEmail(cardReference, email)
+                .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
+
+        String requestHash = requestHasher.hashRequest(String.join("|", "REPLACE_CREDIT_CARD", cardReference));
+
+        Optional<IdempotencyRecord> existingIdempotencyRecord = idempotencyService.findAndValidateRecord(idempotencyKey, email, requestHash);
+
+        if(existingIdempotencyRecord.isPresent()) {
+            return getCreditCard(existingIdempotencyRecord.get().getResultReference(), email);
+        }
+
+        CreditCard oldCard = findOwnedCreditCard(cardReference, email);
+
+        if(oldCard.getStatus() != CardStatus.BLOCKED && oldCard.getStatus() != CardStatus.CLOSED) {
+            throw new CreditCardNotReplaceableException("Only a blocked or closed credit card can be replaced");
+        }
+
+        creditAccount.ensureOpen();
+
+        // Nothing marks a card as replaced, so a usable card on the same credit account means it already was
+        if(creditCardRepository.existsByCreditAccountAndStatusNotIn(creditAccount, EnumSet.of(CardStatus.BLOCKED, CardStatus.CLOSED))) {
+            throw new CreditCardNotReplaceableException("This credit account already has a card in use");
+        }
+
+        YearMonth currentYearMonth = YearMonth.now(clock);
+        IssuedCard issuedCard = cardIssuer.issue(currentYearMonth);
+        CardSpendingLimits spendingLimits = oldCard.getSpendingLimits();
+
+        CreditCard replacement = creditCardRepository.save(CreditCard.createNew(
+                referenceGenerator.generate(),
+                issuedCard.lastFourDigits(),
+                issuedCard.expirationYearMonth(),
+                currentYearMonth,
+                creditAccount,
+                CardSpendingLimits.createNew(spendingLimits.getPerTransactionLimit(), spendingLimits.getDailyLimit())
+        ));
+
+        idempotencyService.save(IdempotencyRecord.createNew(idempotencyKey, requestHash, creditAccount.getCustomer(), replacement.getCardReference()));
+
+        auditLogService.recordChange(
+                email,
+                AuditEventType.CARD_REPLACED,
+                AuditTargetType.CREDIT_CARD,
+                cardReference,
+                cardReference,
+                replacement.getCardReference()
+        );
+
+        return CreditCardMapper.toRetrieveResponse(replacement, BigDecimal.ZERO);
+    }
+
     @Transactional(readOnly = true)
     public CreditCardRetrieveResponse getCreditCard(String cardReference, String email) {
         CreditCard creditCard = findOwnedCreditCard(cardReference, email);

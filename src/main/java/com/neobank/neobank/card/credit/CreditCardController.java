@@ -115,6 +115,42 @@ public class CreditCardController {
     }
 
     @Operation(
+            summary = "Replace a blocked or closed credit card",
+            description = """
+                    Issues a new card for a `BLOCKED` or `CLOSED` one, on the same credit account: a new reference, last
+                    four digits and expiry month, with the old card's spending limits. The new card starts `INACTIVE`, for
+                    the customer to activate. The old card keeps its status.
+
+                    Use it for a lost or stolen card (block it first), a card closed by mistake, or an expired card (close
+                    it first). It's refused while the credit account has another card that isn't `BLOCKED` or `CLOSED`, so
+                    one card is replaced once.
+
+                    What is owed, the statements and the transactions belong to the credit account, so both cards show
+                    the same ones. No Application is needed, as the credit limit stays the same.
+                    """
+    )
+    @ApiResponse(responseCode = "201", description = "The new card.")
+    @ApiResponse(responseCode = "400", description = "The card reference isn't 32 hexadecimal characters, or the `Idempotency-Key` is invalid.")
+    @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference.")
+    @ApiResponse(responseCode = "409", description = "The card is neither `BLOCKED` nor `CLOSED`, the credit account is closed or already has a card "
+            + "that isn't `BLOCKED` or `CLOSED` (the card was already replaced), or the `Idempotency-Key` was used with another card.")
+    @PostMapping("/{cardReference}/replacement")
+    public ResponseEntity<CreditCardRetrieveResponse> replaceCreditCard(
+            @Parameter(description = "The old card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
+            @PathVariable
+            @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
+            String cardReference,
+
+            @RequestHeader("Idempotency-Key")
+            String idempotencyKey,
+
+            Principal principal
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(creditCardService.replaceCreditCard(cardReference, principal.getName(), idempotencyKey));
+    }
+
+    @Operation(
             summary = "Change a credit card's spending limits",
             description = "Sets the most one Purchase may be, and the most the card may spend per day (UTC), in the card's "
                     + "currency. The per-transaction limit can't exceed the daily limit, and neither can exceed the bank's "

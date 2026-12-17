@@ -36,6 +36,10 @@ _Avoid_: Account lock, lock, block, freeze
 Ending a lost or stolen card for good: a blocked card can't be used or unblocked and its spending limits can't be changed; it can only be closed.
 _Avoid_: Freeze, cancel, lock
 
+**Card Replacement**:
+A new credit card issued for a blocked or closed one, on the same Credit Account and with the same spending limits; the old card keeps its status.
+_Avoid_: Reissue, renewal
+
 **Debit Card**:
 A card that spends from a Current Account, its Funding Account.
 _Avoid_: Bank card, cash card

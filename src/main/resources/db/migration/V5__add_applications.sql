@@ -131,6 +131,7 @@ ALTER TABLE audit_events
             'ACCOUNT_CLOSED',
             'CARD_STATUS_CHANGED',
             'CARD_SPENDING_LIMITS_CHANGED',
+            'CARD_REPLACED',
             'CREDIT_ACCOUNT_CLOSED',
             'CREDIT_LIMIT_CHANGED',
             'LOAN_REPAYMENT_ACCOUNT_CHANGED',
