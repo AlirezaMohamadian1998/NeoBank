@@ -291,6 +291,8 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath("$.components.schemas.LoanApplicationDetails.properties.annualInterestRate.description").isNotEmpty())
                 .andExpect(jsonPath("$.paths['/api/credit-card-applications'].post.summary").value("Apply for a credit card"))
                 .andExpect(jsonPath("$.paths['/api/credit-card-applications'].post.tags[0]").value("Applications"))
+                .andExpect(jsonPath("$.paths['/api/applications/{applicationReference}/cancel'].post.summary").value("Cancel an Application"))
+                .andExpect(jsonPath("$.paths['/api/applications/{applicationReference}/cancel'].post.responses['409']").exists())
                 .andExpect(jsonPath("$.paths['/api/credit-cards/{cardReference}/credit-limit-increases'].post.summary").value("Apply for a higher Credit Limit"))
                 .andExpect(jsonPath("$.paths['/api/credit-cards/{cardReference}/credit-limit-increases'].post.responses['404']").exists())
                 .andExpect(jsonPath("$.components.schemas.CreditCardApplicationDetails.properties.cardReference.description").value(containsString("left out")))

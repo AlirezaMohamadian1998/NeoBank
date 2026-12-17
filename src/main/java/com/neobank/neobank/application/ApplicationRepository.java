@@ -2,9 +2,11 @@ package com.neobank.neobank.application;
 
 import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.customer.Customer;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.Instant;
@@ -23,6 +25,9 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
                  else cast(application.status as String) end""";
 
     Optional<Application> findByApplicationReferenceAndCustomer_Email(String applicationReference, String email);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Application> findAndLockByApplicationReferenceAndCustomer_Email(String applicationReference, String email);
 
     @Query("""
             select count(application) > 0 from Application application

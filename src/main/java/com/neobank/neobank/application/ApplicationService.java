@@ -1,6 +1,9 @@
 package com.neobank.neobank.application;
 
 import com.neobank.neobank.application.dto.ApplicationResponse;
+import com.neobank.neobank.audit.AuditEventType;
+import com.neobank.neobank.audit.AuditLogService;
+import com.neobank.neobank.audit.AuditTargetType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -18,6 +21,8 @@ import java.util.Set;
 public class ApplicationService {
 
     private final ApplicationRepository applicationRepository;
+
+    private final AuditLogService auditLogService;
 
     private final Clock clock;
 
@@ -49,5 +54,18 @@ public class ApplicationService {
                 .orElseThrow(() -> new ApplicationNotFoundException("Application not found"));
 
         return ApplicationMapper.toResponse(application, clock.instant());
+    }
+
+    @Transactional
+    public ApplicationResponse cancelApplication(String applicationReference, String email) {
+        Application application = applicationRepository.findAndLockByApplicationReferenceAndCustomer_Email(applicationReference, email)
+                .orElseThrow(() -> new ApplicationNotFoundException("Application not found"));
+
+        Instant now = clock.instant();
+        application.cancel(now);
+
+        auditLogService.record(email, AuditEventType.APPLICATION_CANCELLED, AuditTargetType.APPLICATION, applicationReference);
+
+        return ApplicationMapper.toResponse(application, now);
     }
 }

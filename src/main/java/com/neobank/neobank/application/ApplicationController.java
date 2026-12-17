@@ -158,4 +158,24 @@ public class ApplicationController {
     ) {
         return ResponseEntity.ok(applicationService.getApplication(applicationReference, principal.getName()));
     }
+
+    @Operation(
+            summary = "Cancel an Application",
+            description = "Takes back one of the customer's pending Applications, so an Admin no longer decides it. A cancelled "
+                    + "Application stays in the list as `CANCELLED`, and the customer can apply again straight away."
+    )
+    @ApiResponse(responseCode = "200", description = "The Application, cancelled.")
+    @ApiResponse(responseCode = "400", description = "The Application reference isn't 32 hexadecimal characters.")
+    @ApiResponse(responseCode = "404", description = "The customer has no Application with this reference.")
+    @ApiResponse(responseCode = "409", description = "The Application is no longer pending: it was decided, cancelled or has expired.")
+    @PostMapping("/applications/{applicationReference}/cancel")
+    public ResponseEntity<ApplicationResponse> cancelApplication(
+            @Parameter(description = "The Application's 32-character reference.", example = "3c9e1f7a5b2d4e6f8a0c1b3d5e7f9a2b")
+            @PathVariable
+            @Pattern(regexp = "[a-f0-9]{32}", message = "Application reference must be 32 hexadecimal characters")
+            String applicationReference,
+            Principal principal
+    ) {
+        return ResponseEntity.ok(applicationService.cancelApplication(applicationReference, principal.getName()));
+    }
 }

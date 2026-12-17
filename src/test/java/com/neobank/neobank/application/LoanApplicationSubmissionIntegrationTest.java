@@ -216,7 +216,8 @@ class LoanApplicationSubmissionIntegrationTest extends TransactionApiIntegration
         String expired = referenceOf(apply(request("20000.00", 12, account, account), IDEMPOTENCY_KEY));
         mutableClock.setInstant(NOW.plus(Duration.ofDays(31)));
         String cancelled = referenceOf(apply(request("25000.00", 12, account, account), "2".repeat(32)));
-        cancel(cancelled);
+        mockMvc.perform(post("/api/applications/{reference}/cancel", cancelled).with(user(customer.getEmail())).with(csrf()))
+                .andExpect(status().isOk());
         mutableClock.setInstant(NOW.plus(Duration.ofDays(32)));
         String pending = referenceOf(apply(request("30000.00", 12, account, account), "3".repeat(32)));
 
@@ -319,14 +320,6 @@ class LoanApplicationSubmissionIntegrationTest extends TransactionApiIntegration
         }
 
         return mockMvc.perform(request);
-    }
-
-    // Cancelling has no endpoint yet, so it goes through the entity
-    private void cancel(String reference) {
-        transactionTemplate.executeWithoutResult(status ->
-                applicationRepository.findByApplicationReferenceAndCustomer_Email(reference, customer.getEmail())
-                        .orElseThrow()
-                        .cancel(mutableClock.instant()));
     }
 
     private String referenceOf(ResultActions result) throws Exception {
