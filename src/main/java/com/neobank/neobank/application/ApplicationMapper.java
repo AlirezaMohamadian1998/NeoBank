@@ -1,0 +1,36 @@
+package com.neobank.neobank.application;
+
+import com.neobank.neobank.application.dto.ApplicationResponse;
+import com.neobank.neobank.application.dto.LoanApplicationDetails;
+import lombok.experimental.UtilityClass;
+
+import java.time.Instant;
+
+@UtilityClass
+public class ApplicationMapper {
+
+    public static ApplicationResponse toResponse(Application application, Instant now) {
+        LoanApplicationDetails loan = application instanceof LoanApplication loanApplication
+                ? new LoanApplicationDetails(
+                        loanApplication.getDisbursementAccount().getCurrency(),
+                        loanApplication.getPrincipal(),
+                        loanApplication.getTermMonths(),
+                        loanApplication.getAnnualInterestRate(),
+                        loanApplication.getDisbursementAccount().getAccountNumber(),
+                        loanApplication.getRepaymentAccount().getAccountNumber(),
+                        loanApplication.getLoan() == null ? null : loanApplication.getLoan().getLoanReference()
+                )
+                : null;
+
+        return new ApplicationResponse(
+                application.getApplicationReference(),
+                application.getKind(),
+                application.getStatus(now),
+                application.getSubmittedAt(),
+                application.getExpiresAt(),
+                application.getDecidedAt(),
+                application.getDeclineReason(),
+                loan
+        );
+    }
+}

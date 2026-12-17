@@ -74,6 +74,11 @@ public class CreditCardApplication extends Application {
         );
     }
 
+    @Override
+    public ApplicationKind getKind() {
+        return ApplicationKind.CREDIT_CARD;
+    }
+
     public void approve(Admin admin, CreditCard creditCard, Instant now) {
         if(creditCard == null) {
             throw new IllegalArgumentException("Credit card cannot be null");

@@ -23,7 +23,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -138,23 +137,22 @@ class ApplicationPersistenceIntegrationTest extends TransactionIntegrationTestSu
     }
 
     @Test
-    void theQueryRulesAgreeWithTheStatusAtTheExpiryTime() {
+    void theQueryStatusAgreesWithTheEntityAtTheExpiryTime() {
         CreditCardApplication application = applicationRepository.save(CreditCardApplication.createNew(
                 "3".repeat(32), customer, CurrencyCode.TRY, new BigDecimal("0.4999"), SUBMITTED_AT, VALIDITY
         ));
+        Instant justBefore = application.getExpiresAt().minusNanos(1000);
         Instant expiresAt = application.getExpiresAt();
 
-        assertThat(referencesMatching(ApplicationRepository.IS_PENDING, expiresAt.minusNanos(1000))).containsExactly("3".repeat(32));
-        assertThat(referencesMatching(ApplicationRepository.IS_EXPIRED, expiresAt.minusNanos(1000))).isEmpty();
-        assertThat(referencesMatching(ApplicationRepository.IS_PENDING, expiresAt)).isEmpty();
-        assertThat(referencesMatching(ApplicationRepository.IS_EXPIRED, expiresAt)).containsExactly("3".repeat(32));
+        assertThat(queryStatusAt(justBefore)).isEqualTo(application.getStatus(justBefore)).isEqualTo(ApplicationStatus.PENDING);
+        assertThat(queryStatusAt(expiresAt)).isEqualTo(application.getStatus(expiresAt)).isEqualTo(ApplicationStatus.EXPIRED);
     }
 
-    private List<String> referencesMatching(String rule, Instant now) {
-        return entityManager
-                .createQuery("SELECT application.applicationReference FROM Application application WHERE " + rule, String.class)
+    private ApplicationStatus queryStatusAt(Instant now) {
+        return ApplicationStatus.valueOf(entityManager
+                .createQuery("select " + ApplicationRepository.STATUS + " from Application application", String.class)
                 .setParameter("now", now)
-                .getResultList();
+                .getSingleResult());
     }
 
     private CreditAccount creditAccount() {

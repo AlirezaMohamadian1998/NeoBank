@@ -70,6 +70,11 @@ public class CreditLimitIncrease extends Application {
         );
     }
 
+    @Override
+    public ApplicationKind getKind() {
+        return ApplicationKind.CREDIT_LIMIT_INCREASE;
+    }
+
     public void approve(Admin admin, BigDecimal approvedCreditLimit, Instant now) {
         if(approvedCreditLimit == null) {
             throw new IllegalArgumentException("Approved credit limit cannot be null");

@@ -1,14 +1,47 @@
 package com.neobank.neobank.application;
 
+import com.neobank.neobank.customer.Customer;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+
+import java.time.Instant;
+import java.util.Collection;
+import java.util.Optional;
 
 public interface ApplicationRepository extends JpaRepository<Application, Long> {
 
     // The only query form of Application.getStatus(now): EXPIRED is never stored, so it's PENDING past expiresAt.
+    // It gives the status's name, as Hibernate types an enum literal in a CASE as its ordinal.
     // Use with the alias "application" and a :now parameter.
-    String IS_PENDING = "(application.status = com.neobank.neobank.application.ApplicationStatus.PENDING"
-            + " AND application.expiresAt > :now)";
+    String STATUS = """
+            case when application.status = com.neobank.neobank.application.ApplicationStatus.PENDING
+                       and application.expiresAt <= :now
+                 then 'EXPIRED'
+                 else cast(application.status as String) end""";
 
-    String IS_EXPIRED = "(application.status = com.neobank.neobank.application.ApplicationStatus.PENDING"
-            + " AND application.expiresAt <= :now)";
+    Optional<Application> findByApplicationReferenceAndCustomer_Email(String applicationReference, String email);
+
+    @Query("""
+            select count(application) > 0 from Application application
+            where application.customer = :customer
+              and type(application) = :kind
+              and 'PENDING' =\s""" + STATUS)
+    boolean hasPendingApplication(Customer customer, Class<? extends Application> kind, Instant now);
+
+    @Query("""
+            select application from Application application
+            where application.customer.email = :email
+              and type(application) in :kinds
+              and (""" + STATUS + """
+            ) in :statuses
+            order by application.submittedAt desc, application.id desc""")
+    Page<Application> findCustomerApplications(
+            String email,
+            Collection<Class<? extends Application>> kinds,
+            Collection<String> statuses,
+            Instant now,
+            Pageable pageable
+    );
 }

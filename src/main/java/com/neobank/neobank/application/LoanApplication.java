@@ -109,6 +109,11 @@ public class LoanApplication extends Application {
         );
     }
 
+    @Override
+    public ApplicationKind getKind() {
+        return ApplicationKind.LOAN;
+    }
+
     public void approve(Admin admin, Loan loan, Instant now) {
         if(loan == null) {
             throw new IllegalArgumentException("Loan cannot be null");

@@ -75,6 +75,8 @@ public abstract class Application extends BaseEntity {
         this.expiresAt = submittedAt.plus(validity);
     }
 
+    public abstract ApplicationKind getKind();
+
     public ApplicationStatus getStatus(Instant now) {
         return status == ApplicationStatus.PENDING && !now.isBefore(expiresAt) ? ApplicationStatus.EXPIRED : status;
     }

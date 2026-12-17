@@ -279,6 +279,19 @@ class OpenApiIntegrationTest {
     }
 
     @Test
+    void applicationEndpointsAreDocumented() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/loan-applications'].post.summary").value("Apply for a Loan"))
+                .andExpect(jsonPath("$.paths['/api/loan-applications'].post.description").value(containsString("expires after 30d")))
+                .andExpect(jsonPath("$.paths['/api/loan-applications'].post.responses['409']").exists())
+                .andExpect(jsonPath("$.paths['/api/applications'].get.tags[0]").value("Applications"))
+                .andExpect(jsonPath("$.paths['/api/applications/{applicationReference}'].get.responses['404']").exists())
+                .andExpect(jsonPath("$.components.schemas.ApplicationStatus.description").value(containsString("EXPIRED")))
+                .andExpect(jsonPath("$.components.schemas.LoanApplicationDetails.properties.annualInterestRate.description").isNotEmpty());
+    }
+
+    @Test
     void savingsEndpointsAreDocumented() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
