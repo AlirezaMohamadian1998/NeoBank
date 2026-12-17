@@ -83,11 +83,7 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
 
         mutableClock.setInstant(Instant.parse("2026-01-15T10:00:00Z"));
 
-        loanReference = loanService.applyForLoan(
-                new LoanApplicationRequest(new BigDecimal("20000.00"), 6, account.getAccountNumber(), repaymentAccount.getAccountNumber()),
-                customer.getEmail(),
-                "9".repeat(32)
-        ).loanReference();
+        loanReference = takeLoan(new LoanApplicationRequest(new BigDecimal("20000.00"), 6, account.getAccountNumber(), repaymentAccount.getAccountNumber()), "9".repeat(32));
     }
 
     @AfterEach

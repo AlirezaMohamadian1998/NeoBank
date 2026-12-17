@@ -12,11 +12,14 @@ import com.neobank.neobank.creditaccount.CreditAccountProperties;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.CustomerRepository;
+import com.neobank.neobank.loan.LoanService;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,6 +43,8 @@ public class ApplicationService {
     private final CreditAccountProperties creditAccountProperties;
 
     private final AdminRepository adminRepository;
+
+    private final LoanService loanService;
 
     private final Clock clock;
 
@@ -152,14 +157,36 @@ public class ApplicationService {
         Instant now = clock.instant();
         application.decline(admin, reason, false, now);
 
-        auditLogService.recordAdminAction(
-                adminPrincipalName,
-                application.getCustomer(),
-                AuditEventType.APPLICATION_DECLINED,
-                AuditTargetType.APPLICATION,
-                applicationReference,
-                Map.of("reason", application.getDeclineReason(), "automatic", false)
-        );
+        recordDecision(adminPrincipalName, application);
+
+        return toAdminResponse(application, now);
+    }
+
+    @Transactional
+    @Retryable(
+            maxRetries = 4,
+            delay = 200,
+            multiplier = 2,
+            maxDelay = 4000,
+            jitter = 50,
+            includes = ConcurrencyFailureException.class
+    )
+    public AdminApplicationResponse approveApplication(String adminPrincipalName, String applicationReference) {
+        Application application = applicationRepository.findAndLockByApplicationReference(applicationReference)
+                .orElseThrow(() -> new ApplicationNotFoundException("Application not found"));
+
+        Instant now = clock.instant();
+        application.ensurePending(now);
+
+        Admin admin = adminRepository.findByEmail(AdminCredentials.emailOf(adminPrincipalName)).orElseThrow();
+
+        switch(application) {
+            case LoanApplication loanApplication -> loanService.approveLoanApplication(loanApplication, admin, now);
+            // shortcut: credit card Applications and Credit Limit Increases can't be approved yet, steps 8 and 9 add them
+            default -> throw new UnsupportedOperationException("Only Loan Applications can be approved yet");
+        }
+
+        recordDecision(adminPrincipalName, application);
 
         return toAdminResponse(application, now);
     }
@@ -170,5 +197,18 @@ public class ApplicationService {
                 : null;
 
         return ApplicationMapper.toAdminResponse(application, now, suggestedCreditLimit);
+    }
+
+    private void recordDecision(String adminPrincipalName, Application application) {
+        boolean declined = application.getDeclineReason() != null;
+
+        auditLogService.recordAdminAction(
+                adminPrincipalName,
+                application.getCustomer(),
+                declined ? AuditEventType.APPLICATION_DECLINED : AuditEventType.APPLICATION_APPROVED,
+                AuditTargetType.APPLICATION,
+                application.getApplicationReference(),
+                declined ? Map.of("reason", application.getDeclineReason(), "automatic", application.isDeclinedAutomatically()) : null
+        );
     }
 }

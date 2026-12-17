@@ -1,7 +1,6 @@
 package com.neobank.neobank.loan;
 
 import com.neobank.neobank.account.Account;
-import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.transaction.BankTransaction;
 import jakarta.persistence.LockModeType;
@@ -49,18 +48,8 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
     @EntityGraph(attributePaths = "installments")
     Optional<Loan> findByPayoffTransaction(BankTransaction payoffTransaction);
 
-    long countByCustomerAndLedgerAccount_Status(Customer customer, LedgerAccountStatus status);
-
     // No status filter: joining the loans' ledgers would lock them too.
     @Lock(LockModeType.PESSIMISTIC_READ)
     List<Loan> findAllForShareByRepaymentAccount(Account repaymentAccount);
 
-    @Query("""
-            select count(installment) > 0 from LoanInstallment installment
-            where installment.loan.customer = :customer
-              and installment.repaymentTransaction is null
-              and installment.dueDate < :today
-              and installment.loan.ledgerAccount.status = com.neobank.neobank.ledger.LedgerAccountStatus.ACTIVE
-            """)
-    boolean hasOverdueInstallment(@Param("customer") Customer customer, @Param("today") LocalDate today);
 }

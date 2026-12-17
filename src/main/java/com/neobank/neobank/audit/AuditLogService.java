@@ -96,9 +96,16 @@ public class AuditLogService {
             AuditEventType eventType,
             AuditTargetType targetType,
             String targetReference,
-            Object details
+            @Nullable Object details
     ) {
-        save(adminPrincipalName, eventType, targetType, targetReference, objectMapper.writeValueAsString(details), subjectCustomer);
+        save(
+                adminPrincipalName,
+                eventType,
+                targetType,
+                targetReference,
+                details == null ? null : objectMapper.writeValueAsString(details),
+                subjectCustomer
+        );
     }
 
     // Only the Customer's own actions: what Admins do or view never shows here

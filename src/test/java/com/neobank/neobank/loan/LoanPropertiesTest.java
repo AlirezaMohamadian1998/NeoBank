@@ -33,7 +33,6 @@ class LoanPropertiesTest {
 
                     assertThat(properties.minTermMonths()).isEqualTo(6);
                     assertThat(properties.maxTermMonths()).isEqualTo(60);
-                    assertThat(properties.maxActiveLoans()).isEqualTo(2);
                     assertThat(properties.getMinPrincipal(CurrencyCode.TRY)).isEqualByComparingTo("500.00");
                     assertThat(properties.getMaxPrincipal(CurrencyCode.TRY)).isEqualByComparingTo("50000.00");
                     assertThat(properties.getLateFee(CurrencyCode.TRY)).isEqualByComparingTo("25.00");
@@ -108,11 +107,6 @@ class LoanPropertiesTest {
     }
 
     @Test
-    void failsWhenMaxActiveLoansIsZero() {
-        assertFailsWith("loan.max-active-loans=0", "maxActiveLoans");
-    }
-
-    @Test
     void failsWhenMinPrincipalExceedsMaxPrincipal() {
         assertFailsWith("loan.currencies.USD.min-principal=60000.00", "min principal");
     }
@@ -158,7 +152,6 @@ class LoanPropertiesTest {
         List<String> properties = new ArrayList<>(List.of(
                 "loan.min-term-months=6",
                 "loan.max-term-months=60",
-                "loan.max-active-loans=2",
                 "loan.late-fee-grace-days=5",
                 "loan.penalty-interest-margin=0.05"
         ));

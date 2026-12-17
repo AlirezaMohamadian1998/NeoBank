@@ -55,11 +55,7 @@ class LoanHistoryIntegrationTest extends TransactionApiIntegrationTestSupport {
         ));
 
         mutableClock.setInstant(Instant.parse("2026-01-15T10:00:00Z"));
-        String loanReference = loanService.applyForLoan(
-                new LoanApplicationRequest(new BigDecimal("20000.00"), 6, account.getAccountNumber(), account.getAccountNumber()),
-                customer.getEmail(),
-                IDEMPOTENCY_KEY
-        ).loanReference();
+        String loanReference = takeLoan(new LoanApplicationRequest(new BigDecimal("20000.00"), 6, account.getAccountNumber(), account.getAccountNumber()), IDEMPOTENCY_KEY);
         creditAndSave(accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow(), new BigDecimal("1000.00"));
 
         mutableClock.setInstant(Instant.parse("2026-01-20T10:00:00Z"));
@@ -85,11 +81,7 @@ class LoanHistoryIntegrationTest extends TransactionApiIntegrationTestSupport {
         ));
 
         mutableClock.setInstant(Instant.parse("2026-01-15T10:00:00Z"));
-        loanService.applyForLoan(
-                new LoanApplicationRequest(new BigDecimal("20000.00"), 6, account.getAccountNumber(), account.getAccountNumber()),
-                customer.getEmail(),
-                IDEMPOTENCY_KEY
-        );
+        takeLoan(new LoanApplicationRequest(new BigDecimal("20000.00"), 6, account.getAccountNumber(), account.getAccountNumber()), IDEMPOTENCY_KEY);
 
         mutableClock.setInstant(Instant.parse("2026-02-15T00:30:00Z"));
         loanCollectionJob.collectDueInstallments();
@@ -121,11 +113,7 @@ class LoanHistoryIntegrationTest extends TransactionApiIntegrationTestSupport {
         ));
 
         mutableClock.setInstant(Instant.parse("2026-01-15T10:00:00Z"));
-        loanService.applyForLoan(
-                new LoanApplicationRequest(new BigDecimal("20000.00"), 6, account.getAccountNumber(), account.getAccountNumber()),
-                customer.getEmail(),
-                IDEMPOTENCY_KEY
-        );
+        takeLoan(new LoanApplicationRequest(new BigDecimal("20000.00"), 6, account.getAccountNumber(), account.getAccountNumber()), IDEMPOTENCY_KEY);
 
         BigDecimal installmentAmount = transactionTemplate.execute(status ->
                 loanRepository.findAll().getFirst().getInstallments().getFirst().getAmount());

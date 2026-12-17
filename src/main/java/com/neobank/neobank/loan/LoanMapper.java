@@ -23,7 +23,6 @@ public class LoanMapper {
         return new LoanTermsResponse(
                 properties.minTermMonths(),
                 properties.maxTermMonths(),
-                properties.maxActiveLoans(),
                 properties.lateFeeGraceDays(),
                 properties.penaltyInterestMargin(),
                 Arrays.stream(CurrencyCode.values())

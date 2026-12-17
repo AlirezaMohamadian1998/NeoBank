@@ -270,8 +270,7 @@ class OpenApiIntegrationTest {
 
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.paths['/api/loans'].post.summary").value("Take a Loan"))
-                .andExpect(jsonPath("$.paths['/api/loans'].post.description").value(containsString("6 to 60 months")))
+                .andExpect(jsonPath("$.paths['/api/loans'].post").doesNotExist())
                 .andExpect(jsonPath(loan + "/payoff'].post.responses['409']").exists())
                 .andExpect(jsonPath(loan + "/installments'].get.description").value(containsString("after 5 days")))
                 .andExpect(jsonPath("$.components.schemas.LoanPayoffQuoteResponse.properties.payoffAmount.description").isNotEmpty())
@@ -298,6 +297,8 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/admin/applications/{applicationReference}'].get.responses['404']").exists())
                 .andExpect(jsonPath("$.paths['/api/admin/applications/{applicationReference}/decline'].post.summary").value("Decline an Application"))
                 .andExpect(jsonPath("$.components.schemas.ApplicationDeclineRequest.properties.reason.maxLength").value(500))
+                .andExpect(jsonPath("$.paths['/api/admin/applications/{applicationReference}/approve'].post.summary").value("Approve an Application"))
+                .andExpect(jsonPath("$.paths['/api/loan-applications'].post.description").value(containsString("6 to 60 months")))
                 .andExpect(jsonPath("$.components.schemas.AdminApplicationResponse.properties.suggestedCreditLimit.description").isNotEmpty())
                 .andExpect(jsonPath("$.paths['/api/credit-cards/{cardReference}/credit-limit-increases'].post.summary").value("Apply for a higher Credit Limit"))
                 .andExpect(jsonPath("$.paths['/api/credit-cards/{cardReference}/credit-limit-increases'].post.responses['404']").exists())

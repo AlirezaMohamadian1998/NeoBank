@@ -101,7 +101,6 @@ class LoanApiIntegrationTest extends TransactionApiIntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.minTermMonths").value(6))
                 .andExpect(jsonPath("$.maxTermMonths").value(60))
-                .andExpect(jsonPath("$.maxActiveLoans").value(2))
                 .andExpect(jsonPath("$.lateFeeGraceDays").value(5))
                 .andExpect(jsonPath("$.penaltyInterestMargin").value(0.05))
                 .andExpect(jsonPath("$.currencies.length()").value(CurrencyCode.values().length))

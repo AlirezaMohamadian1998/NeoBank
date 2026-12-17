@@ -161,7 +161,6 @@ application:
 loan:
   min-term-months: 6
   max-term-months: 60
-  max-active-loans: 2
   late-fee-grace-days: 5
   penalty-interest-margin: 0.05
   currencies:

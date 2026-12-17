@@ -95,11 +95,7 @@ class LoanPayoffIntegrationTest extends TransactionApiIntegrationTestSupport {
 
         today("2026-01-15T10:00:00Z");
 
-        loanReference = loanService.applyForLoan(
-                new LoanApplicationRequest(new BigDecimal("10000.00"), 12, usdAccount.getAccountNumber(), usdAccount.getAccountNumber()),
-                customer.getEmail(),
-                "9".repeat(32)
-        ).loanReference();
+        loanReference = takeLoan(new LoanApplicationRequest(new BigDecimal("10000.00"), 12, usdAccount.getAccountNumber(), usdAccount.getAccountNumber()), "9".repeat(32));
     }
 
     @AfterEach
@@ -436,11 +432,7 @@ class LoanPayoffIntegrationTest extends TransactionApiIntegrationTestSupport {
                 .extracting(LoanInstallmentResponse::installmentNumber)
                 .hasSize(12);
 
-        loanService.applyForLoan(
-                new LoanApplicationRequest(new BigDecimal("1000.00"), 6, usdAccount.getAccountNumber(), usdAccount.getAccountNumber()),
-                customer.getEmail(),
-                "7".repeat(32)
-        );
+        takeLoan(new LoanApplicationRequest(new BigDecimal("1000.00"), 6, usdAccount.getAccountNumber(), usdAccount.getAccountNumber()), "7".repeat(32));
 
         assertThat(loanRepository.count()).isEqualTo(2);
     }

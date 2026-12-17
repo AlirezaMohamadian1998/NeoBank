@@ -103,4 +103,31 @@ public class AdminApplicationController {
     ) {
         return ResponseEntity.ok(applicationService.declineApplication(principal.getName(), applicationReference, request.reason()));
     }
+
+    @Operation(
+            summary = "Approve an Application",
+            description = """
+                    Approves a pending Application and carries it out at once. For a Loan Application the Loan is paid into
+                    the disbursement account, at the rate fixed when applying, and its schedule starts today.
+
+                    The accounts are checked again first. If one has been frozen or closed since the customer applied, the
+                    bank declines the Application on its own instead: the response is still 200, with `status` `DECLINED`,
+                    `declinedAutomatically` `true` and a `declineReason` the customer sees.
+                    """
+    )
+    @ApiResponse(responseCode = "200", description = "The Application, approved, or declined by the bank when a check failed.")
+    @ApiResponse(responseCode = "400", description = "The Application reference isn't 32 hexadecimal characters.")
+    @ApiResponse(responseCode = "404", description = "No Application has this reference.")
+    @ApiResponse(responseCode = "409", description = "The Application is no longer pending: it was decided, cancelled or has expired.")
+    @PostMapping("/{applicationReference}/approve")
+    public ResponseEntity<AdminApplicationResponse> approveApplication(
+            Principal principal,
+
+            @Parameter(description = "The Application's 32-character reference.", example = "3c9e1f7a5b2d4e6f8a0c1b3d5e7f9a2b")
+            @PathVariable
+            @Pattern(regexp = "[a-f0-9]{32}", message = "Application reference must be 32 hexadecimal characters")
+            String applicationReference
+    ) {
+        return ResponseEntity.ok(applicationService.approveApplication(principal.getName(), applicationReference));
+    }
 }

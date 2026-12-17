@@ -102,16 +102,12 @@ class LoanCollectionIntegrationTest extends TransactionIntegrationTestSupport {
 
         mutableClock.setInstant(Instant.parse("2026-01-15T10:00:00Z"));
 
-        loanReference = loanService.applyForLoan(
-                new LoanApplicationRequest(
+        loanReference = takeLoan(new LoanApplicationRequest(
                         new BigDecimal("20000.00"),
                         6,
                         account.getAccountNumber(),
                         repaymentAccount.getAccountNumber()
-                ),
-                customer.getEmail(),
-                IDEMPOTENCY_KEY
-        ).loanReference();
+                ), IDEMPOTENCY_KEY);
     }
 
     @AfterEach

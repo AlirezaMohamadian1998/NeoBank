@@ -60,10 +60,8 @@ import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.InvalidAccountStatusTransitionException;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.loan.InvalidLoanApplicationException;
-import com.neobank.neobank.loan.LoanLimitReachedException;
 import com.neobank.neobank.loan.LoanNotFoundException;
 import com.neobank.neobank.loan.InvalidRepaymentAccountException;
-import com.neobank.neobank.loan.LoanOverdueException;
 import com.neobank.neobank.loan.LoanPaidOffException;
 import com.neobank.neobank.loan.collection.NothingToRepayException;
 import com.neobank.neobank.loan.payoff.LoanPayoffQuoteExpiredException;
@@ -163,8 +161,6 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new ApplicationAlreadyPendingException("detail"), HttpStatus.CONFLICT, "Application already pending"),
                 Arguments.of(new LoanNotFoundException("detail"), HttpStatus.NOT_FOUND, "Loan not found"),
                 Arguments.of(new InvalidLoanApplicationException("detail"), HttpStatus.BAD_REQUEST, "Invalid loan application"),
-                Arguments.of(new LoanLimitReachedException("detail"), HttpStatus.CONFLICT, "Loan limit reached"),
-                Arguments.of(new LoanOverdueException("detail"), HttpStatus.CONFLICT, "Loan overdue"),
                 Arguments.of(new LoanPaidOffException("detail"), HttpStatus.CONFLICT, "Loan paid off"),
                 Arguments.of(new LoanPayoffQuoteExpiredException("detail"), HttpStatus.CONFLICT, "Payoff quote expired"),
                 Arguments.of(new NothingToRepayException("detail"), HttpStatus.CONFLICT, "Nothing to repay"),

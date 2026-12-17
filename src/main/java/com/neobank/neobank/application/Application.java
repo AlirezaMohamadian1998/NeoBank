@@ -118,7 +118,7 @@ public abstract class Application extends BaseEntity {
         decidedAt = now;
     }
 
-    private void ensurePending(Instant now) {
+    public void ensurePending(Instant now) {
         if(getStatus(now) != ApplicationStatus.PENDING) {
             throw new ApplicationNotPendingException("Application is no longer pending");
         }

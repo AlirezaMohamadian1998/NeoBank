@@ -16,7 +16,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -33,6 +35,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -209,6 +212,47 @@ class LoanApplicationSubmissionIntegrationTest extends TransactionApiIntegration
                 .andExpect(jsonPath("$.title").value("Invalid loan application"));
 
         assertThat(applicationRepository.count()).isZero();
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidApplications")
+    void anInvalidBodyIsRejected(LoanApplicationRequest request, String invalidField) throws Exception {
+        apply(request, IDEMPOTENCY_KEY)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors." + invalidField).exists());
+
+        assertThat(applicationRepository.count()).isZero();
+    }
+
+    static Stream<Arguments> invalidApplications() {
+        return Stream.of(
+                Arguments.of(new LoanApplicationRequest(null, 12, "12345678900987", "12345678900988"), "principal"),
+                Arguments.of(new LoanApplicationRequest(new BigDecimal("-1.00"), 12, "12345678900987", "12345678900988"), "principal"),
+                Arguments.of(new LoanApplicationRequest(new BigDecimal("100.001"), 12, "12345678900987", "12345678900988"), "principal"),
+                Arguments.of(new LoanApplicationRequest(new BigDecimal("10000.00"), null, "12345678900987", "12345678900988"), "termMonths"),
+                Arguments.of(new LoanApplicationRequest(new BigDecimal("10000.00"), 0, "12345678900987", "12345678900988"), "termMonths"),
+                Arguments.of(new LoanApplicationRequest(new BigDecimal("10000.00"), 12, null, "12345678900988"), "disbursementAccountNumber"),
+                Arguments.of(new LoanApplicationRequest(new BigDecimal("10000.00"), 12, "1234", "12345678900988"), "disbursementAccountNumber"),
+                Arguments.of(new LoanApplicationRequest(new BigDecimal("10000.00"), 12, "12345678900987", null), "repaymentAccountNumber")
+        );
+    }
+
+    @Test
+    void applyingNeedsAnIdempotencyKey() throws Exception {
+        mockMvc.perform(post("/api/loan-applications")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request("20000.00", 12, account, account)))
+                        .with(user(customer.getEmail())).with(csrf()))
+                .andExpect(status().isBadRequest());
+
+        assertThat(applicationRepository.count()).isZero();
+    }
+
+    @Test
+    void principalAndTermAtTheLimitsAreAccepted() throws Exception {
+        apply(request("15000.00", 6, account, account), IDEMPOTENCY_KEY).andExpect(status().isCreated());
+        mutableClock.setInstant(NOW.plus(Duration.ofDays(30)));
+        apply(request("1500000.00", 60, account, account), "2".repeat(32)).andExpect(status().isCreated());
     }
 
     @Test

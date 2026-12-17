@@ -21,9 +21,6 @@ public record LoanProperties(
         @Min(1)
         int maxTermMonths,
 
-        @Min(1)
-        int maxActiveLoans,
-
         @Min(0)
         int lateFeeGraceDays,
 
