@@ -2,11 +2,10 @@ package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.internalaccount.InternalAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
+import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRepaymentResponse;
-import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.creditaccount.CreditStatementService;
@@ -43,20 +42,8 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
     private CreditStatementService creditStatementService;
 
     @Test
-    void issuingTwiceWithSameIdempotencyKeyCreatesOneCreditCardAndAccount() throws Exception {
-        CreditCardIssueResponse first = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
-        CreditCardIssueResponse replay = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
-
-        assertThat(replay).isEqualTo(first);
-        assertThat(first.creditAccountNumber()).matches("[0-9]{14}");
-        assertThat(first.creditLimit()).isEqualByComparingTo("150000.00");
-        assertThat(creditAccountRepository.count()).isEqualTo(1);
-        assertThat(cardRepository.count()).isEqualTo(1);
-    }
-
-    @Test
     void creditCardCanBeChargedUpToItsCreditLimit() throws Exception {
-        CreditCardIssueResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
         mockMvc.perform(patch("/api/credit-cards/{cardReference}/status/{status}", issued.cardReference(), "ACTIVE")
                         .with(user(customer.getEmail())).with(csrf()))
@@ -89,9 +76,9 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void listCanBeFilteredByOneOrSeveralStatusesAndPaged() throws Exception {
-        CreditCardIssueResponse active = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
-        CreditCardIssueResponse inactive = issueCreditCard(CurrencyCode.TRY, "2".repeat(32));
-        CreditCardIssueResponse frozen = issueAndActivateCreditCard(CurrencyCode.TRY, "3".repeat(32));
+        CreditCardRetrieveResponse active = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse inactive = issueCreditCard(CurrencyCode.TRY, "2".repeat(32));
+        CreditCardRetrieveResponse frozen = issueAndActivateCreditCard(CurrencyCode.TRY, "3".repeat(32));
 
         mockMvc.perform(patch("/api/credit-cards/{cardReference}/status/{status}", frozen.cardReference(), "FROZEN")
                         .with(user(customer.getEmail())).with(csrf()))
@@ -153,18 +140,18 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
-    void aCardIsIssuedOnTheTermsShown() throws Exception {
-        CreditCardIssueResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
+    void aCardIsOpenedAtTheRateShown() throws Exception {
+        CreditCardRetrieveResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
         mockMvc.perform(get("/api/credit-cards/terms")
                         .with(user(customer.getEmail())))
-                .andExpect(jsonPath("$.currencies[?(@.currency == 'TRY')].creditLimit")
-                        .value(issued.creditLimit().doubleValue()));
+                .andExpect(jsonPath("$.currencies[?(@.currency == 'TRY')].annualInterestRate")
+                        .value(issued.annualInterestRate().doubleValue()));
     }
 
     @Test
     void customerCannotSeeAnotherCustomersCreditCard() throws Exception {
-        CreditCardIssueResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}", issued.cardReference())
                         .with(user("other@example.com")))
@@ -174,7 +161,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void ownerCanListAndGetTheStatementsOfTheirCard() throws Exception {
-        CreditCardIssueResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}/statements", issued.cardReference())
                         .with(user(customer.getEmail())))
@@ -202,7 +189,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void customerCannotSeeAnotherCustomersStatements() throws Exception {
-        CreditCardIssueResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
         generateFirstStatement(issued.cardReference());
         String statementReference = creditStatementRepository.findAll().getFirst().getStatementReference();
 
@@ -219,8 +206,8 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void statementOfAnotherCardIsNotFound() throws Exception {
-        CreditCardIssueResponse first = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
-        CreditCardIssueResponse second = issueCreditCard(CurrencyCode.TRY, "2".repeat(32));
+        CreditCardRetrieveResponse first = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse second = issueCreditCard(CurrencyCode.TRY, "2".repeat(32));
         generateFirstStatement(first.cardReference());
         String statementReference = creditStatementRepository.findAll().getFirst().getStatementReference();
 
@@ -232,7 +219,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void repaymentFreesUpCreditAndShowsInTheSourceAccountHistory() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
         transactionReferenceOf(purchase(issued.cardReference(), account.getAccountNumber(), "150000.00", CurrencyCode.TRY, "2".repeat(32)));
 
@@ -270,7 +257,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void frozenAccountCannotRepayTheCreditCard() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
         transactionReferenceOf(purchase(issued.cardReference(), account.getAccountNumber(), "1000.00", CurrencyCode.TRY, "2".repeat(32)));
         freezeAndSave(account.getLedgerAccount());
 
@@ -283,7 +270,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void repayingTwiceWithSameIdempotencyKeyRepaysOnce() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
         transactionReferenceOf(purchase(issued.cardReference(), account.getAccountNumber(), "1000.00", CurrencyCode.TRY, "2".repeat(32)));
 
@@ -306,7 +293,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void repaymentOverTheOutstandingBalanceIsRejected() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
         transactionReferenceOf(purchase(issued.cardReference(), account.getAccountNumber(), "1000.00", CurrencyCode.TRY, "2".repeat(32)));
 
@@ -321,7 +308,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void refundAfterFullRepaymentLeavesACreditBalance() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
         String purchaseReference = transactionReferenceOf(
                 purchase(issued.cardReference(), account.getAccountNumber(), "1000.00", CurrencyCode.TRY, "2".repeat(32)));
@@ -353,7 +340,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
     void repaymentFromAccountInAnotherCurrencyUsesTheLockedRate() throws Exception {
         given(providerRateCache.getLatestRates()).willReturn(usdBasedRates("40.00"));
 
-        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.USD, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.USD, "1".repeat(32));
 
         transactionReferenceOf(purchase(issued.cardReference(), account.getAccountNumber(), "100.00", CurrencyCode.USD, "2".repeat(32)));
 
@@ -378,7 +365,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void repaymentFromAccountInAnotherCurrencyWithoutALockIsRejected() throws Exception {
-        CreditCardIssueResponse issued = issueCreditCard(CurrencyCode.USD, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueCreditCard(CurrencyCode.USD, "1".repeat(32));
 
         repay(issued.cardReference(), "10.00", null, "2".repeat(32))
                 .andExpect(status().isConflict())
@@ -388,7 +375,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void payoutMovesTheWholeCreditBalanceToTheCurrentAccount() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
         giveCreditBalance(issued.cardReference(), "250.00");
 
         CreditCardPayoutResponse payout = objectMapper.readValue(
@@ -417,7 +404,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void payingOutTwiceWithSameIdempotencyKeyPaysOutOnce() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
         giveCreditBalance(issued.cardReference(), "250.00");
 
         CreditCardPayoutResponse first = objectMapper.readValue(
@@ -443,7 +430,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void payoutKeepsHeldCreditBack() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
         giveCreditBalance(issued.cardReference(), "250.00");
         holdAndSave(creditLedger(issued.cardReference()), new BigDecimal("100.00"));
 
@@ -455,7 +442,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void payoutWithAllCreditOnHoldIsRejected() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
         giveCreditBalance(issued.cardReference(), "250.00");
         holdAndSave(creditLedger(issued.cardReference()), new BigDecimal("250.00"));
 
@@ -466,7 +453,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void payoutWithDebtIsRejected() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
         transactionReferenceOf(purchase(issued.cardReference(), account.getAccountNumber(), "100.00", CurrencyCode.TRY, "2".repeat(32)));
 
@@ -479,7 +466,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
     void payoutToAccountInAnotherCurrencyUsesTheLockedRate() throws Exception {
         given(providerRateCache.getLatestRates()).willReturn(usdBasedRates("40.00"));
 
-        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.USD, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.USD, "1".repeat(32));
         giveCreditBalance(issued.cardReference(), "100.00");
 
         String lockId = fxRateService.createRateLock(CurrencyCode.USD, customer.getEmail()).lockId();
@@ -502,7 +489,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void closedCreditAccountRejectsPayoutsAndRepayments() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
 
         transactionTemplate.executeWithoutResult(status ->
                 creditCardRepository.findByCardReference(issued.cardReference()).orElseThrow().getCreditAccount()
@@ -546,7 +533,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
         // 1 USD = 0.001 TRY, so 0.01 USD converts to 0.00 TRY
         given(providerRateCache.getLatestRates()).willReturn(usdBasedRates("0.001"));
 
-        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.USD, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.USD, "1".repeat(32));
 
         transactionReferenceOf(purchase(issued.cardReference(), account.getAccountNumber(), "100.00", CurrencyCode.USD, "2".repeat(32)));
 
@@ -565,7 +552,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
         // 1 USD = 0.001 TRY, so 0.01 USD converts to 0.00 TRY
         given(providerRateCache.getLatestRates()).willReturn(usdBasedRates("0.001"));
 
-        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.USD, "1".repeat(32));
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.USD, "1".repeat(32));
         giveCreditBalance(issued.cardReference(), "0.01");
 
         String lockId = fxRateService.createRateLock(CurrencyCode.USD, customer.getEmail()).lockId();

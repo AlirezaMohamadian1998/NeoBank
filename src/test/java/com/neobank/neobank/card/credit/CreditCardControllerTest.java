@@ -4,13 +4,11 @@ import com.neobank.neobank.auth.SecurityConfig;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.credit.dto.CreditAccountClosingRequest;
 import com.neobank.neobank.card.credit.dto.CreditAccountClosingResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
+import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRepaymentRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardRepaymentResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTransactionFilter;
 import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.credit.dto.PayoffQuoteResponse;
@@ -93,51 +91,6 @@ class CreditCardControllerTest {
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
-
-    @Test
-    void issueCreditCardReturnsCreatedCard() throws Exception {
-        CreditCardIssueRequest request = new CreditCardIssueRequest(CurrencyCode.USD);
-
-        given(creditCardService.issueCreditCard(EMAIL, request, IDEMPOTENCY_KEY))
-                .willReturn(new CreditCardIssueResponse(
-                        CARD_REFERENCE,
-                        YearMonth.of(2031, 9),
-                        "5678",
-                        "55".repeat(7),
-                        new BigDecimal("5000.00"),
-                        CurrencyCode.USD
-                ));
-
-        authenticatedPost(objectMapper.writeValueAsString(request), "/api/credit-cards")
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.cardReference").value(CARD_REFERENCE))
-                .andExpect(jsonPath("$.lastFourDigits").value("5678"))
-                .andExpect(jsonPath("$.creditAccountNumber").value("55".repeat(7)))
-                .andExpect(jsonPath("$.creditLimit").value(5000.00))
-                .andExpect(jsonPath("$.currency").value("USD"));
-
-        verify(creditCardService).issueCreditCard(EMAIL, request, IDEMPOTENCY_KEY);
-    }
-
-    @Test
-    void issueCreditCardReturnsValidationProblemWhenCurrencyIsMissing() throws Exception {
-        authenticatedPost("{}", "/api/credit-cards")
-                .andExpect(status().isBadRequest())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
-
-        verifyNoInteractions(creditCardService);
-    }
-
-    @Test
-    void issueCreditCardReturnsUnauthorizedWithoutAuthentication() throws Exception {
-        mockMvc.perform(post("/api/credit-cards")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new CreditCardIssueRequest(CurrencyCode.USD)))
-                        .header("Idempotency-Key", IDEMPOTENCY_KEY).with(csrf()))
-                .andExpect(status().isUnauthorized());
-
-        verifyNoInteractions(creditCardService);
-    }
 
     @Test
     void getCreditCardReturnsCardWithCreditFigures() throws Exception {

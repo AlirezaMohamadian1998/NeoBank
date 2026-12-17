@@ -3,8 +3,6 @@ package com.neobank.neobank.card.credit;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.credit.dto.CreditAccountClosingRequest;
 import com.neobank.neobank.card.credit.dto.CreditAccountClosingResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRepaymentRequest;
@@ -47,26 +45,9 @@ public class CreditCardController {
     private final CreditAccountClosingService creditAccountClosingService;
 
     @Operation(
-            summary = "Issue a credit card",
-            description = "Opens a credit account in `currency` with the bank's default credit limit and annual interest "
-                    + "rate for that currency, and issues a credit card on it. The card starts `INACTIVE`; activate it with "
-                    + "`PATCH .../status/ACTIVE`. Statements close monthly; each one's minimum payment is due "
-                    + "${credit-account.payment-due-days} days after its statement date."
-    )
-    @ApiResponse(responseCode = "201", description = "The card is issued.")
-    @PostMapping
-    public ResponseEntity<CreditCardIssueResponse> issueCreditCard(
-            Principal principal,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @RequestBody @Valid CreditCardIssueRequest request
-    ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(creditCardService.issueCreditCard(principal.getName(), request, idempotencyKey));
-    }
-
-    @Operation(
             summary = "Show the terms of a new credit card",
-            description = "The credit limit, interest rate and fees a card issued now gets in each currency. Each statement's "
+            description = "The interest rate and fees a card applied for now gets in each currency, and the bank's usual credit "
+                    + "limit, which the Admin approving the card may change. Each statement's "
                     + "minimum payment is `minimumPaymentPercent` of its closing balance, at least the currency's "
                     + "`minimumPaymentFloor` and at most the closing balance, and is due `paymentDueDays` days after the "
                     + "statement date. Missing it charges the currency's `lateFee`."

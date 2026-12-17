@@ -4,12 +4,8 @@ import com.neobank.neobank.account.AccountNumberGenerator;
 import com.neobank.neobank.application.ApplicationProperties;
 import com.neobank.neobank.application.ApplicationRepository;
 import com.neobank.neobank.audit.AuditLogService;
-import com.neobank.neobank.card.CardStatus;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.issuing.CardIssuer;
-import com.neobank.neobank.card.issuing.IssuedCard;
 import com.neobank.neobank.card.limit.CardDailySpendService;
 import com.neobank.neobank.card.limit.InvalidCardLimitException;
 import com.neobank.neobank.card.limit.TestCardLimitProperties;
@@ -21,13 +17,9 @@ import com.neobank.neobank.creditaccount.CreditAccountRepository;
 import com.neobank.neobank.creditaccount.CreditStatement;
 import com.neobank.neobank.creditaccount.CreditStatementRepository;
 import com.neobank.neobank.customer.Customer;
-import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.CustomerRepository;
-import com.neobank.neobank.idempotency.IdempotencyRecord;
 import com.neobank.neobank.idempotency.IdempotencyService;
-import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
 import com.neobank.neobank.idempotency.RequestHasher;
-import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.BankTransaction;
@@ -39,7 +31,6 @@ import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
@@ -167,76 +158,6 @@ class CreditCardServiceTest {
                 applicationRepository,
                 new ApplicationProperties(Duration.ofDays(30))
         );
-    }
-
-    @Test
-    void issueCreditCardCreatesCreditAccountAndCardWithDefaults() {
-        YearMonth now = YearMonth.now(clock);
-        ArgumentCaptor<CreditCard> creditCardCaptor = ArgumentCaptor.forClass(CreditCard.class);
-        ArgumentCaptor<IdempotencyRecord> idempotencyRecordCaptor = ArgumentCaptor.forClass(IdempotencyRecord.class);
-
-        given(customerRepository.findByEmail(EMAIL)).willReturn(Optional.of(customer));
-        given(idempotencyService.findAndValidateRecord(eq(IDEMPOTENCY_KEY), eq(EMAIL), any())).willReturn(Optional.empty());
-        given(accountNumberGenerator.generateUnique()).willReturn("55".repeat(7));
-        given(referenceGenerator.generate()).willReturn("5".repeat(32), "2".repeat(32));
-        given(cardIssuer.issue(now)).willReturn(new IssuedCard("5678", now.plusYears(5)));
-        given(creditAccountRepository.save(any(CreditAccount.class))).willAnswer(invocation -> invocation.getArgument(0));
-        given(creditCardRepository.save(any(CreditCard.class))).willAnswer(invocation -> invocation.getArgument(0));
-
-        CreditCardIssueResponse response =
-                creditCardService.issueCreditCard(EMAIL, new CreditCardIssueRequest(CurrencyCode.USD), IDEMPOTENCY_KEY);
-
-        verify(creditCardRepository).save(creditCardCaptor.capture());
-        verify(idempotencyService).save(idempotencyRecordCaptor.capture());
-
-        CreditCard creditCard = creditCardCaptor.getValue();
-        CreditAccount creditAccount = creditCard.getCreditAccount();
-
-        assertThat(creditCard.getCardReference()).isEqualTo("2".repeat(32));
-        assertThat(creditCard.getLastFourDigits()).isEqualTo("5678");
-        assertThat(creditCard.getExpirationYearMonth()).isEqualTo(now.plusYears(5));
-        assertThat(creditCard.getStatus()).isEqualTo(CardStatus.INACTIVE);
-        assertThat(creditCard.getSpendingLimits())
-                .isEqualTo(TestCardLimitProperties.standard().getDefaultLimits(CurrencyCode.USD));
-
-        assertThat(creditAccount.getAccountNumber()).isEqualTo("55".repeat(7));
-        assertThat(creditAccount.getCustomer()).isSameAs(customer);
-        assertThat(creditAccount.getCreditLimit()).isEqualByComparingTo("5000.00");
-        assertThat(creditAccount.getAnnualInterestRate()).isEqualByComparingTo("0.2499");
-        assertThat(creditAccount.getNextStatementDate()).isEqualTo(LocalDate.of(2026, 10, 23));
-        assertThat(creditAccount.getLedgerAccount().getLedgerReference()).isEqualTo("5".repeat(32));
-        assertThat(creditAccount.getLedgerAccount().getType()).isEqualTo(LedgerAccountType.ASSET);
-        assertThat(creditAccount.getCurrency()).isEqualTo(CurrencyCode.USD);
-
-        IdempotencyRecord idempotencyRecord = idempotencyRecordCaptor.getValue();
-        assertThat(idempotencyRecord.getIdempotencyKey()).isEqualTo(IDEMPOTENCY_KEY);
-        assertThat(idempotencyRecord.getResultReference()).isEqualTo("2".repeat(32));
-
-        assertThat(response.cardReference()).isEqualTo("2".repeat(32));
-        assertThat(response.creditAccountNumber()).isEqualTo("55".repeat(7));
-        assertThat(response.creditLimit()).isEqualByComparingTo("5000.00");
-        assertThat(response.currency()).isEqualTo(CurrencyCode.USD);
-        assertThat(response.lastFourDigits()).isEqualTo("5678");
-        assertThat(response.expirationYearMonth()).isEqualTo(now.plusYears(5));
-    }
-
-    @Test
-    void issueCreditCardRejectsInvalidIdempotencyKey() {
-        assertThatThrownBy(() -> creditCardService.issueCreditCard(EMAIL, new CreditCardIssueRequest(CurrencyCode.TRY), "not-a-key"))
-                .isInstanceOf(InvalidIdempotencyKeyException.class);
-
-        verifyNoInteractions(customerRepository, creditAccountRepository, creditCardRepository, idempotencyService);
-    }
-
-    @Test
-    void issueCreditCardThrowsWhenCustomerDoesNotExist() {
-        given(customerRepository.findByEmail(EMAIL)).willReturn(Optional.empty());
-
-        assertThatThrownBy(() -> creditCardService.issueCreditCard(EMAIL, new CreditCardIssueRequest(CurrencyCode.TRY), IDEMPOTENCY_KEY))
-                .isInstanceOf(CustomerNotFoundException.class)
-                .hasMessage("Customer not found");
-
-        verifyNoInteractions(creditAccountRepository, creditCardRepository, idempotencyService);
     }
 
     @Test

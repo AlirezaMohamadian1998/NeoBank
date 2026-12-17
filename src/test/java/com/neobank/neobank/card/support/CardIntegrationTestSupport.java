@@ -4,11 +4,13 @@ import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.application.ApplicationRepository;
+import com.neobank.neobank.application.ApplicationService;
 import com.neobank.neobank.audit.AuditEventRepository;
 import com.neobank.neobank.card.CardRepository;
 import com.neobank.neobank.card.credit.CreditCardRepository;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
+import com.neobank.neobank.card.credit.CreditCardService;
+import com.neobank.neobank.card.credit.dto.CreditCardApplicationRequest;
+import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRepaymentRequest;
 import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.debit.DebitCardRepository;
@@ -21,6 +23,7 @@ import com.neobank.neobank.card.payment.dto.CardAuthorizationResponse;
 import com.neobank.neobank.card.payment.dto.CardCaptureRequest;
 import com.neobank.neobank.card.payment.dto.CardCaptureResponse;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
+import com.neobank.neobank.creditaccount.CreditAccountProperties;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
 import com.neobank.neobank.creditaccount.CreditStatementRepository;
 import com.neobank.neobank.customer.Customer;
@@ -145,6 +148,15 @@ public abstract class CardIntegrationTestSupport {
     protected TransactionTemplate transactionTemplate;
 
     @Autowired
+    private ApplicationService applicationService;
+
+    @Autowired
+    private CreditCardService creditCardService;
+
+    @Autowired
+    private CreditAccountProperties creditAccountProperties;
+
+    @Autowired
     protected Clock clock;
 
     protected Customer customer;
@@ -193,10 +205,11 @@ public abstract class CardIntegrationTestSupport {
         );
     }
 
-    protected CreditCardIssueResponse issueCreditCard(CurrencyCode currency, String idempotencyKey) throws Exception {
-        String body = mockMvc.perform(post("/api/credit-cards")
+    // Applies for the card and has an Admin approve it at the bank's default limit, the only way a customer gets one
+    protected CreditCardRetrieveResponse issueCreditCard(CurrencyCode currency, String idempotencyKey) throws Exception {
+        String body = mockMvc.perform(post("/api/credit-card-applications")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new CreditCardIssueRequest(currency)))
+                        .content(objectMapper.writeValueAsString(new CreditCardApplicationRequest(currency)))
                         .header("Idempotency-Key", idempotencyKey)
                         .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isCreated())
@@ -204,11 +217,17 @@ public abstract class CardIntegrationTestSupport {
                 .getResponse()
                 .getContentAsString();
 
-        return objectMapper.readValue(body, CreditCardIssueResponse.class);
+        String cardReference = applicationService.approveApplication(
+                "admin:admin@neobank.test",
+                objectMapper.readTree(body).get("applicationReference").asString(),
+                creditAccountProperties.getDefaultCreditLimit(currency)
+        ).application().creditCard().cardReference();
+
+        return creditCardService.getCreditCard(cardReference, customer.getEmail());
     }
 
-    protected CreditCardIssueResponse issueAndActivateCreditCard(CurrencyCode currency, String idempotencyKey) throws Exception {
-        CreditCardIssueResponse issued = issueCreditCard(currency, idempotencyKey);
+    protected CreditCardRetrieveResponse issueAndActivateCreditCard(CurrencyCode currency, String idempotencyKey) throws Exception {
+        CreditCardRetrieveResponse issued = issueCreditCard(currency, idempotencyKey);
 
         mockMvc.perform(patch("/api/credit-cards/{cardReference}/status/{status}", issued.cardReference(), "ACTIVE")
                         .with(user(customer.getEmail())).with(csrf()))

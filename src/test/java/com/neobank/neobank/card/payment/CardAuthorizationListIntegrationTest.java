@@ -2,7 +2,7 @@ package com.neobank.neobank.card.payment;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
+import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.payment.dto.CardCaptureResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.customer.Customer;
@@ -266,7 +266,7 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void creditCardAuthorizationsAreOutgoingOnTheCreditAccount() throws Exception {
-        CreditCardIssueResponse creditCard = issueAndActivateCreditCard(CurrencyCode.TRY, "6".repeat(32));
+        CreditCardRetrieveResponse creditCard = issueAndActivateCreditCard(CurrencyCode.TRY, "6".repeat(32));
 
         String onCredit = authorizationOf(
                 purchase(creditCard.cardReference(), MERCHANT_ACCOUNT_NUMBER, "40.00", CurrencyCode.TRY, "7".repeat(32))

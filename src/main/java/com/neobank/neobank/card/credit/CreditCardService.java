@@ -1,6 +1,7 @@
 package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.account.AccountNumberGenerator;
+import com.neobank.neobank.admin.Admin;
 import com.neobank.neobank.application.ApplicationAlreadyPendingException;
 import com.neobank.neobank.application.ApplicationMapper;
 import com.neobank.neobank.application.ApplicationProperties;
@@ -13,8 +14,6 @@ import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.credit.dto.CreditCardApplicationRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTermsResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTransactionFilter;
@@ -36,6 +35,7 @@ import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.CustomerRepository;
 import com.neobank.neobank.idempotency.*;
+import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.LedgerEntry;
@@ -105,73 +105,6 @@ public class CreditCardService {
     private final ApplicationRepository applicationRepository;
 
     private final ApplicationProperties applicationProperties;
-
-    @Transactional
-    @Retryable(
-            maxRetries = 4,
-            maxDelay = 4000,
-            delay = 200,
-            jitter = 50,
-            multiplier = 2,
-            includes = {
-                    ConcurrencyFailureException.class,
-                    IdempotencyKeyRaceException.class
-            }
-    )
-    public CreditCardIssueResponse issueCreditCard(String customerEmail, CreditCardIssueRequest request, String idempotencyKey) {
-        IdempotencyService.requireValidKey(idempotencyKey);
-
-        Customer customer = customerRepository.findByEmail(customerEmail)
-                .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
-
-        String requestHash = requestHasher.hashRequest(String.join(
-                "|",
-                "ISSUE_CREDIT_CARD",
-                customerEmail,
-                request.currency().name()
-        ));
-
-        Optional<IdempotencyRecord> existingIdempotencyRecord =
-                idempotencyService.findAndValidateRecord(idempotencyKey, customerEmail, requestHash);
-
-        if(existingIdempotencyRecord.isPresent()) {
-            CreditCard existingCreditCard = creditCardRepository.findByCardReference(existingIdempotencyRecord.get().getResultReference())
-                    .orElseThrow(() -> new IdempotencyResultNotFoundException("Couldn't find credit card with the given reference."));
-
-            return CreditCardMapper.toIssueResponse(existingCreditCard);
-        }
-
-        CreditAccount creditAccount = creditAccountRepository.save(CreditAccount.createNew(
-                accountNumberGenerator.generateUnique(),
-                referenceGenerator.generate(),
-                customer,
-                request.currency(),
-                creditAccountProperties.getDefaultCreditLimit(request.currency()),
-                creditAccountProperties.getDefaultAnnualInterestRate(request.currency()),
-                LocalDate.now(clock)
-        ));
-
-        YearMonth currentYearMonth = YearMonth.now(clock);
-        IssuedCard issuedCard = cardIssuer.issue(currentYearMonth);
-
-        CreditCard creditCard = creditCardRepository.save(CreditCard.createNew(
-                referenceGenerator.generate(),
-                issuedCard.lastFourDigits(),
-                issuedCard.expirationYearMonth(),
-                currentYearMonth,
-                creditAccount,
-                cardLimitProperties.getDefaultLimits(request.currency())
-        ));
-
-        idempotencyService.save(IdempotencyRecord.createNew(
-                idempotencyKey,
-                requestHash,
-                customer,
-                creditCard.getCardReference()
-        ));
-
-        return CreditCardMapper.toIssueResponse(creditCard);
-    }
 
     @Transactional
     @Retryable(
@@ -302,6 +235,36 @@ public class CreditCardService {
         );
 
         return ApplicationMapper.toResponse(application, now);
+    }
+
+    @Transactional
+    public void approveCreditCardApplication(CreditCardApplication application, Admin admin, BigDecimal creditLimit, Instant now) {
+        CurrencyCode currency = application.getCurrency();
+        LocalDate today = LocalDate.ofInstant(now, clock.getZone());
+
+        CreditAccount creditAccount = creditAccountRepository.save(CreditAccount.createNew(
+                accountNumberGenerator.generateUnique(),
+                referenceGenerator.generate(),
+                application.getCustomer(),
+                currency,
+                creditLimit,
+                application.getAnnualInterestRate(),
+                today
+        ));
+
+        YearMonth currentYearMonth = YearMonth.from(today);
+        IssuedCard issuedCard = cardIssuer.issue(currentYearMonth);
+
+        CreditCard creditCard = creditCardRepository.save(CreditCard.createNew(
+                referenceGenerator.generate(),
+                issuedCard.lastFourDigits(),
+                issuedCard.expirationYearMonth(),
+                currentYearMonth,
+                creditAccount,
+                cardLimitProperties.getDefaultLimits(currency)
+        ));
+
+        application.approve(admin, creditCard, now);
     }
 
     @Transactional(readOnly = true)

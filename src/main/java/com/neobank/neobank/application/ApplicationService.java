@@ -8,6 +8,7 @@ import com.neobank.neobank.application.dto.ApplicationResponse;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.audit.AuditTargetType;
+import com.neobank.neobank.card.credit.CreditCardService;
 import com.neobank.neobank.creditaccount.CreditAccountProperties;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerNotFoundException;
@@ -45,6 +46,8 @@ public class ApplicationService {
     private final AdminRepository adminRepository;
 
     private final LoanService loanService;
+
+    private final CreditCardService creditCardService;
 
     private final Clock clock;
 
@@ -171,7 +174,7 @@ public class ApplicationService {
             jitter = 50,
             includes = ConcurrencyFailureException.class
     )
-    public AdminApplicationResponse approveApplication(String adminPrincipalName, String applicationReference) {
+    public AdminApplicationResponse approveApplication(String adminPrincipalName, String applicationReference, @Nullable BigDecimal creditLimit) {
         Application application = applicationRepository.findAndLockByApplicationReference(applicationReference)
                 .orElseThrow(() -> new ApplicationNotFoundException("Application not found"));
 
@@ -181,9 +184,23 @@ public class ApplicationService {
         Admin admin = adminRepository.findByEmail(AdminCredentials.emailOf(adminPrincipalName)).orElseThrow();
 
         switch(application) {
-            case LoanApplication loanApplication -> loanService.approveLoanApplication(loanApplication, admin, now);
-            // shortcut: credit card Applications and Credit Limit Increases can't be approved yet, steps 8 and 9 add them
-            default -> throw new UnsupportedOperationException("Only Loan Applications can be approved yet");
+            case LoanApplication loanApplication -> {
+                if(creditLimit != null) {
+                    throw new InvalidApplicationApprovalException("A Loan Application is approved without a credit limit");
+                }
+
+                loanService.approveLoanApplication(loanApplication, admin, now);
+            }
+
+            case CreditCardApplication creditCardApplication -> {
+                if(creditLimit == null) {
+                    throw new InvalidApplicationApprovalException("A Credit Card Application needs a credit limit to be approved");
+                }
+
+                creditCardService.approveCreditCardApplication(creditCardApplication, admin, creditLimit, now);
+            }
+            // shortcut: Credit Limit Increases can't be approved yet, step 9 adds them
+            default -> throw new UnsupportedOperationException("Credit Limit Increases can't be approved yet");
         }
 
         recordDecision(adminPrincipalName, application);

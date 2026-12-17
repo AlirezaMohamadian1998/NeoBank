@@ -6,7 +6,7 @@ import com.neobank.neobank.audit.AuditEvent;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.card.credit.dto.CreditAccountClosingRequest;
 import com.neobank.neobank.card.credit.dto.CreditAccountClosingResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
+import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.credit.dto.CreditLimitIncreaseRequest;
 import com.neobank.neobank.card.credit.dto.PayoffQuoteResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
@@ -91,7 +91,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void quoteInTheFirstCycleHasNoInterestAndExpiresAtMidnight() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
 
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
@@ -108,7 +108,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void quoteWithoutGraceWritesTheDueStatementFirstAndChargesInterestThroughToday() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
 
         mutableClock.setInstant(Instant.parse("2026-02-15T00:15:00Z"));
@@ -130,7 +130,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void quoteChargesAMissedLateFeeFirst() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
 
         mutableClock.setInstant(Instant.parse("2026-02-15T00:15:00Z"));
@@ -146,7 +146,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void versionConflictWhileClosingCyclesForAQuoteIsRetried() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
 
         mutableClock.setInstant(Instant.parse("2026-02-15T00:15:00Z"));
@@ -167,7 +167,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void quoteBeforeTheDueDateOfAnUnpaidStatementWaivesInterest() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
 
         mutableClock.setInstant(Instant.parse("2026-02-15T00:15:00Z"));
@@ -181,7 +181,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void quoteWithACreditBalanceIsNegative() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
 
         giveCreditBalance(issued.cardReference(), "250.00");
 
@@ -193,7 +193,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void customerCannotQuoteAnotherCustomersCard() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
 
         mockMvc.perform(post("/api/credit-cards/{cardReference}/payoff-quotes", issued.cardReference())
                         .with(user("other@example.com")).with(csrf()))
@@ -203,7 +203,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void closingInTheFirstCycleChargesNoInterestAndPaysOffTheBalance() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
 
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
@@ -246,7 +246,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void closingCancelsAPendingCreditLimitIncrease() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         String increase = objectMapper.readTree(mockMvc.perform(post("/api/credit-cards/{cardReference}/credit-limit-increases", issued.cardReference())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreditLimitIncreaseRequest(new BigDecimal("200000.00"))))
@@ -272,7 +272,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
     void closingWithoutGraceChargesTheQuotedInterest() throws Exception {
         Account payoffAccount = savedPayoffAccount("2000.00");
 
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
 
         mutableClock.setInstant(Instant.parse("2026-02-15T00:15:00Z"));
@@ -300,7 +300,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void closingWithACreditBalancePaysItOut() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         giveCreditBalance(issued.cardReference(), "250.00");
 
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
@@ -313,7 +313,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void cardWithPaymentsOnHoldCannotBeQuotedOrClosed() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
 
@@ -334,7 +334,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void closingIntoAnotherCurrencyNeedsAnFxLockAndTheSameCurrencyRefusesOne() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
         Account usdAccount = savedUsdAccount("100.00");
@@ -356,7 +356,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void closingIntoAnotherCurrencyPaysOffAtTheLockedRate() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
         Account usdAccount = savedUsdAccount("100.00");
@@ -372,7 +372,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void closingWithACreditBalanceIntoAnotherCurrencyPaysItOutAtTheLockedRate() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         giveCreditBalance(issued.cardReference(), "250.00");
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
         Account usdAccount = savedUsdAccount("10.00");
@@ -387,7 +387,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void savingsAccountCannotPayOffAndCloseACard() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
         Account savings = Account.createNew("55".repeat(7), "5".repeat(32), "savings", AccountType.SAVINGS, customer, CurrencyCode.TRY);
@@ -404,7 +404,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void frozenOrClosedPayoffAccountCannotCloseACardAndNothingIsPosted() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
         Account frozen = savedPayoffAccount("1000.00");
@@ -429,7 +429,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void quoteExpiresAtMidnight() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
 
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T23:59:00Z");
@@ -444,7 +444,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void purchaseAfterTheQuoteInvalidatesIt() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
 
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
@@ -460,8 +460,8 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void quoteOfAnotherCardIsRejected() throws Exception {
-        CreditCardIssueResponse quotedCard = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
-        CreditCardIssueResponse otherCard = issueAndActivateCreditCard("2026-01-15T10:00:00Z", "9".repeat(32));
+        CreditCardRetrieveResponse quotedCard = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse otherCard = issueAndActivateCreditCard("2026-01-15T10:00:00Z", "9".repeat(32));
 
         PayoffQuoteResponse quote = quotePayoff(quotedCard.cardReference(), "2026-01-25T10:00:00Z");
 
@@ -477,7 +477,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
     void refundAfterClosingGoesToThePayoffAccount() throws Exception {
         Account payoffAccount = savedPayoffAccount("1000.00");
 
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         String purchaseReference = purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
 
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
@@ -502,7 +502,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
         Account payoutAccount = accountRepository.save(
                 Account.createNew("98765432100124", "3".repeat(32), "payout", AccountType.CURRENT, customer, CurrencyCode.TRY));
 
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         String purchaseReference = purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
 
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
@@ -520,7 +520,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void closingTwiceWithSameIdempotencyKeyClosesOnce() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
 
         PayoffQuoteResponse quote = quotePayoff(issued.cardReference(), "2026-01-25T10:00:00Z");
@@ -621,11 +621,11 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
         return creditStatementRepository.findAll(Sort.by("statementDate"));
     }
 
-    private CreditCardIssueResponse issueAndActivateCreditCard(String at) throws Exception {
+    private CreditCardRetrieveResponse issueAndActivateCreditCard(String at) throws Exception {
         return issueAndActivateCreditCard(at, "1".repeat(32));
     }
 
-    private CreditCardIssueResponse issueAndActivateCreditCard(String at, String idempotencyKey) throws Exception {
+    private CreditCardRetrieveResponse issueAndActivateCreditCard(String at, String idempotencyKey) throws Exception {
         mutableClock.setInstant(Instant.parse(at));
 
         return issueAndActivateCreditCard(CurrencyCode.TRY, idempotencyKey);

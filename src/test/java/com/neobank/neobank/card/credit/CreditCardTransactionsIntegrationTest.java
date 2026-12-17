@@ -1,6 +1,6 @@
 package com.neobank.neobank.card.credit;
 
-import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
+import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.creditaccount.CreditStatement;
@@ -60,7 +60,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void statementLinesListTheCycleMovementsOldestFirst() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
 
         String firstPurchaseReference = purchase(issued.cardReference(), "1000.00", "2".repeat(32), "2026-01-20T10:00:00Z");
         String secondPurchaseReference = purchase(issued.cardReference(), "300.00", "3".repeat(32), "2026-01-21T10:00:00Z");
@@ -99,7 +99,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void eachStatementShowsItsOwnInterestChargeAsTheLastLine() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
 
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
         close(issued.cardReference(), "2026-02-15T00:15:00Z");
@@ -135,7 +135,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void customerCannotSeeAnotherCustomersStatementLines() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "100.00", "2".repeat(32), "2026-01-20T10:00:00Z");
         close(issued.cardReference(), "2026-02-15T00:15:00Z");
         String statementReference = statements().getFirst().getStatementReference();
@@ -149,7 +149,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void statementShowsTheLateFeeChargedForIt() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "30000.00", "2".repeat(32), "2026-01-20T10:00:00Z");
         close(issued.cardReference(), "2026-02-15T00:15:00Z");
         String statementReference = statements().getFirst().getStatementReference();
@@ -166,7 +166,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void transactionsListTheWholeCreditLedgerNewestFirst() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
 
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
         String refundedPurchaseReference = purchase(issued.cardReference(), "100.00", "3".repeat(32), "2026-01-21T10:00:00Z");
@@ -198,7 +198,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void transactionsCanBeFilteredByTypeAndDate() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
 
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
         repayAt(issued.cardReference(), "100.00", "3".repeat(32), "2026-01-25T10:00:00Z");
@@ -219,7 +219,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void customerCannotSeeAnotherCustomersCreditCardTransactions() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}/transactions", issued.cardReference())
                         .with(user("other@example.com")))
@@ -272,7 +272,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), LocalDate.ofInstant(instant, ZoneOffset.UTC));
     }
 
-    private CreditCardIssueResponse issueAndActivateCreditCard(String at) throws Exception {
+    private CreditCardRetrieveResponse issueAndActivateCreditCard(String at) throws Exception {
         mutableClock.setInstant(Instant.parse(at));
 
         return issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));

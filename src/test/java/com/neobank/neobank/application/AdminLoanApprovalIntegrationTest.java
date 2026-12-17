@@ -169,7 +169,7 @@ class AdminLoanApprovalIntegrationTest extends TransactionApiIntegrationTestSupp
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService executor = Executors.newFixedThreadPool(2);
         List<Callable<Object>> decisions = List.of(
-                () -> applicationService.approveApplication(ADMIN_PRINCIPAL, reference),
+                () -> applicationService.approveApplication(ADMIN_PRINCIPAL, reference, null),
                 () -> applicationService.cancelApplication(reference, customer.getEmail())
         );
         List<Future<?>> results = new ArrayList<>();

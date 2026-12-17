@@ -186,7 +186,7 @@ public abstract class TransactionIntegrationTestSupport {
     protected String takeLoan(LoanApplicationRequest request, String idempotencyKey) {
         String applicationReference = loanService.submitLoanApplication(request, customer.getEmail(), idempotencyKey).applicationReference();
 
-        return applicationService.approveApplication("admin:admin@neobank.test", applicationReference).application().loan().loanReference();
+        return applicationService.approveApplication("admin:admin@neobank.test", applicationReference, null).application().loan().loanReference();
     }
 
     protected void creditAndSave(Account account, BigDecimal amount) {

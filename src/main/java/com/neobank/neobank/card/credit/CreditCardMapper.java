@@ -3,7 +3,6 @@ package com.neobank.neobank.card.credit;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.card.credit.dto.CreditAccountClosingResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardCurrencyTermsResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRepaymentResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
@@ -24,19 +23,6 @@ import java.util.Arrays;
 
 @UtilityClass
 public class CreditCardMapper {
-    public static CreditCardIssueResponse toIssueResponse(CreditCard creditCard) {
-        CreditAccount creditAccount = creditCard.getCreditAccount();
-
-        return new CreditCardIssueResponse(
-                creditCard.getCardReference(),
-                creditCard.getExpirationYearMonth(),
-                creditCard.getLastFourDigits(),
-                creditAccount.getAccountNumber(),
-                creditAccount.getCreditLimit(),
-                creditAccount.getCurrency()
-        );
-    }
-
     public static CreditCardTermsResponse toTermsResponse(CreditAccountProperties properties) {
         return new CreditCardTermsResponse(
                 properties.minimumPaymentPercent(),

@@ -1,6 +1,7 @@
 package com.neobank.neobank.application;
 
 import com.neobank.neobank.application.dto.AdminApplicationResponse;
+import com.neobank.neobank.application.dto.ApplicationApprovalRequest;
 import com.neobank.neobank.application.dto.ApplicationDeclineRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -107,8 +108,13 @@ public class AdminApplicationController {
     @Operation(
             summary = "Approve an Application",
             description = """
-                    Approves a pending Application and carries it out at once. For a Loan Application the Loan is paid into
-                    the disbursement account, at the rate fixed when applying, and its schedule starts today.
+                    Approves a pending Application and carries it out at once.
+
+                    - A Loan Application takes no body. The Loan is paid into the disbursement account, at the rate fixed
+                      when applying, and its schedule starts today.
+                    - A Credit Card Application needs `creditLimit`; `suggestedCreditLimit` in the Application is the bank's
+                      default for the currency. The credit account opens with that limit and the rate fixed when applying,
+                      with an `INACTIVE` card the customer activates.
 
                     The accounts are checked again first. If one has been frozen or closed since the customer applied, the
                     bank declines the Application on its own instead: the response is still 200, with `status` `DECLINED`,
@@ -116,7 +122,9 @@ public class AdminApplicationController {
                     """
     )
     @ApiResponse(responseCode = "200", description = "The Application, approved, or declined by the bank when a check failed.")
-    @ApiResponse(responseCode = "400", description = "The Application reference isn't 32 hexadecimal characters.")
+    @ApiResponse(responseCode = "400", description = "The Application reference isn't 32 hexadecimal characters, or `creditLimit` is "
+            + "missing for a Credit Card Application, sent for a Loan Application, or not a positive amount with at most 2 decimals. "
+            + "The Application stays pending.")
     @ApiResponse(responseCode = "404", description = "No Application has this reference.")
     @ApiResponse(responseCode = "409", description = "The Application is no longer pending: it was decided, cancelled or has expired.")
     @PostMapping("/{applicationReference}/approve")
@@ -126,8 +134,16 @@ public class AdminApplicationController {
             @Parameter(description = "The Application's 32-character reference.", example = "3c9e1f7a5b2d4e6f8a0c1b3d5e7f9a2b")
             @PathVariable
             @Pattern(regexp = "[a-f0-9]{32}", message = "Application reference must be 32 hexadecimal characters")
-            String applicationReference
+            String applicationReference,
+
+            @RequestBody(required = false)
+            @Valid
+            ApplicationApprovalRequest request
     ) {
-        return ResponseEntity.ok(applicationService.approveApplication(principal.getName(), applicationReference));
+        return ResponseEntity.ok(applicationService.approveApplication(
+                principal.getName(),
+                applicationReference,
+                request == null ? null : request.creditLimit()
+        ));
     }
 }

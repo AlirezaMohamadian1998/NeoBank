@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 public record CreditCardCurrencyTermsResponse(
         @Schema(description = "The card's currency.")
         CurrencyCode currency,
-        @Schema(description = "The credit limit a new card gets: the most that can be owed on it.", example = "5000.00")
+        @Schema(description = "The bank's usual credit limit for a new card, the most that can be owed on it; the Admin approving the card may set another.", example = "5000.00")
         BigDecimal creditLimit,
         @Schema(description = "The yearly interest rate, as a fraction: 0.2499 is 24.99%.", example = "0.2499")
         BigDecimal annualInterestRate,

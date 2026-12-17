@@ -133,7 +133,7 @@ class CreditApplicationSubmissionIntegrationTest extends CardIntegrationTestSupp
         assertThat(auditEventRepository.findAll())
                 .filteredOn(event -> event.getEventType() == AuditEventType.APPLICATION_SUBMITTED)
                 .extracting(AuditEvent::getTargetReference)
-                .containsExactly(reference);
+                .contains(reference);
     }
 
     @ParameterizedTest
@@ -145,7 +145,7 @@ class CreditApplicationSubmissionIntegrationTest extends CardIntegrationTestSupp
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Invalid credit limit increase"));
 
-        assertThat(applicationRepository.count()).isZero();
+        assertThat(increaseCount()).isZero();
     }
 
     @Test
@@ -171,7 +171,7 @@ class CreditApplicationSubmissionIntegrationTest extends CardIntegrationTestSupp
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Credit account closed"));
 
-        assertThat(applicationRepository.count()).isZero();
+        assertThat(increaseCount()).isZero();
     }
 
     @Test
@@ -193,9 +193,9 @@ class CreditApplicationSubmissionIntegrationTest extends CardIntegrationTestSupp
         mutableClock.setInstant(NOW.plusSeconds(1));
         String increase = referenceOf(applyForIncrease(cardReference, "200000.00", OTHER_KEY));
 
-        listApplications()
+        listApplications("status", "PENDING")
                 .andExpect(jsonPath("$.content[*].applicationReference", contains(increase, cardApplication)));
-        listApplications("kind", "CREDIT_CARD")
+        listApplications("kind", "CREDIT_CARD", "status", "PENDING")
                 .andExpect(jsonPath("$.content[*].applicationReference", contains(cardApplication)));
         listApplications("kind", "CREDIT_LIMIT_INCREASE")
                 .andExpect(jsonPath("$.content[*].applicationReference", contains(increase)));
@@ -239,7 +239,7 @@ class CreditApplicationSubmissionIntegrationTest extends CardIntegrationTestSupp
             executor.shutdownNow();
         }
 
-        assertThat(applicationRepository.count()).isOne();
+        assertThat(increaseCount()).isOne();
     }
 
     private ResultActions applyForCreditCard(CurrencyCode currency, String idempotencyKey) throws Exception {
@@ -266,6 +266,11 @@ class CreditApplicationSubmissionIntegrationTest extends CardIntegrationTestSupp
         }
 
         return mockMvc.perform(request);
+    }
+
+    // Issuing a card in a test approves a Credit Card Application, so only the increases are counted
+    private long increaseCount() {
+        return applicationRepository.findAll().stream().filter(CreditLimitIncrease.class::isInstance).count();
     }
 
     private String creditAccountNumberOf(String cardReference) {
