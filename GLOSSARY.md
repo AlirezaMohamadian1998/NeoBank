@@ -327,6 +327,16 @@ _Avoid_: Credit report, credit score
 How a Credit Statement was paid by its Due Date: in full, partially (at least the Minimum Payment), missed, or not yet due.
 _Avoid_: Payment status, statement status
 
+### Inbox
+
+**Notification**:
+A stored in-app item in a customer's inbox about a money movement, a Credit Statement, a Failed Collection or a Payment Reminder.
+_Avoid_: Alert, message, push
+
+**Payment Reminder**:
+A Notification a few days before, and for a Credit Statement also on, the due date of a Credit Statement not yet paid in full or an unpaid Installment.
+_Avoid_: Due alert, bill reminder
+
 ### Administration
 
 **Admin**:
