@@ -1,12 +1,15 @@
 package com.neobank.neobank.reconciliation;
 
 import com.neobank.neobank.internalaccount.InternalAccountProjection;
+import com.neobank.neobank.outbox.EventHeaders;
+import com.neobank.neobank.outbox.OutboxEvent;
 import com.neobank.neobank.outbox.OutboxEventRepository;
 import com.neobank.neobank.shared.TestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.TransactionIntegrationTestSupport;
 import com.neobank.neobank.transaction.deposit.DepositService;
 import com.neobank.neobank.transaction.deposit.dto.DepositRequest;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +18,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -58,7 +62,14 @@ class ReconciliationJobIntegrationTest extends TransactionIntegrationTestSupport
     void balancesMatchingTheirAppliedEntriesReportNothingBeforeAndAfterProjection() {
         assertNothingReported(reconciliationJob.reconcile());
 
-        internalAccountProjection.project(outboxEventRepository.findAll().getFirst().getPayload());
+        OutboxEvent event = outboxEventRepository.findAll().getFirst();
+        ConsumerRecord<String, String> record = new ConsumerRecord<>(
+                event.getAggregateType().getTopic(), 0, 0L, event.getAggregateId(), event.getPayload()
+        );
+        record.headers()
+                .add(EventHeaders.TYPE, event.getType().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.VERSION, String.valueOf(event.getEventVersion()).getBytes(StandardCharsets.UTF_8));
+        internalAccountProjection.project(record);
 
         assertThat(ledgerAccountRepository.findById(internalAccountTRY.getLedgerAccount().getId()).orElseThrow().getBalance())
                 .isEqualByComparingTo("100.00");

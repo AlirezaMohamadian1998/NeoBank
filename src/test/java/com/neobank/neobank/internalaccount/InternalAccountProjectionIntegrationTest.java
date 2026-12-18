@@ -4,8 +4,11 @@ import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.ledger.InternalEntryPosted;
 import com.neobank.neobank.outbox.AggregateType;
+import com.neobank.neobank.outbox.EventHeaders;
+import com.neobank.neobank.outbox.OutboxEvent;
 import com.neobank.neobank.outbox.OutboxEventRepository;
 import com.neobank.neobank.outbox.OutboxPublisher;
+import com.neobank.neobank.shared.KafkaDeadLetterProbe;
 import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.TestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -15,6 +18,7 @@ import com.neobank.neobank.transaction.deposit.DepositService;
 import com.neobank.neobank.transaction.deposit.dto.DepositRequest;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +30,7 @@ import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -60,6 +65,9 @@ class InternalAccountProjectionIntegrationTest extends TransactionIntegrationTes
 
     @Autowired
     private ConsumerFactory<String, String> consumerFactory;
+
+    @Autowired
+    private KafkaDeadLetterProbe kafkaDeadLetterProbe;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -117,11 +125,20 @@ class InternalAccountProjectionIntegrationTest extends TransactionIntegrationTes
     @Test
     void aRedeliveredEventIsAppliedOnlyOnce() {
         depositService.deposit(depositOf("100.00"), account.getAccountNumber(), customer.getEmail(), "%032x".formatted(1));
-        String firstEvent = outboxEventRepository.findAll().getFirst().getPayload();
+        OutboxEvent first = outboxEventRepository.findAll().getFirst();
         outboxPublisher.publishPendingEvents();
         awaitProjectedEntries(1);
 
-        kafkaTemplate.send(AggregateType.INTERNAL_ACCOUNT.getTopic(), internalAccountTRY.getLedgerAccount().getLedgerReference(), firstEvent);
+        ProducerRecord<String, String> redelivery = new ProducerRecord<>(
+                AggregateType.INTERNAL_ACCOUNT.getTopic(),
+                internalAccountTRY.getLedgerAccount().getLedgerReference(),
+                first.getPayload()
+        );
+        redelivery.headers()
+                .add(EventHeaders.ID, first.getId().toString().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.TYPE, first.getType().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.VERSION, String.valueOf(first.getEventVersion()).getBytes(StandardCharsets.UTF_8));
+        kafkaTemplate.send(redelivery);
         depositService.deposit(depositOf("50.00"), account.getAccountNumber(), customer.getEmail(), "%032x".formatted(2));
         outboxPublisher.publishPendingEvents();
 
@@ -137,22 +154,51 @@ class InternalAccountProjectionIntegrationTest extends TransactionIntegrationTes
                 "f".repeat(32), "e".repeat(32), key, EntryDirection.DEBIT, new BigDecimal("1.00"), CurrencyCode.TRY
         ));
 
-        kafkaTemplate.send(AggregateType.INTERNAL_ACCOUNT.getTopic(), key, payload);
+        ProducerRecord<String, String> record = new ProducerRecord<>(AggregateType.INTERNAL_ACCOUNT.getTopic(), key, payload);
+        record.headers()
+                .add(EventHeaders.ID, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.TYPE, InternalEntryPosted.TYPE.getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.VERSION, String.valueOf(InternalEntryPosted.VERSION).getBytes(StandardCharsets.UTF_8));
+        kafkaTemplate.send(record);
 
         try (Consumer<String, String> consumer = consumerFactory.createConsumer("test-" + key, null)) {
             consumer.subscribe(List.of(AggregateType.INTERNAL_ACCOUNT.getTopic() + "-dlt"));
             List<ConsumerRecord<String, String>> deadLettered = new ArrayList<>();
             Instant deadline = Instant.now().plusSeconds(30);
             while (deadLettered.isEmpty() && Instant.now().isBefore(deadline)) {
-                consumer.poll(Duration.ofMillis(500)).forEach(record -> {
-                    if (key.equals(record.key())) {
-                        deadLettered.add(record);
+                consumer.poll(Duration.ofMillis(500)).forEach(received -> {
+                    if (key.equals(received.key())) {
+                        deadLettered.add(received);
                     }
                 });
             }
 
-            assertThat(deadLettered).singleElement().satisfies(record -> assertThat(record.value()).isEqualTo(payload));
+            assertThat(deadLettered).singleElement().satisfies(received -> assertThat(received.value()).isEqualTo(payload));
         }
+    }
+
+    @Test
+    void anUnknownEventTypeIsDeadLetteredWithoutRetries() {
+        String key = UUID.randomUUID().toString();
+        ProducerRecord<String, String> record = new ProducerRecord<>(AggregateType.INTERNAL_ACCOUNT.getTopic(), key, "{}");
+        record.headers()
+                .add(EventHeaders.ID, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.TYPE, "UnknownEvent".getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.VERSION, "1".getBytes(StandardCharsets.UTF_8));
+
+        assertThat(kafkaDeadLetterProbe.sendAndAwaitDeadLetterWithoutRetries(record)).hasSize(1);
+    }
+
+    @Test
+    void anUnknownEventVersionIsDeadLetteredWithoutRetries() {
+        String key = UUID.randomUUID().toString();
+        ProducerRecord<String, String> record = new ProducerRecord<>(AggregateType.INTERNAL_ACCOUNT.getTopic(), key, "{}");
+        record.headers()
+                .add(EventHeaders.ID, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.TYPE, InternalEntryPosted.TYPE.getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.VERSION, "99".getBytes(StandardCharsets.UTF_8));
+
+        assertThat(kafkaDeadLetterProbe.sendAndAwaitDeadLetterWithoutRetries(record)).hasSize(1);
     }
 
     private void awaitProjectedEntries(int count) {

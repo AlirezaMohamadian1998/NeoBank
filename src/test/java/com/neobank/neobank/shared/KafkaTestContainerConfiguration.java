@@ -5,6 +5,8 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.core.ConsumerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.kafka.KafkaContainer;
 
@@ -24,6 +26,14 @@ public class KafkaTestContainerConfiguration {
     @Bean
     public NotificationDelivery notificationDelivery(OutboxPublisher outboxPublisher, JdbcTemplate jdbcTemplate) {
         return new NotificationDelivery(outboxPublisher, jdbcTemplate);
+    }
+
+    @Bean
+    public KafkaDeadLetterProbe kafkaDeadLetterProbe(
+            KafkaTemplate<String, String> kafkaTemplate,
+            ConsumerFactory<String, String> consumerFactory
+    ) {
+        return new KafkaDeadLetterProbe(kafkaTemplate, consumerFactory);
     }
 
     // application-integration turns topic creation and listeners off for the contexts without a broker

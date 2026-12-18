@@ -91,9 +91,9 @@ class OutboxPublisherIntegrationTest {
         assertThat(records).extracting(ConsumerRecord::key).containsOnly(aggregateId);
 
         ConsumerRecord<String, String> last = records.getLast();
-        assertThat(EventHeaders.read(last, EventHeaders.TYPE)).isEqualTo("OtherEvent");
-        assertThat(EventHeaders.read(last, EventHeaders.VERSION)).isEqualTo("2");
-        assertThat(outboxEventRepository.findById(UUID.fromString(EventHeaders.read(last, EventHeaders.ID))))
+        assertThat(EventHeaders.readHeader(last, EventHeaders.TYPE)).isEqualTo("OtherEvent");
+        assertThat(EventHeaders.readHeader(last, EventHeaders.VERSION)).isEqualTo("2");
+        assertThat(outboxEventRepository.findById(UUID.fromString(EventHeaders.readHeader(last, EventHeaders.ID))))
                 .get()
                 .extracting(OutboxEvent::getPublishedAt)
                 .isNotNull();

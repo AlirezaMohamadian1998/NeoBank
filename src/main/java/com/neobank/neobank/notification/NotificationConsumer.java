@@ -49,14 +49,15 @@ public class NotificationConsumer {
     )
     @Transactional
     public void handle(ConsumerRecord<String, String> record) {
-        UUID eventId = UUID.fromString(EventHeaders.read(record, EventHeaders.ID));
+        UUID eventId = UUID.fromString(EventHeaders.readHeader(record, EventHeaders.ID));
         if (processedNotificationEventRepository.insertIfAbsent(eventId, Instant.now(clock)) == 0) {
             return;
         }
 
-        String type = EventHeaders.read(record, EventHeaders.TYPE);
+        String type = EventHeaders.readHeader(record, EventHeaders.TYPE);
         switch (type) {
             case IncomingTransferReceived.TYPE -> {
+                EventHeaders.ensureVersion(record, type, IncomingTransferReceived.VERSION);
                 IncomingTransferReceived event = objectMapper.readValue(record.value(), IncomingTransferReceived.class);
                 mailService.sendIncomingTransfer(
                         event.recipientEmail(),
@@ -68,6 +69,7 @@ public class NotificationConsumer {
                 );
             }
             case CollectionFailed.TYPE -> {
+                EventHeaders.ensureVersion(record, type, CollectionFailed.VERSION);
                 CollectionFailed event = objectMapper.readValue(record.value(), CollectionFailed.class);
                 mailService.sendCollectionFailed(
                         event.recipientEmail(),
@@ -79,17 +81,25 @@ public class NotificationConsumer {
                         event.repaymentAccountLastFour()
                 );
             }
-            case SignupRequested.TYPE ->
-                    customerService.sendSignupMail(objectMapper.readValue(record.value(), SignupRequested.class).email());
-            case PasswordResetRequested.TYPE ->
-                    customerService.sendPasswordResetMail(objectMapper.readValue(record.value(), PasswordResetRequested.class).email());
-            case PasswordChanged.TYPE ->
-                    mailService.sendPasswordChanged(objectMapper.readValue(record.value(), PasswordChanged.class).email());
+            case SignupRequested.TYPE -> {
+                EventHeaders.ensureVersion(record, type, SignupRequested.VERSION);
+                customerService.sendSignupMail(objectMapper.readValue(record.value(), SignupRequested.class).email());
+            }
+            case PasswordResetRequested.TYPE -> {
+                EventHeaders.ensureVersion(record, type, PasswordResetRequested.VERSION);
+                customerService.sendPasswordResetMail(objectMapper.readValue(record.value(), PasswordResetRequested.class).email());
+            }
+            case PasswordChanged.TYPE -> {
+                EventHeaders.ensureVersion(record, type, PasswordChanged.VERSION);
+                mailService.sendPasswordChanged(objectMapper.readValue(record.value(), PasswordChanged.class).email());
+            }
             case ApplicationApproved.TYPE -> {
+                EventHeaders.ensureVersion(record, type, ApplicationApproved.VERSION);
                 ApplicationApproved event = objectMapper.readValue(record.value(), ApplicationApproved.class);
                 mailService.sendApplicationApproved(event.recipientEmail(), event.kind(), event.amount(), event.currency());
             }
             case ApplicationDeclined.TYPE -> {
+                EventHeaders.ensureVersion(record, type, ApplicationDeclined.VERSION);
                 ApplicationDeclined event = objectMapper.readValue(record.value(), ApplicationDeclined.class);
                 mailService.sendApplicationDeclined(event.recipientEmail(), event.kind(), event.reason());
             }
