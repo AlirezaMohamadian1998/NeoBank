@@ -6,6 +6,8 @@ import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.card.credit.dto.CreditCardApplicationRequest;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
+import com.neobank.neobank.outbox.OutboxEvent;
+import com.neobank.neobank.outbox.OutboxEventRepository;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -54,6 +56,9 @@ class AdminApplicationDeclineIntegrationTest extends CardIntegrationTestSupport 
     private MutableClock mutableClock;
 
     @Autowired
+    private OutboxEventRepository outboxEventRepository;
+
+    @Autowired
     private ApplicationService applicationService;
 
     @BeforeEach
@@ -91,6 +96,12 @@ class AdminApplicationDeclineIntegrationTest extends CardIntegrationTestSupport 
         assertThat(event.getSubjectCustomer().getId()).isEqualTo(customer.getId());
         assertThat(objectMapper.readTree(event.getDetails())).isEqualTo(objectMapper.readTree(
                 "{\"reason\": \"Your income is too low for this Credit Limit.\", \"automatic\": false}"));
+        OutboxEvent decision = outboxEventRepository.findAll().stream()
+                .filter(outboxEvent -> outboxEvent.getAggregateId().equals(reference))
+                .findFirst().orElseThrow();
+        assertThat(decision.getType()).isEqualTo(ApplicationDeclined.TYPE);
+        assertThat(objectMapper.readValue(decision.getPayload(), ApplicationDeclined.class)).isEqualTo(new ApplicationDeclined(
+                reference, customer.getEmail(), ApplicationKind.CREDIT_CARD, "Your income is too low for this Credit Limit."));
     }
 
     @Test

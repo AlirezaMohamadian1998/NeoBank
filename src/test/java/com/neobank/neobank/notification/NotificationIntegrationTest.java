@@ -2,6 +2,9 @@ package com.neobank.neobank.notification;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.application.ApplicationApproved;
+import com.neobank.neobank.application.ApplicationDeclined;
+import com.neobank.neobank.application.ApplicationKind;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.loan.collection.CollectionFailed;
 import com.neobank.neobank.loan.collection.CollectionFailureReason;
@@ -23,6 +26,8 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -118,6 +123,37 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
         assertThat(mailpit.latestText(recipientEmail))
                 .contains("due on 2026-02-15, because Grace's Account, ending in 2345, is frozen.")
                 .contains("To catch up, 3466.95 TRY is needed now");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            LOAN                  | Your loan application was approved        | We approved your loan of 20000.00 TRY and paid it into your account.
+            CREDIT_CARD           | Your credit card application was approved | We approved your TRY credit card, with a credit limit of 20000.00 TRY.
+            CREDIT_LIMIT_INCREASE | Your credit limit was raised              | your credit card's limit is now 20000.00 TRY.
+            """)
+    void anApprovedApplicationEmailsWhatWasGranted(ApplicationKind kind, String subject, String text) {
+        String applicationReference = "5".repeat(32);
+
+        sendEvent(AggregateType.APPLICATION, applicationReference, ApplicationApproved.TYPE,
+                new ApplicationApproved(applicationReference, recipientEmail, kind, new BigDecimal("20000.00"), CurrencyCode.TRY));
+
+        awaitMailsTo(recipientEmail, 1);
+        assertThat(mailpit.subjectsSentTo(recipientEmail)).containsExactly(subject);
+        assertThat(mailpit.latestText(recipientEmail)).contains(text);
+    }
+
+    @Test
+    void aDeclinedApplicationEmailsTheReason() {
+        String applicationReference = "6".repeat(32);
+
+        sendEvent(AggregateType.APPLICATION, applicationReference, ApplicationDeclined.TYPE,
+                new ApplicationDeclined(applicationReference, recipientEmail, ApplicationKind.CREDIT_LIMIT_INCREASE, "Income too low."));
+
+        awaitMailsTo(recipientEmail, 1);
+        assertThat(mailpit.subjectsSentTo(recipientEmail)).containsExactly("Your credit limit increase was declined");
+        assertThat(mailpit.latestText(recipientEmail))
+                .contains("We couldn't approve your credit limit increase.")
+                .contains("Reason: Income too low.");
     }
 
     @Test
@@ -231,6 +267,15 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
                 customer.getEmail(),
                 idempotencyKey
         ).transactionReference();
+    }
+
+    private void sendEvent(AggregateType aggregateType, String key, String type, Object payload) {
+        ProducerRecord<String, String> record = new ProducerRecord<>(aggregateType.getTopic(), key, objectMapper.writeValueAsString(payload));
+        record.headers()
+                .add(EventHeaders.ID, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.TYPE, type.getBytes(StandardCharsets.UTF_8));
+
+        kafkaTemplate.send(record);
     }
 
     private void awaitMailsTo(String email, int count) {

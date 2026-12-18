@@ -6,6 +6,8 @@ import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.card.credit.dto.CreditCardApplicationRequest;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
+import com.neobank.neobank.outbox.OutboxEvent;
+import com.neobank.neobank.outbox.OutboxEventRepository;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -43,6 +45,9 @@ class AdminCreditCardApprovalIntegrationTest extends CardIntegrationTestSupport 
     @Autowired
     private MutableClock mutableClock;
 
+    @Autowired
+    private OutboxEventRepository outboxEventRepository;
+
     @BeforeEach
     void fixNow() {
         mutableClock.setInstant(SUBMITTED_AT);
@@ -79,6 +84,12 @@ class AdminCreditCardApprovalIntegrationTest extends CardIntegrationTestSupport 
         AdminAuditEvent event = adminEvents().getFirst();
         assertThat(event.getEventType()).isEqualTo(AuditEventType.APPLICATION_APPROVED);
         assertThat(event.getTargetReference()).isEqualTo(reference);
+        OutboxEvent decision = outboxEventRepository.findAll().stream()
+                .filter(outboxEvent -> outboxEvent.getAggregateId().equals(reference))
+                .findFirst().orElseThrow();
+        assertThat(decision.getType()).isEqualTo(ApplicationApproved.TYPE);
+        assertThat(objectMapper.readValue(decision.getPayload(), ApplicationApproved.class)).isEqualTo(new ApplicationApproved(
+                reference, customer.getEmail(), ApplicationKind.CREDIT_CARD, new BigDecimal("80000.00"), CurrencyCode.TRY));
     }
 
     @Test

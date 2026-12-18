@@ -1,5 +1,6 @@
 package com.neobank.neobank.mail;
 
+import com.neobank.neobank.application.ApplicationKind;
 import com.neobank.neobank.loan.collection.CollectionFailureReason;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.springframework.beans.factory.annotation.Value;
@@ -113,6 +114,42 @@ public class MailService {
                 To catch up, %s %s is needed now, including any late fees and penalty interest. We'll collect it \
                 automatically once that account can pay it. See your loan in NeoBank: %s
                 """.formatted(dueDate, cause, amountNeeded.toPlainString(), currency, properties.frontendBaseUrl()));
+    }
+
+    public void sendApplicationApproved(String email, ApplicationKind kind, BigDecimal amount, CurrencyCode currency) {
+        String money = amount.toPlainString() + " " + currency;
+        switch (kind) {
+            case LOAN -> send(email, "Your loan application was approved", """
+                    We approved your loan of %s and paid it into your account. Its first installment is due in a month.
+
+                    See your loan and its schedule in NeoBank: %s
+                    """.formatted(money, properties.frontendBaseUrl()));
+            case CREDIT_CARD -> send(email, "Your credit card application was approved", """
+                    We approved your %s credit card, with a credit limit of %s.
+
+                    Activate the card in NeoBank to start using it: %s
+                    """.formatted(currency, money, properties.frontendBaseUrl()));
+            case CREDIT_LIMIT_INCREASE -> send(email, "Your credit limit was raised", """
+                    We approved your credit limit increase: your credit card's limit is now %s.
+
+                    See your card in NeoBank: %s
+                    """.formatted(money, properties.frontendBaseUrl()));
+        }
+    }
+
+    public void sendApplicationDeclined(String email, ApplicationKind kind, String reason) {
+        String application = switch (kind) {
+            case LOAN -> "loan application";
+            case CREDIT_CARD -> "credit card application";
+            case CREDIT_LIMIT_INCREASE -> "credit limit increase";
+        };
+        send(email, "Your " + application + " was declined", """
+                We couldn't approve your %s.
+
+                Reason: %s
+
+                You can apply again in NeoBank: %s
+                """.formatted(application, reason, properties.frontendBaseUrl()));
     }
 
     private void send(String to, String subject, String text) {

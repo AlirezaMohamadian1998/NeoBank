@@ -1,5 +1,7 @@
 package com.neobank.neobank.notification;
 
+import com.neobank.neobank.application.ApplicationApproved;
+import com.neobank.neobank.application.ApplicationDeclined;
 import com.neobank.neobank.loan.collection.CollectionFailed;
 import com.neobank.neobank.customer.CustomerService;
 import com.neobank.neobank.customer.PasswordChanged;
@@ -41,7 +43,8 @@ public class NotificationConsumer {
             topics = {
                     "#{T(com.neobank.neobank.outbox.AggregateType).TRANSFER.topic}",
                     "#{T(com.neobank.neobank.outbox.AggregateType).LOAN.topic}",
-                    "#{T(com.neobank.neobank.outbox.AggregateType).CUSTOMER.topic}"
+                    "#{T(com.neobank.neobank.outbox.AggregateType).CUSTOMER.topic}",
+                    "#{T(com.neobank.neobank.outbox.AggregateType).APPLICATION.topic}"
             }
     )
     @Transactional
@@ -82,6 +85,14 @@ public class NotificationConsumer {
                     customerService.sendPasswordResetMail(objectMapper.readValue(record.value(), PasswordResetRequested.class).email());
             case PasswordChanged.TYPE ->
                     mailService.sendPasswordChanged(objectMapper.readValue(record.value(), PasswordChanged.class).email());
+            case ApplicationApproved.TYPE -> {
+                ApplicationApproved event = objectMapper.readValue(record.value(), ApplicationApproved.class);
+                mailService.sendApplicationApproved(event.recipientEmail(), event.kind(), event.amount(), event.currency());
+            }
+            case ApplicationDeclined.TYPE -> {
+                ApplicationDeclined event = objectMapper.readValue(record.value(), ApplicationDeclined.class);
+                mailService.sendApplicationDeclined(event.recipientEmail(), event.kind(), event.reason());
+            }
             default -> throw new UnknownEventTypeException(type);
         }
     }

@@ -4,6 +4,8 @@ import com.neobank.neobank.account.Account;
 import com.neobank.neobank.audit.AdminAuditEvent;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
+import com.neobank.neobank.outbox.OutboxEvent;
+import com.neobank.neobank.outbox.OutboxEventRepository;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -53,6 +55,9 @@ class AdminLoanApprovalIntegrationTest extends TransactionApiIntegrationTestSupp
     private MutableClock mutableClock;
 
     @Autowired
+    private OutboxEventRepository outboxEventRepository;
+
+    @Autowired
     private ApplicationService applicationService;
 
     @BeforeEach
@@ -94,6 +99,12 @@ class AdminLoanApprovalIntegrationTest extends TransactionApiIntegrationTestSupp
         assertThat(event.getEventType()).isEqualTo(AuditEventType.APPLICATION_APPROVED);
         assertThat(event.getTargetReference()).isEqualTo(reference);
         assertThat(event.getSubjectCustomer().getId()).isEqualTo(customer.getId());
+        OutboxEvent decision = outboxEventRepository.findAll().stream()
+                .filter(outboxEvent -> outboxEvent.getAggregateId().equals(reference))
+                .findFirst().orElseThrow();
+        assertThat(decision.getType()).isEqualTo(ApplicationApproved.TYPE);
+        assertThat(objectMapper.readValue(decision.getPayload(), ApplicationApproved.class)).isEqualTo(new ApplicationApproved(
+                reference, customer.getEmail(), ApplicationKind.LOAN, new BigDecimal("20000.00"), CurrencyCode.TRY));
     }
 
     @Test
@@ -113,6 +124,12 @@ class AdminLoanApprovalIntegrationTest extends TransactionApiIntegrationTestSupp
         AdminAuditEvent event = adminEvents().getFirst();
         assertThat(event.getEventType()).isEqualTo(AuditEventType.APPLICATION_DECLINED);
         assertThat(objectMapper.readTree(event.getDetails()).get("automatic").asBoolean()).isTrue();
+        OutboxEvent decision = outboxEventRepository.findAll().stream()
+                .filter(outboxEvent -> outboxEvent.getAggregateId().equals(reference))
+                .findFirst().orElseThrow();
+        assertThat(decision.getType()).isEqualTo(ApplicationDeclined.TYPE);
+        assertThat(objectMapper.readValue(decision.getPayload(), ApplicationDeclined.class)).isEqualTo(new ApplicationDeclined(reference, customer.getEmail(), ApplicationKind.LOAN,
+                "The account " + account.getAccountNumber() + " is frozen, so the Loan can't be paid out or repaid."));
     }
 
     @Test

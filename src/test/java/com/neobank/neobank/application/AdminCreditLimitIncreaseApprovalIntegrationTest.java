@@ -4,11 +4,14 @@ import com.neobank.neobank.application.dto.ApplicationApprovalRequest;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.card.credit.dto.CreditLimitIncreaseRequest;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
+import com.neobank.neobank.outbox.OutboxEvent;
+import com.neobank.neobank.outbox.OutboxEventRepository;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -26,6 +29,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AdminCreditLimitIncreaseApprovalIntegrationTest extends CardIntegrationTestSupport {
 
     private static final RequestPostProcessor ADMIN = user("admin:admin@neobank.test").roles("ADMIN");
+
+    @Autowired
+    private OutboxEventRepository outboxEventRepository;
 
     private String cardReference;
 
@@ -60,6 +66,12 @@ class AdminCreditLimitIncreaseApprovalIntegrationTest extends CardIntegrationTes
                 .andExpect(jsonPath("$.availableCredit").value(179000.00));
         assertThat(auditEventRepository.findAll())
                 .anyMatch(event -> event.getEventType() == AuditEventType.APPLICATION_APPROVED && reference.equals(event.getTargetReference()));
+        OutboxEvent decision = outboxEventRepository.findAll().stream()
+                .filter(outboxEvent -> outboxEvent.getAggregateId().equals(reference))
+                .findFirst().orElseThrow();
+        assertThat(decision.getType()).isEqualTo(ApplicationApproved.TYPE);
+        assertThat(objectMapper.readValue(decision.getPayload(), ApplicationApproved.class)).isEqualTo(new ApplicationApproved(
+                reference, customer.getEmail(), ApplicationKind.CREDIT_LIMIT_INCREASE, new BigDecimal("180000.00"), CurrencyCode.TRY));
     }
 
     @Test

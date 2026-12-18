@@ -14,6 +14,8 @@ import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.CustomerRepository;
 import com.neobank.neobank.loan.LoanService;
+import com.neobank.neobank.outbox.AggregateType;
+import com.neobank.neobank.outbox.OutboxService;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -48,6 +50,8 @@ public class ApplicationService {
     private final LoanService loanService;
 
     private final CreditCardService creditCardService;
+
+    private final OutboxService outboxService;
 
     private final Clock clock;
 
@@ -233,5 +237,26 @@ public class ApplicationService {
                 application.getApplicationReference(),
                 declined ? Map.of("reason", application.getDeclineReason(), "automatic", application.isDeclinedAutomatically()) : null
         );
+
+        String reference = application.getApplicationReference();
+        String email = application.getCustomer().getEmail();
+
+        if(declined) {
+            outboxService.record(AggregateType.APPLICATION, reference, ApplicationDeclined.TYPE, ApplicationDeclined.VERSION,
+                    new ApplicationDeclined(reference, email, application.getKind(), application.getDeclineReason()));
+            return;
+        }
+
+        ApplicationApproved approved = switch(application) {
+            case LoanApplication loanApplication -> new ApplicationApproved(reference, email, ApplicationKind.LOAN,
+                    loanApplication.getPrincipal(), loanApplication.getDisbursementAccount().getCurrency());
+            case CreditCardApplication creditCardApplication -> new ApplicationApproved(reference, email, ApplicationKind.CREDIT_CARD,
+                    creditCardApplication.getCreditCard().getCreditAccount().getCreditLimit(), creditCardApplication.getCurrency());
+            case CreditLimitIncrease creditLimitIncrease -> new ApplicationApproved(reference, email, ApplicationKind.CREDIT_LIMIT_INCREASE,
+                    creditLimitIncrease.getApprovedCreditLimit(), creditLimitIncrease.getCreditAccount().getCurrency());
+            default -> throw new IllegalStateException("Unknown Application kind " + application.getKind());
+        };
+
+        outboxService.record(AggregateType.APPLICATION, reference, ApplicationApproved.TYPE, ApplicationApproved.VERSION, approved);
     }
 }
