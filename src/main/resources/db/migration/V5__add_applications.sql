@@ -158,5 +158,6 @@ ALTER TABLE audit_events
             'MONEY_SUMMARY',
             'AUDIT_EVENT',
             'APPLICATION',
-            'CREDIT_HISTORY'
+            'CREDIT_HISTORY',
+            'CASH_FLOW'
         ));
