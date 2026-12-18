@@ -1,11 +1,12 @@
-package com.neobank.neobank.card.credit;
+package com.neobank.neobank.creditaccount;
 
 import com.neobank.neobank.audit.AuditEvent;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditTargetType;
-import com.neobank.neobank.card.credit.dto.CreditLimitIncreaseRequest;
-import com.neobank.neobank.card.credit.dto.CreditLimitReductionRequest;
+import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
+import com.neobank.neobank.creditaccount.dto.CreditLimitIncreaseRequest;
+import com.neobank.neobank.creditaccount.dto.CreditLimitReductionRequest;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -37,9 +39,13 @@ class CreditLimitReductionIntegrationTest extends CardIntegrationTestSupport {
 
     private String cardReference;
 
+    private String accountNumber;
+
     @BeforeEach
     void issueCard() throws Exception {
-        cardReference = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32)).cardReference();
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        cardReference = issued.cardReference();
+        accountNumber = issued.creditAccountNumber();
     }
 
     @Test
@@ -49,16 +55,16 @@ class CreditLimitReductionIntegrationTest extends CardIntegrationTestSupport {
 
         lower("50000.00")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.cardReference").value(cardReference))
+                .andExpect(jsonPath("$.accountNumber").value(accountNumber))
                 .andExpect(jsonPath("$.creditLimit").value(50000.00))
                 .andExpect(jsonPath("$.availableCredit").value(49000.00));
 
-        mockMvc.perform(get("/api/credit-cards/{cardReference}", cardReference).with(user(customer.getEmail())))
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}", accountNumber).with(user(customer.getEmail())))
                 .andExpect(jsonPath("$.creditLimit").value(50000.00));
         AuditEvent event = auditEventRepository.findAll(Sort.by("id")).getLast();
         assertThat(event.getEventType()).isEqualTo(AuditEventType.CREDIT_LIMIT_CHANGED);
-        assertThat(event.getTargetType()).isEqualTo(AuditTargetType.CREDIT_CARD);
-        assertThat(event.getTargetReference()).isEqualTo(cardReference);
+        assertThat(event.getTargetType()).isEqualTo(AuditTargetType.CREDIT_ACCOUNT);
+        assertThat(event.getTargetReference()).isEqualTo(accountNumber);
         assertThat(objectMapper.readTree(event.getDetails())).isEqualTo(objectMapper.readTree("{\"from\": 150000.00, \"to\": 50000.00}"));
     }
 
@@ -102,7 +108,7 @@ class CreditLimitReductionIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void aPendingIncreaseStaysPending() throws Exception {
-        String increase = objectMapper.readTree(mockMvc.perform(post("/api/credit-cards/{cardReference}/credit-limit-increases", cardReference)
+        String increase = objectMapper.readTree(mockMvc.perform(post("/api/credit-accounts/{accountNumber}/credit-limit-increases", accountNumber)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreditLimitIncreaseRequest(new BigDecimal("200000.00"))))
                         .header("Idempotency-Key", "3".repeat(32))
@@ -120,8 +126,8 @@ class CreditLimitReductionIntegrationTest extends CardIntegrationTestSupport {
     @Test
     void aClosedCreditAccountsLimitCannotBeLowered() throws Exception {
         transactionTemplate.executeWithoutResult(status ->
-                creditCardRepository.findByCardReference(cardReference).orElseThrow().getCreditAccount()
-                        .close(accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow(), clock.instant()));
+                creditAccountRepository.findByAccountNumberAndCustomer_Email(accountNumber, customer.getEmail()).orElseThrow()
+                        .close(accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow(), Instant.now(clock)));
 
         lower("50000.00")
                 .andExpect(status().isConflict())
@@ -129,13 +135,13 @@ class CreditLimitReductionIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
-    void anotherCustomersCardIsNotFound() throws Exception {
-        mockMvc.perform(put("/api/credit-cards/{cardReference}/credit-limit", cardReference)
+    void anotherCustomersCreditAccountIsNotFound() throws Exception {
+        mockMvc.perform(put("/api/credit-accounts/{accountNumber}/credit-limit", accountNumber)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreditLimitReductionRequest(new BigDecimal("50000.00"))))
                         .with(user("other@example.com")).with(csrf()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.title").value("Credit card not found"));
+                .andExpect(jsonPath("$.title").value("Credit account not found"));
     }
 
     @Test
@@ -171,12 +177,12 @@ class CreditLimitReductionIntegrationTest extends CardIntegrationTestSupport {
         }
 
         LedgerAccount ledger = transactionTemplate.execute(status ->
-                creditCardRepository.findByCardReference(cardReference).orElseThrow().getCreditAccount().getLedgerAccount());
+                creditAccountRepository.findByAccountNumberAndCustomer_Email(accountNumber, customer.getEmail()).orElseThrow().getLedgerAccount());
         assertThat(ledger.getBalance().add(ledger.getHeldAmount())).isLessThanOrEqualTo(ledger.getMaxBalance());
     }
 
     private ResultActions lower(String creditLimit) throws Exception {
-        return mockMvc.perform(put("/api/credit-cards/{cardReference}/credit-limit", cardReference)
+        return mockMvc.perform(put("/api/credit-accounts/{accountNumber}/credit-limit", accountNumber)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(
                         new CreditLimitReductionRequest(creditLimit == null ? null : new BigDecimal(creditLimit))))

@@ -1,9 +1,9 @@
 package com.neobank.neobank.application;
 
 import com.neobank.neobank.application.dto.ApplicationResponse;
-import com.neobank.neobank.card.credit.CreditCardService;
 import com.neobank.neobank.card.credit.dto.CreditCardApplicationRequest;
-import com.neobank.neobank.card.credit.dto.CreditLimitIncreaseRequest;
+import com.neobank.neobank.creditaccount.CreditAccountService;
+import com.neobank.neobank.creditaccount.dto.CreditLimitIncreaseRequest;
 import com.neobank.neobank.loan.LoanService;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,7 +33,7 @@ public class ApplicationController {
 
     private final LoanService loanService;
 
-    private final CreditCardService creditCardService;
+    private final CreditAccountService creditAccountService;
 
     @Operation(
             summary = "Apply for a Loan",
@@ -89,39 +89,45 @@ public class ApplicationController {
             @RequestBody @Valid CreditCardApplicationRequest request
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(creditCardService.submitCreditCardApplication(request, principal.getName(), idempotencyKey));
+                .body(creditAccountService.submitCreditCardApplication(request, principal.getName(), idempotencyKey));
     }
 
     @Operation(
             summary = "Apply for a higher Credit Limit",
             description = """
-                    Asks the bank to raise the Credit Limit of the card's credit account to `requestedCreditLimit`. Nothing
+                    Asks the bank to raise the Credit Limit of the Credit Account to `requestedCreditLimit`. Nothing
                     changes yet: the Application waits for an Admin, who can approve the requested limit or a lower one that is
                     still above the current limit.
 
-                    - The requested limit must be above the current one, and the credit account must be open.
-                    - Only one Credit Limit Increase can be pending per credit account. It expires after ${application.validity}
+                    - The requested limit must be above the current one, and the Credit Account must be open.
+                    - Only one Credit Limit Increase can be pending per Credit Account. It expires after ${application.validity}
                       if nobody decides it; after that the customer can apply again.
                     """
     )
     @ApiResponse(responseCode = "201", description = "The Application, pending.")
-    @ApiResponse(responseCode = "400", description = "Invalid body, card reference or `Idempotency-Key`, or the requested limit isn't above "
+    @ApiResponse(responseCode = "400", description = "Invalid body, account number or `Idempotency-Key`, or the requested limit isn't above "
             + "the current one.")
-    @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference.")
-    @ApiResponse(responseCode = "409", description = "A Credit Limit Increase is already pending for the credit account, the credit "
-            + "account is closed, or the `Idempotency-Key` was used with a different body.")
-    @PostMapping("/credit-cards/{cardReference}/credit-limit-increases")
+    @ApiResponse(responseCode = "404", description = "The customer has no Credit Account with this number.")
+    @ApiResponse(responseCode = "409", description = "A Credit Limit Increase is already pending for the Credit Account, the Credit "
+            + "Account is closed, or the `Idempotency-Key` was used with a different body.")
+    @PostMapping("/credit-accounts/{accountNumber}/credit-limit-increases")
     public ResponseEntity<ApplicationResponse> applyForCreditLimitIncrease(
-            @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
+            @Parameter(description = "The Credit Account's 14-digit number.", example = "50391827364510")
             @PathVariable
-            @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
-            String cardReference,
+            @Pattern(regexp = "\\d{14}", message = "Account number must be exactly 14 digits")
+            String accountNumber,
+
             Principal principal,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @RequestBody @Valid CreditLimitIncreaseRequest request
+
+            @RequestHeader("Idempotency-Key")
+            String idempotencyKey,
+
+            @RequestBody
+            @Valid
+            CreditLimitIncreaseRequest request
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(creditCardService.submitCreditLimitIncrease(cardReference, request, principal.getName(), idempotencyKey));
+                .body(creditAccountService.submitCreditLimitIncrease(accountNumber, request, principal.getName(), idempotencyKey));
     }
 
     @Operation(

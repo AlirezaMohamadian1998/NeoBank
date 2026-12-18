@@ -17,7 +17,7 @@ import com.neobank.neobank.creditaccount.CreditAccountNotFoundException;
 import com.neobank.neobank.creditaccount.InvalidCreditAccountClosingException;
 import com.neobank.neobank.creditaccount.InvalidCreditAccountPayoutException;
 import com.neobank.neobank.creditaccount.InvalidCreditAccountRepaymentException;
-import com.neobank.neobank.card.credit.InvalidCreditLimitIncreaseException;
+import com.neobank.neobank.creditaccount.InvalidCreditLimitIncreaseException;
 import com.neobank.neobank.creditaccount.PayoffQuoteExpiredException;
 import com.neobank.neobank.card.debit.DebitCardNotFoundException;
 import com.neobank.neobank.card.limit.CardDailySpendRaceException;

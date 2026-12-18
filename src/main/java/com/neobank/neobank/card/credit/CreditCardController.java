@@ -4,7 +4,6 @@ import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTermsResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTransactionFilter;
-import com.neobank.neobank.card.credit.dto.CreditLimitReductionRequest;
 import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsUpdateRequest;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
@@ -160,35 +159,6 @@ public class CreditCardController {
             Principal principal
     ) {
         return ResponseEntity.ok(creditCardService.updateSpendingLimits(cardReference, principal.getName(), request));
-    }
-
-    @Operation(
-            summary = "Lower a credit card's Credit Limit",
-            description = """
-                    Lowers the Credit Limit of the card's credit account at once; no Application is needed. The new limit must be
-                    below the current one and at least what is owed plus what is on hold, so the Available credit never drops
-                    below zero. A pending Credit Limit Increase stays pending. To raise the limit, apply for a Credit Limit
-                    Increase instead.
-                    """
-    )
-    @ApiResponse(responseCode = "200", description = "The card with its credit account's new limit.")
-    @ApiResponse(responseCode = "400", description = "Invalid body or card reference, or the new limit isn't below the current one.")
-    @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference.")
-    @ApiResponse(responseCode = "409", description = "The new limit is below what is owed plus what is on hold, or the credit account is closed.")
-    @PutMapping("/{cardReference}/credit-limit")
-    public ResponseEntity<CreditCardRetrieveResponse> lowerCreditLimit(
-            @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
-            @PathVariable
-            @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
-            String cardReference,
-
-            @RequestBody
-            @Valid
-            CreditLimitReductionRequest request,
-
-            Principal principal
-    ) {
-        return ResponseEntity.ok(creditCardService.lowerCreditLimit(cardReference, principal.getName(), request.creditLimit()));
     }
 
     @Operation(

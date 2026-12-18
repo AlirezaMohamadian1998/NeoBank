@@ -9,6 +9,8 @@ import com.neobank.neobank.creditaccount.dto.CreditAccountPayoutRequest;
 import com.neobank.neobank.creditaccount.dto.CreditAccountPayoutResponse;
 import com.neobank.neobank.creditaccount.dto.CreditAccountRepaymentRequest;
 import com.neobank.neobank.creditaccount.dto.CreditAccountRepaymentResponse;
+import com.neobank.neobank.creditaccount.dto.CreditAccountResponse;
+import com.neobank.neobank.creditaccount.dto.CreditLimitReductionRequest;
 import com.neobank.neobank.creditaccount.dto.PayoffQuoteResponse;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.Test;
@@ -24,12 +26,15 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -71,6 +76,45 @@ class CreditAccountControllerTest {
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
+
+    @Test
+    void lowerCreditLimitReturnsUpdatedCreditAccount() throws Exception {
+        CreditLimitReductionRequest request = new CreditLimitReductionRequest(new BigDecimal("5000.00"));
+
+        given(creditAccountService.lowerCreditLimit(ACCOUNT_NUMBER, EMAIL, new BigDecimal("5000.00")))
+                .willReturn(new CreditAccountResponse(
+                        ACCOUNT_NUMBER,
+                        new BigDecimal("5000.00"),
+                        new BigDecimal("1000.00"),
+                        new BigDecimal("4000.00"),
+                        new BigDecimal("0.2499"),
+                        LocalDate.of(2026, 10, 15),
+                        CurrencyCode.USD,
+                        null,
+                        List.of()
+                ));
+
+        mockMvc.perform(put("/api/credit-accounts/{accountNumber}/credit-limit", ACCOUNT_NUMBER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request))
+                        .with(user(EMAIL)).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accountNumber").value(ACCOUNT_NUMBER))
+                .andExpect(jsonPath("$.creditLimit").value(5000.00))
+                .andExpect(jsonPath("$.availableCredit").value(4000.00));
+    }
+
+    @Test
+    void lowerCreditLimitRejectsAnInvalidAccountNumber() throws Exception {
+        mockMvc.perform(put("/api/credit-accounts/{accountNumber}/credit-limit", "not-14-digits")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"creditLimit\":5000.00}")
+                        .with(user(EMAIL)).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
+        verifyNoInteractions(creditAccountService);
+    }
 
     @Test
     void repayReturnsCreatedRepayment() throws Exception {

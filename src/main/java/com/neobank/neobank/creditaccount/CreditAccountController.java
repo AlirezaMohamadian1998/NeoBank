@@ -7,6 +7,7 @@ import com.neobank.neobank.creditaccount.dto.CreditAccountPayoutResponse;
 import com.neobank.neobank.creditaccount.dto.CreditAccountRepaymentRequest;
 import com.neobank.neobank.creditaccount.dto.CreditAccountRepaymentResponse;
 import com.neobank.neobank.creditaccount.dto.CreditAccountResponse;
+import com.neobank.neobank.creditaccount.dto.CreditLimitReductionRequest;
 import com.neobank.neobank.creditaccount.dto.PayoffQuoteResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -23,6 +24,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -76,6 +78,35 @@ public class CreditAccountController {
             Principal principal
     ) {
         return ResponseEntity.ok(creditAccountService.getCreditAccount(accountNumber, principal.getName()));
+    }
+
+    @Operation(
+            summary = "Lower a Credit Account's Credit Limit",
+            description = """
+                    Lowers the Credit Limit of the Credit Account at once; no Application is needed. The new limit must be
+                    below the current one and at least what is owed plus what is on hold, so the Available Credit never drops
+                    below zero. A pending Credit Limit Increase stays pending. To raise the limit, apply for a Credit Limit
+                    Increase instead.
+                    """
+    )
+    @ApiResponse(responseCode = "200", description = "The Credit Account with its new limit.")
+    @ApiResponse(responseCode = "400", description = "Invalid body or account number, or the new limit isn't below the current one.")
+    @ApiResponse(responseCode = "404", description = "The customer has no Credit Account with this number.")
+    @ApiResponse(responseCode = "409", description = "The new limit is below what is owed plus what is on hold, or the Credit Account is closed.")
+    @PutMapping("/{accountNumber}/credit-limit")
+    public ResponseEntity<CreditAccountResponse> lowerCreditLimit(
+            @Parameter(description = "The Credit Account's 14-digit number.", example = "50391827364510")
+            @PathVariable
+            @Pattern(regexp = "\\d{14}", message = "Account number must be exactly 14 digits")
+            String accountNumber,
+
+            @RequestBody
+            @Valid
+            CreditLimitReductionRequest request,
+
+            Principal principal
+    ) {
+        return ResponseEntity.ok(creditAccountService.lowerCreditLimit(accountNumber, principal.getName(), request.creditLimit()));
     }
 
     @Operation(

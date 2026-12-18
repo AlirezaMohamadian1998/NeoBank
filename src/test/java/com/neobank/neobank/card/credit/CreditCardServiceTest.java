@@ -1,8 +1,5 @@
 package com.neobank.neobank.card.credit;
 
-import com.neobank.neobank.account.AccountNumberGenerator;
-import com.neobank.neobank.application.ApplicationProperties;
-import com.neobank.neobank.application.ApplicationRepository;
 import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.issuing.CardIssuer;
@@ -18,7 +15,6 @@ import com.neobank.neobank.creditaccount.CreditStatement;
 import com.neobank.neobank.creditaccount.CreditStatementRepository;
 import com.neobank.neobank.creditaccount.CreditStatementService;
 import com.neobank.neobank.customer.Customer;
-import com.neobank.neobank.customer.CustomerRepository;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.RequestHasher;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -40,7 +36,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -58,8 +53,6 @@ import static org.mockito.Mockito.*;
 class CreditCardServiceTest {
 
     private static final String EMAIL = "customer@example.com";
-
-    private static final String IDEMPOTENCY_KEY = "1".repeat(32);
 
     @Mock
     private AuditLogService auditLogService;
@@ -83,16 +76,10 @@ class CreditCardServiceTest {
     private TransactionHistoryItemAssembler transactionHistoryItemAssembler;
 
     @Mock
-    private CustomerRepository customerRepository;
-
-    @Mock
     private IdempotencyService idempotencyService;
 
     @Mock
     private ReferenceGenerator referenceGenerator;
-
-    @Mock
-    private AccountNumberGenerator accountNumberGenerator;
 
     @Mock
     private CardIssuer cardIssuer;
@@ -135,9 +122,6 @@ class CreditCardServiceTest {
 
     private final Customer customer = Customer.createNew(EMAIL, "{bcrypt}encoded-password", "Ada Lovelace");
 
-    @Mock
-    private ApplicationRepository applicationRepository;
-
     private CreditCardService creditCardService;
 
     @BeforeEach
@@ -149,19 +133,15 @@ class CreditCardServiceTest {
                 creditStatementService,
                 ledgerEntryRepository,
                 transactionHistoryItemAssembler,
-                customerRepository,
                 idempotencyService,
                 requestHasher,
                 referenceGenerator,
-                accountNumberGenerator,
                 cardIssuer,
                 TestCardLimitProperties.standard(),
                 creditAccountProperties,
                 cardDailySpendService,
                 clock,
-                auditLogService,
-                applicationRepository,
-                new ApplicationProperties(Duration.ofDays(30))
+                auditLogService
         );
     }
 

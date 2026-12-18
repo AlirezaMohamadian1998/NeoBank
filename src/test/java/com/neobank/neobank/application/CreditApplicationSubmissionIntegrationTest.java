@@ -2,10 +2,10 @@ package com.neobank.neobank.application;
 
 import com.neobank.neobank.audit.AuditEvent;
 import com.neobank.neobank.audit.AuditEventType;
-import com.neobank.neobank.card.credit.CreditCardService;
 import com.neobank.neobank.card.credit.dto.CreditCardApplicationRequest;
-import com.neobank.neobank.card.credit.dto.CreditLimitIncreaseRequest;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
+import com.neobank.neobank.creditaccount.CreditAccountService;
+import com.neobank.neobank.creditaccount.dto.CreditLimitIncreaseRequest;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -54,7 +54,7 @@ class CreditApplicationSubmissionIntegrationTest extends CardIntegrationTestSupp
     private MutableClock mutableClock;
 
     @Autowired
-    private CreditCardService creditCardService;
+    private CreditAccountService creditAccountService;
 
     @BeforeEach
     void fixNow() {
@@ -116,13 +116,13 @@ class CreditApplicationSubmissionIntegrationTest extends CardIntegrationTestSupp
 
     @Test
     void applyingForAHigherLimitCreatesAPendingIncreaseAndLeavesTheLimit() throws Exception {
-        String cardReference = issueCreditCard(CurrencyCode.TRY, "1".repeat(32)).cardReference();
+        String accountNumber = issueCreditCard(CurrencyCode.TRY, "1".repeat(32)).creditAccountNumber();
 
-        String reference = referenceOf(applyForIncrease(cardReference, "200000.00", KEY)
+        String reference = referenceOf(applyForIncrease(accountNumber, "200000.00", KEY)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.kind").value("CREDIT_LIMIT_INCREASE"))
                 .andExpect(jsonPath("$.status").value("PENDING"))
-                .andExpect(jsonPath("$.creditLimitIncrease.creditAccountNumber").value(creditAccountNumberOf(cardReference)))
+                .andExpect(jsonPath("$.creditLimitIncrease.creditAccountNumber").value(accountNumber))
                 .andExpect(jsonPath("$.creditLimitIncrease.currency").value("TRY"))
                 .andExpect(jsonPath("$.creditLimitIncrease.requestedCreditLimit").value(200000.00))
                 .andExpect(jsonPath("$.creditLimitIncrease.approvedCreditLimit").doesNotExist())
@@ -139,9 +139,9 @@ class CreditApplicationSubmissionIntegrationTest extends CardIntegrationTestSupp
     @ParameterizedTest
     @ValueSource(strings = {"150000.00", "100.00"})
     void aRequestedLimitNotAboveTheCurrentOneIsRejected(String requestedCreditLimit) throws Exception {
-        String cardReference = issueCreditCard(CurrencyCode.TRY, "1".repeat(32)).cardReference();
+        String accountNumber = issueCreditCard(CurrencyCode.TRY, "1".repeat(32)).creditAccountNumber();
 
-        applyForIncrease(cardReference, requestedCreditLimit, KEY)
+        applyForIncrease(accountNumber, requestedCreditLimit, KEY)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Invalid credit limit increase"));
 
@@ -150,24 +150,24 @@ class CreditApplicationSubmissionIntegrationTest extends CardIntegrationTestSupp
 
     @Test
     void aSecondIncreaseIsRejectedOnlyForTheSameCreditAccount() throws Exception {
-        String firstCard = issueCreditCard(CurrencyCode.TRY, "1".repeat(32)).cardReference();
-        String secondCard = issueCreditCard(CurrencyCode.USD, "2".repeat(32)).cardReference();
-        applyForIncrease(firstCard, "200000.00", KEY).andExpect(status().isCreated());
+        String firstAccount = issueCreditCard(CurrencyCode.TRY, "1".repeat(32)).creditAccountNumber();
+        String secondAccount = issueCreditCard(CurrencyCode.USD, "2".repeat(32)).creditAccountNumber();
+        applyForIncrease(firstAccount, "200000.00", KEY).andExpect(status().isCreated());
 
-        applyForIncrease(firstCard, "250000.00", OTHER_KEY)
+        applyForIncrease(firstAccount, "250000.00", OTHER_KEY)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Application already pending"));
-        applyForIncrease(secondCard, "8000.00", "c".repeat(32))
+        applyForIncrease(secondAccount, "8000.00", "c".repeat(32))
                 .andExpect(status().isCreated());
     }
 
     @Test
     void aClosedCreditAccountIsRejected() throws Exception {
-        String cardReference = issueCreditCard(CurrencyCode.TRY, "1".repeat(32)).cardReference();
+        String accountNumber = issueCreditCard(CurrencyCode.TRY, "1".repeat(32)).creditAccountNumber();
         transactionTemplate.executeWithoutResult(status ->
-                creditAccountRepository.findAll().getFirst().close(accountRepository.findAll().getFirst(), clock.instant()));
+                creditAccountRepository.findAll().getFirst().close(accountRepository.findAll().getFirst(), Instant.now(clock)));
 
-        applyForIncrease(cardReference, "200000.00", KEY)
+        applyForIncrease(accountNumber, "200000.00", KEY)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Credit account closed"));
 
@@ -175,23 +175,24 @@ class CreditApplicationSubmissionIntegrationTest extends CardIntegrationTestSupp
     }
 
     @Test
-    void anotherCustomersCardIsNotFound() throws Exception {
-        String cardReference = issueCreditCard(CurrencyCode.TRY, "1".repeat(32)).cardReference();
+    void anotherCustomersCreditAccountIsNotFound() throws Exception {
+        String accountNumber = issueCreditCard(CurrencyCode.TRY, "1".repeat(32)).creditAccountNumber();
 
-        mockMvc.perform(post("/api/credit-cards/{cardReference}/credit-limit-increases", cardReference)
+        mockMvc.perform(post("/api/credit-accounts/{accountNumber}/credit-limit-increases", accountNumber)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreditLimitIncreaseRequest(new BigDecimal("200000.00"))))
                         .header("Idempotency-Key", KEY)
                         .with(user("other@example.com")).with(csrf()))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Credit account not found"));
     }
 
     @Test
     void theListFiltersCreditApplicationsByKind() throws Exception {
-        String cardReference = issueCreditCard(CurrencyCode.TRY, "1".repeat(32)).cardReference();
+        String accountNumber = issueCreditCard(CurrencyCode.TRY, "1".repeat(32)).creditAccountNumber();
         String cardApplication = referenceOf(applyForCreditCard(CurrencyCode.USD, KEY));
         mutableClock.setInstant(NOW.plusSeconds(1));
-        String increase = referenceOf(applyForIncrease(cardReference, "200000.00", OTHER_KEY));
+        String increase = referenceOf(applyForIncrease(accountNumber, "200000.00", OTHER_KEY));
 
         listApplications("status", "PENDING")
                 .andExpect(jsonPath("$.content[*].applicationReference", contains(increase, cardApplication)));
@@ -203,7 +204,7 @@ class CreditApplicationSubmissionIntegrationTest extends CardIntegrationTestSupp
 
     @Test
     void parallelIncreasesOnOneCreditAccountLeaveOnlyOnePending() throws Exception {
-        String cardReference = issueCreditCard(CurrencyCode.TRY, "1".repeat(32)).cardReference();
+        String accountNumber = issueCreditCard(CurrencyCode.TRY, "1".repeat(32)).creditAccountNumber();
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService executor = Executors.newFixedThreadPool(2);
         List<Future<?>> submissions = new ArrayList<>();
@@ -212,8 +213,8 @@ class CreditApplicationSubmissionIntegrationTest extends CardIntegrationTestSupp
             for(String key : List.of(KEY, OTHER_KEY)) {
                 submissions.add(executor.submit(() -> {
                     start.await();
-                    return creditCardService.submitCreditLimitIncrease(
-                            cardReference, new CreditLimitIncreaseRequest(new BigDecimal("200000.00")), customer.getEmail(), key
+                    return creditAccountService.submitCreditLimitIncrease(
+                            accountNumber, new CreditLimitIncreaseRequest(new BigDecimal("200000.00")), customer.getEmail(), key
                     );
                 }));
             }
@@ -250,8 +251,8 @@ class CreditApplicationSubmissionIntegrationTest extends CardIntegrationTestSupp
                 .with(user(customer.getEmail())).with(csrf()));
     }
 
-    private ResultActions applyForIncrease(String cardReference, String requestedCreditLimit, String idempotencyKey) throws Exception {
-        return mockMvc.perform(post("/api/credit-cards/{cardReference}/credit-limit-increases", cardReference)
+    private ResultActions applyForIncrease(String accountNumber, String requestedCreditLimit, String idempotencyKey) throws Exception {
+        return mockMvc.perform(post("/api/credit-accounts/{accountNumber}/credit-limit-increases", accountNumber)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(new CreditLimitIncreaseRequest(new BigDecimal(requestedCreditLimit))))
                 .header("Idempotency-Key", idempotencyKey)
@@ -271,11 +272,6 @@ class CreditApplicationSubmissionIntegrationTest extends CardIntegrationTestSupp
     // Issuing a card in a test approves a Credit Card Application, so only the increases are counted
     private long increaseCount() {
         return applicationRepository.findAll().stream().filter(CreditLimitIncrease.class::isInstance).count();
-    }
-
-    private String creditAccountNumberOf(String cardReference) {
-        return transactionTemplate.execute(status ->
-                creditCardRepository.findByCardReference(cardReference).orElseThrow().getCreditAccount().getAccountNumber());
     }
 
     private String referenceOf(ResultActions result) throws Exception {

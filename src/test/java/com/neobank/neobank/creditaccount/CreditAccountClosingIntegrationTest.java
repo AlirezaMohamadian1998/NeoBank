@@ -8,9 +8,9 @@ import com.neobank.neobank.audit.AuditEvent;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
-import com.neobank.neobank.card.credit.dto.CreditLimitIncreaseRequest;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.creditaccount.dto.CreditAccountClosingRequest;
+import com.neobank.neobank.creditaccount.dto.CreditLimitIncreaseRequest;
 import com.neobank.neobank.creditaccount.dto.CreditAccountClosingResponse;
 import com.neobank.neobank.creditaccount.dto.PayoffQuoteResponse;
 import com.neobank.neobank.fx.FxRateService;
@@ -304,7 +304,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
     @Test
     void closingCancelsAPendingCreditLimitIncrease() throws Exception {
         CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
-        String increase = objectMapper.readTree(mockMvc.perform(post("/api/credit-cards/{cardReference}/credit-limit-increases", issued.cardReference())
+        String increase = objectMapper.readTree(mockMvc.perform(post("/api/credit-accounts/{accountNumber}/credit-limit-increases", issued.creditAccountNumber())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreditLimitIncreaseRequest(new BigDecimal("200000.00"))))
                         .header("Idempotency-Key", "4".repeat(32))
@@ -328,7 +328,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
     @Test
     void approvingAnIncreaseWhileTheAccountClosesEndsInOneOutcomeDespiteTheDeadlock() throws Exception {
         CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
-        String increase = objectMapper.readTree(mockMvc.perform(post("/api/credit-cards/{cardReference}/credit-limit-increases", issued.cardReference())
+        String increase = objectMapper.readTree(mockMvc.perform(post("/api/credit-accounts/{accountNumber}/credit-limit-increases", issued.creditAccountNumber())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreditLimitIncreaseRequest(new BigDecimal("200000.00"))))
                         .header("Idempotency-Key", "4".repeat(32))

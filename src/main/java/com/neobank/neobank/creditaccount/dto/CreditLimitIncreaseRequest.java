@@ -1,4 +1,4 @@
-package com.neobank.neobank.card.credit.dto;
+package com.neobank.neobank.creditaccount.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Digits;
@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 
 @Schema(description = "A Credit Limit Increase.")
 public record CreditLimitIncreaseRequest(
-        @Schema(description = "The Credit Limit the customer would like, in the credit account's currency, with at most 2 decimals; "
+        @Schema(description = "The Credit Limit the customer would like, in the Credit Account's currency, with at most 2 decimals; "
                 + "above the current limit.", example = "8000.00")
         @NotNull(message = "Requested credit limit cannot be null")
         @Positive(message = "Requested credit limit must be a positive number")

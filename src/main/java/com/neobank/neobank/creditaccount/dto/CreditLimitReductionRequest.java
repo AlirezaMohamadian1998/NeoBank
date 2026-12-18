@@ -1,4 +1,4 @@
-package com.neobank.neobank.card.credit.dto;
+package com.neobank.neobank.creditaccount.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Digits;
@@ -7,10 +7,10 @@ import jakarta.validation.constraints.Positive;
 
 import java.math.BigDecimal;
 
-@Schema(description = "A lower Credit Limit for the card's credit account.")
+@Schema(description = "A lower Credit Limit for a Credit Account.")
 public record CreditLimitReductionRequest(
         @Schema(
-                description = "The new Credit Limit, in the credit account's currency, with at most 2 decimals; below the current "
+                description = "The new Credit Limit, in the Credit Account's currency, with at most 2 decimals; below the current "
                         + "limit and at least what is owed plus what is on hold.",
                 example = "3000.00"
         )
