@@ -1,0 +1,11 @@
+# Applications
+
+Loans, credit cards, and higher credit limits aren't given out instantly: the customer applies, and an Admin approves or declines. See [GLOSSARY.md](../GLOSSARY.md) for the terms.
+
+- **Applying.** `POST /api/loan-applications` (see [Loans](loans.md#loans)), `POST /api/credit-card-applications` with a `currency`, and `POST /api/credit-cards/{cardReference}/credit-limit-increases` with a `requestedCreditLimit` above the current one each return `201 Created` with a `PENDING` Application. They need an `Idempotency-Key`. The accounts are checked when applying, and the loan or card rate is fixed then.
+- **One at a time.** A customer can have one pending Loan Application and one pending Credit Card Application, and each credit account one pending Credit Limit Increase. Another is rejected with `409 Conflict` until the first is decided, cancelled, or has expired.
+- **Expiry.** An Application not decided within 30 days (`application.validity`) is `EXPIRED`; nobody can decide or cancel it any more, and the customer can apply again. The date is fixed when applying.
+- **Cancel.** `POST /api/applications/{applicationReference}/cancel` takes back a pending Application and returns `200 OK`. It stays in the list as `CANCELLED`. One that is no longer pending is `409 Conflict`.
+- **Decision.** An Admin approves or declines it (see [Admin area](audit-and-admin.md#admin-area)). An approval carries it out at once: the loan is paid out, the credit account and an `INACTIVE` card are opened, or the new limit applies. A decline shows the Admin's `declineReason`, and the customer can apply again straight away. Either way the customer gets an email.
+- **Listing.** `GET /api/applications` lists the customer's Applications, newest first, filtered by `kind` and `status`; `GET /api/applications/{applicationReference}` opens one. Once approved, it links to the `loanReference` or `cardReference` it opened, or shows the `approvedCreditLimit`.
+- **Accounts in use.** Closing a current account that a pending Loan Application pays out to or repays from is rejected with `409 Conflict` naming the Applications to cancel first. Freezing it is allowed; approval then declines the Application on its own. Closing a credit account cancels its pending Credit Limit Increase.
