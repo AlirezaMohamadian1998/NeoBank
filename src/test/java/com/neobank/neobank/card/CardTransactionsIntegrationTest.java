@@ -66,7 +66,7 @@ class CardTransactionsIntegrationTest extends CardIntegrationTestSupport {
 
         CreditCardRetrieveResponse creditCard = issueAndActivateCreditCard(5);
         purchase(creditCard.cardReference(), "20.00", "e".repeat(32), 6);
-        repay(creditCard.cardReference(), "20.00", "f".repeat(32), 7);
+        repay(creditCard.creditAccountNumber(), "20.00", "f".repeat(32), 7);
 
         JsonNode transactions = transactions(CARD_REFERENCE, "");
 
@@ -94,7 +94,7 @@ class CardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         String refundedPurchaseReference = purchase(creditCard.cardReference(), "200.00", "a".repeat(32), 2);
         refund(refundedPurchaseReference, "b".repeat(32), 3);
         purchase(creditCard.cardReference(), "50.00", "c".repeat(32), 4);
-        repay(creditCard.cardReference(), "50.00", "d".repeat(32), 5);
+        repay(creditCard.creditAccountNumber(), "50.00", "d".repeat(32), 5);
 
         JsonNode transactions = transactions(creditCard.cardReference(), "");
 
@@ -179,9 +179,9 @@ class CardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         return issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
     }
 
-    private void repay(String cardReference, String amount, String idempotencyKey, int hoursAfterStart) throws Exception {
+    private void repay(String creditAccountNumber, String amount, String idempotencyKey, int hoursAfterStart) throws Exception {
         mutableClock.setInstant(hoursAfterStart(hoursAfterStart));
 
-        repay(cardReference, amount, null, idempotencyKey).andExpect(status().isCreated());
+        repay(creditAccountNumber, amount, null, idempotencyKey).andExpect(status().isCreated());
     }
 }

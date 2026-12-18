@@ -65,7 +65,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         String firstPurchaseReference = purchase(issued.cardReference(), "1000.00", "2".repeat(32), "2026-01-20T10:00:00Z");
         String secondPurchaseReference = purchase(issued.cardReference(), "300.00", "3".repeat(32), "2026-01-21T10:00:00Z");
         refund(secondPurchaseReference, "4".repeat(32), "2026-01-25T10:00:00Z");
-        repayAt(issued.cardReference(), "400.00", "5".repeat(32), "2026-02-01T10:00:00Z");
+        repayAt(issued.creditAccountNumber(), "400.00", "5".repeat(32), "2026-02-01T10:00:00Z");
         purchase(issued.cardReference(), "50.00", "6".repeat(32), "2026-02-15T00:00:00Z");
 
         close(issued.cardReference(), "2026-02-15T00:15:00Z");
@@ -173,7 +173,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         refund(refundedPurchaseReference, "4".repeat(32), "2026-01-25T10:00:00Z");
         close(issued.cardReference(), "2026-02-15T00:15:00Z");
 
-        repayAt(issued.cardReference(), "100.00", "5".repeat(32), "2026-02-20T10:00:00Z");
+        repayAt(issued.creditAccountNumber(), "100.00", "5".repeat(32), "2026-02-20T10:00:00Z");
         close(issued.cardReference(), "2026-03-15T00:15:00Z");
 
         purchase(issued.cardReference(), "50.00", "6".repeat(32), "2026-03-20T10:00:00Z");
@@ -201,9 +201,9 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
 
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
-        repayAt(issued.cardReference(), "100.00", "3".repeat(32), "2026-01-25T10:00:00Z");
+        repayAt(issued.creditAccountNumber(), "100.00", "3".repeat(32), "2026-01-25T10:00:00Z");
         purchase(issued.cardReference(), "50.00", "4".repeat(32), "2026-02-01T10:00:00Z");
-        repayAt(issued.cardReference(), "20.00", "5".repeat(32), "2026-02-05T10:00:00Z");
+        repayAt(issued.creditAccountNumber(), "20.00", "5".repeat(32), "2026-02-05T10:00:00Z");
 
         JsonNode repayments = transactions(issued.cardReference(), "?type=CREDIT_CARD_REPAYMENT");
 
@@ -291,9 +291,9 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(status().isCreated());
     }
 
-    private void repayAt(String cardReference, String amount, String idempotencyKey, String at) throws Exception {
+    private void repayAt(String creditAccountNumber, String amount, String idempotencyKey, String at) throws Exception {
         mutableClock.setInstant(Instant.parse(at));
 
-        repay(cardReference, amount, null, idempotencyKey).andExpect(status().isCreated());
+        repay(creditAccountNumber, amount, null, idempotencyKey).andExpect(status().isCreated());
     }
 }

@@ -1,4 +1,4 @@
-package com.neobank.neobank.card.credit;
+package com.neobank.neobank.creditaccount;
 
 import com.neobank.neobank.shared.exception.ApiException;
 import org.springframework.http.HttpStatus;

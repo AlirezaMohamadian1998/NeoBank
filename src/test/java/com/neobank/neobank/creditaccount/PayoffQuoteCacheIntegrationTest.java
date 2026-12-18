@@ -1,4 +1,4 @@
-package com.neobank.neobank.card.credit;
+package com.neobank.neobank.creditaccount;
 
 import com.neobank.neobank.shared.TestContainerConfiguration;
 import org.junit.jupiter.api.Test;
@@ -34,24 +34,24 @@ class PayoffQuoteCacheIntegrationTest {
     private final String email = UUID.randomUUID() + "@example.com";
 
     @Test
-    void storedQuoteComesBackUnchangedForTheSameCustomerAndCard() {
+    void storedQuoteComesBackUnchangedForTheSameCustomerAndCreditAccount() {
         PayoffQuote quote = quoteExpiringAt(Instant.now(clock).plusSeconds(VALID_SECONDS));
 
         payoffQuoteCache.put(email, quote);
 
-        assertThat(payoffQuoteCache.get(email, quote.cardReference(), quote.quoteId()))
+        assertThat(payoffQuoteCache.get(email, quote.accountNumber(), quote.quoteId()))
                 .contains(quote);
     }
 
     @Test
-    void getReturnsEmptyForAnotherCustomerOrCard() {
+    void getReturnsEmptyForAnotherCustomerOrCreditAccount() {
         PayoffQuote quote = quoteExpiringAt(Instant.now(clock).plusSeconds(VALID_SECONDS));
 
         payoffQuoteCache.put(email, quote);
 
-        assertThat(payoffQuoteCache.get(UUID.randomUUID() + "@example.com", quote.cardReference(), quote.quoteId()))
+        assertThat(payoffQuoteCache.get(UUID.randomUUID() + "@example.com", quote.accountNumber(), quote.quoteId()))
                 .isEmpty();
-        assertThat(payoffQuoteCache.get(email, UUID.randomUUID().toString(), quote.quoteId()))
+        assertThat(payoffQuoteCache.get(email, "99999999999999", quote.quoteId()))
                 .isEmpty();
     }
 
@@ -61,7 +61,7 @@ class PayoffQuoteCacheIntegrationTest {
 
         payoffQuoteCache.put(email, quote);
 
-        assertThat(redisTemplate.getExpire("card-payoff-quote:" + email + ":" + quote.cardReference() + ":" + quote.quoteId()))
+        assertThat(redisTemplate.getExpire("credit-account-payoff-quote:" + email + ":" + quote.accountNumber() + ":" + quote.quoteId()))
                 .isBetween(1L, VALID_SECONDS);
     }
 
@@ -71,14 +71,14 @@ class PayoffQuoteCacheIntegrationTest {
 
         payoffQuoteCache.put(email, quote);
 
-        assertThat(payoffQuoteCache.get(email, quote.cardReference(), quote.quoteId()))
+        assertThat(payoffQuoteCache.get(email, quote.accountNumber(), quote.quoteId()))
                 .isEmpty();
     }
 
     private PayoffQuote quoteExpiringAt(Instant expiresAt) {
         return new PayoffQuote(
                 UUID.randomUUID().toString(),
-                UUID.randomUUID().toString(),
+                "55".repeat(7),
                 new BigDecimal("600.00"),
                 expiresAt
         );

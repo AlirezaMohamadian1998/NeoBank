@@ -239,7 +239,8 @@ class OpenApiIntegrationTest {
 
     @Test
     void creditAccountEndpointsAreDocumented() throws Exception {
-        String getAccount = "$.paths['/api/credit-accounts/{accountNumber}'].get";
+        String accounts = "$.paths['/api/credit-accounts/{accountNumber}";
+        String getAccount = accounts + "'].get";
 
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
@@ -249,10 +250,19 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath(getAccount + ".summary").value("Get a Credit Account"))
                 .andExpect(jsonPath(getAccount + ".responses['404']").exists())
                 .andExpect(jsonPath(getAccount + ".parameters[?(@.name == 'accountNumber')].schema.pattern").value("\\d{14}"))
+                .andExpect(jsonPath(accounts + "/repayments'].post.responses['201']").exists())
+                .andExpect(jsonPath(accounts + "/payouts'].post.responses['201']").exists())
+                .andExpect(jsonPath(accounts + "/payoff-quotes'].post.description").value(containsString("end of the day")))
+                .andExpect(jsonPath(accounts + "/close'].post.summary").value("Pay off and close the Credit Account"))
+                .andExpect(jsonPath(accounts + "/close'].post.responses['409']").exists())
                 .andExpect(jsonPath("$.components.schemas.CreditAccountResponse.properties.closedAt.description").value(containsString("left out until")))
                 .andExpect(jsonPath("$.components.schemas.CreditAccountResponse.properties.closed").doesNotExist())
                 .andExpect(jsonPath("$.components.schemas.CreditAccountResponse.properties.nextStatementDate.description").value(containsString("Left out")))
-                .andExpect(jsonPath("$.components.schemas.CreditAccountCardResponse.properties.cardReference.description").isNotEmpty());
+                .andExpect(jsonPath("$.components.schemas.CreditAccountCardResponse.properties.cardReference.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.CreditAccountRepaymentResponse.properties.creditAccountNumber.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.CreditAccountPayoutResponse.properties.creditAccountNumber.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.PayoffQuoteResponse.properties.payoffAmount.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.PayoffQuoteResponse.properties.creditAccountNumber.description").isNotEmpty());
     }
 
     @Test
@@ -261,14 +271,14 @@ class OpenApiIntegrationTest {
 
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath(cards + "/close'].post.summary").value("Pay off and close the credit account"))
-                .andExpect(jsonPath(cards + "/close'].post.responses['409']").exists())
-                .andExpect(jsonPath(cards + "/payoff-quotes'].post.description").value(containsString("end of the day")))
+                .andExpect(jsonPath(cards + "/repayments']").doesNotExist())
+                .andExpect(jsonPath(cards + "/payouts']").doesNotExist())
+                .andExpect(jsonPath(cards + "/payoff-quotes']").doesNotExist())
+                .andExpect(jsonPath(cards + "/close']").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/credit-cards/terms'].get.description").value(containsString("Admin approving the card may change")))
                 .andExpect(jsonPath(cards + "/transactions'].get.parameters[?(@.name == 'dateFrom')].description").isNotEmpty())
                 .andExpect(jsonPath(cards + "/transactions'].get.parameters[?(@.name == 'dateRangeValid')]").isEmpty())
-                .andExpect(jsonPath("$.components.schemas.CreditStatementResponse.properties.minimumPayment.description").isNotEmpty())
-                .andExpect(jsonPath("$.components.schemas.PayoffQuoteResponse.properties.payoffAmount.description").isNotEmpty());
+                .andExpect(jsonPath("$.components.schemas.CreditStatementResponse.properties.minimumPayment.description").isNotEmpty());
     }
 
     @Test

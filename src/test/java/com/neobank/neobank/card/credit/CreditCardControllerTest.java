@@ -2,16 +2,9 @@ package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.auth.SecurityConfig;
 import com.neobank.neobank.card.CardStatus;
-import com.neobank.neobank.card.credit.dto.CreditAccountClosingRequest;
-import com.neobank.neobank.card.credit.dto.CreditAccountClosingResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardPayoutRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardPayoutResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardRepaymentRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardRepaymentResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTransactionFilter;
 import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
-import com.neobank.neobank.card.credit.dto.PayoffQuoteResponse;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsResponse;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsUpdateRequest;
 import com.neobank.neobank.creditaccount.StatementPaymentOutcome;
@@ -33,7 +26,6 @@ import com.neobank.neobank.auth.SessionService;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
@@ -61,11 +53,7 @@ class CreditCardControllerTest {
 
     private static final String CARD_REFERENCE = "2".repeat(32);
 
-    private static final String IDEMPOTENCY_KEY = "1".repeat(32);
-
     private static final String STATEMENT_REFERENCE = "3".repeat(32);
-
-    private static final String QUOTE_ID = "3f2b8c1e-7a4d-4e9b-9c2f-1d5e6a7b8c9d";
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -75,12 +63,6 @@ class CreditCardControllerTest {
 
     @MockitoBean
     private CreditCardService creditCardService;
-
-    @MockitoBean
-    private CreditCardBalanceService creditCardBalanceService;
-
-    @MockitoBean
-    private CreditAccountClosingService creditAccountClosingService;
 
     @MockitoBean
     private PasswordVersionService passwordVersionService;
@@ -156,139 +138,6 @@ class CreditCardControllerTest {
                 .andExpect(status().isOk());
 
         verify(creditCardService).updateSpendingLimits(CARD_REFERENCE, EMAIL, request);
-    }
-
-    @Test
-    void repayReturnsCreatedRepayment() throws Exception {
-        CreditCardRepaymentRequest request = new CreditCardRepaymentRequest("12345678900987", new BigDecimal("250.00"), null);
-
-        given(creditCardBalanceService.repay(CARD_REFERENCE, request, IDEMPOTENCY_KEY, EMAIL))
-                .willReturn(new CreditCardRepaymentResponse(
-                        "a".repeat(32),
-                        CARD_REFERENCE,
-                        "55".repeat(7),
-                        "12345678900987",
-                        new BigDecimal("250.00"),
-                        CurrencyCode.USD,
-                        new BigDecimal("250.00"),
-                        CurrencyCode.USD,
-                        new BigDecimal("750.00"),
-                        new BigDecimal("150.00"),
-                        Instant.parse("2026-09-23T12:00:00Z")
-                ));
-
-        authenticatedPost(objectMapper.writeValueAsString(request), "/api/credit-cards/{cardReference}/repayments", CARD_REFERENCE)
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.transactionReference").value("a".repeat(32)))
-                .andExpect(jsonPath("$.sourceAccountBalanceAfter").value(750.00))
-                .andExpect(jsonPath("$.creditCardBalanceAfter").value(150.00));
-    }
-
-    @Test
-    void repayReturnsValidationProblemWhenAmountIsMissing() throws Exception {
-        authenticatedPost("{\"sourceAccountNumber\":\"12345678900987\"}", "/api/credit-cards/{cardReference}/repayments", CARD_REFERENCE)
-                .andExpect(status().isBadRequest())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
-
-        verifyNoInteractions(creditCardBalanceService);
-    }
-
-    @Test
-    void repayRejectsAnAmountWithMoreThanTwoDecimals() throws Exception {
-        authenticatedPost("{\"sourceAccountNumber\":\"12345678900987\",\"amount\":250.001}", "/api/credit-cards/{cardReference}/repayments", CARD_REFERENCE)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.amount").value("Amount must be a valid decimal number"));
-
-        verifyNoInteractions(creditCardBalanceService);
-    }
-
-    @Test
-    void payOutReturnsCreatedPayout() throws Exception {
-        CreditCardPayoutRequest request = new CreditCardPayoutRequest("12345678900987", null);
-
-        given(creditCardBalanceService.payOut(CARD_REFERENCE, request, IDEMPOTENCY_KEY, EMAIL))
-                .willReturn(new CreditCardPayoutResponse(
-                        "a".repeat(32),
-                        CARD_REFERENCE,
-                        "55".repeat(7),
-                        "12345678900987",
-                        new BigDecimal("150.00"),
-                        CurrencyCode.USD,
-                        new BigDecimal("150.00"),
-                        CurrencyCode.USD,
-                        new BigDecimal("1150.00"),
-                        new BigDecimal("0.00"),
-                        Instant.parse("2026-09-23T12:00:00Z")
-                ));
-
-        authenticatedPost(objectMapper.writeValueAsString(request), "/api/credit-cards/{cardReference}/payouts", CARD_REFERENCE)
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.transactionReference").value("a".repeat(32)))
-                .andExpect(jsonPath("$.debitedAmount").value(150.00))
-                .andExpect(jsonPath("$.destinationAccountBalanceAfter").value(1150.00))
-                .andExpect(jsonPath("$.creditCardBalanceAfter").value(0.00));
-    }
-
-    @Test
-    void payOutReturnsValidationProblemWhenDestinationAccountIsMissing() throws Exception {
-        authenticatedPost("{}", "/api/credit-cards/{cardReference}/payouts", CARD_REFERENCE)
-                .andExpect(status().isBadRequest())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
-
-        verifyNoInteractions(creditCardBalanceService);
-    }
-
-    @Test
-    void quotePayoffReturnsCreatedQuote() throws Exception {
-        given(creditAccountClosingService.quotePayoff(CARD_REFERENCE, EMAIL))
-                .willReturn(new PayoffQuoteResponse(
-                        "3f2b8c1e-7a4d-4e9b-9c2f-1d5e6a7b8c9d",
-                        CARD_REFERENCE,
-                        CurrencyCode.TRY,
-                        new BigDecimal("600.00"),
-                        new BigDecimal("12.34"),
-                        new BigDecimal("612.34"),
-                        Instant.parse("2026-09-24T00:00:00Z")
-                ));
-
-        mockMvc.perform(post("/api/credit-cards/{cardReference}/payoff-quotes", CARD_REFERENCE)
-                        .with(user(EMAIL)).with(csrf()))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.quoteId").value("3f2b8c1e-7a4d-4e9b-9c2f-1d5e6a7b8c9d"))
-                .andExpect(jsonPath("$.accruedInterest").value(12.34))
-                .andExpect(jsonPath("$.payoffAmount").value(612.34))
-                .andExpect(jsonPath("$.expiresAt").value("2026-09-24T00:00:00Z"));
-    }
-
-    @Test
-    void closeReturnsTheClosing() throws Exception {
-        CreditAccountClosingRequest request = new CreditAccountClosingRequest(QUOTE_ID, "12345678900987", null);
-
-        given(creditAccountClosingService.close(CARD_REFERENCE, request, IDEMPOTENCY_KEY, EMAIL))
-                .willReturn(new CreditAccountClosingResponse(
-                        CARD_REFERENCE,
-                        "55".repeat(7),
-                        "12345678900987",
-                        STATEMENT_REFERENCE,
-                        new BigDecimal("12.34"),
-                        CurrencyCode.TRY,
-                        Instant.parse("2026-09-23T12:00:00Z")
-                ));
-
-        authenticatedPost(objectMapper.writeValueAsString(request), "/api/credit-cards/{cardReference}/close", CARD_REFERENCE)
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.closingStatementReference").value(STATEMENT_REFERENCE))
-                .andExpect(jsonPath("$.payoffAccountNumber").value("12345678900987"))
-                .andExpect(jsonPath("$.interestCharged").value(12.34));
-    }
-
-    @Test
-    void closeReturnsValidationProblemWhenQuoteIdIsMissing() throws Exception {
-        authenticatedPost("{\"payoffAccountNumber\":\"12345678900987\"}", "/api/credit-cards/{cardReference}/close", CARD_REFERENCE)
-                .andExpect(status().isBadRequest())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
-
-        verifyNoInteractions(creditAccountClosingService);
     }
 
     @Test
@@ -459,13 +308,5 @@ class CreditCardControllerTest {
                         CurrencyCode.USD
                 )
         );
-    }
-
-    private ResultActions authenticatedPost(String json, String path, Object... uriVariables) throws Exception {
-        return mockMvc.perform(post(path, uriVariables)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(json)
-                .header("Idempotency-Key", IDEMPOTENCY_KEY)
-                .with(user(EMAIL)).with(csrf()));
     }
 }

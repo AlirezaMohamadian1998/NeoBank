@@ -1,4 +1,4 @@
-package com.neobank.neobank.card.credit;
+package com.neobank.neobank.creditaccount;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -29,18 +29,18 @@ public class PayoffQuoteCache {
         }
 
         redisTemplate.opsForValue().set(
-                quoteKey(customerEmail, quote.cardReference(), quote.quoteId()),
+                quoteKey(customerEmail, quote.accountNumber(), quote.quoteId()),
                 objectMapper.writeValueAsString(quote),
                 remaining
         );
     }
 
-    public Optional<PayoffQuote> get(String customerEmail, String cardReference, String quoteId) {
-        return Optional.ofNullable(redisTemplate.opsForValue().get(quoteKey(customerEmail, cardReference, quoteId)))
+    public Optional<PayoffQuote> get(String customerEmail, String accountNumber, String quoteId) {
+        return Optional.ofNullable(redisTemplate.opsForValue().get(quoteKey(customerEmail, accountNumber, quoteId)))
                 .map(json -> objectMapper.readValue(json, PayoffQuote.class));
     }
 
-    private static String quoteKey(String customerEmail, String cardReference, String quoteId) {
-        return "card-payoff-quote:" + customerEmail + ":" + cardReference + ":" + quoteId;
+    private static String quoteKey(String customerEmail, String accountNumber, String quoteId) {
+        return "credit-account-payoff-quote:" + customerEmail + ":" + accountNumber + ":" + quoteId;
     }
 }

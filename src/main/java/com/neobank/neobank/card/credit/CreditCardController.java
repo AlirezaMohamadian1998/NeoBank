@@ -1,18 +1,11 @@
 package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.card.CardStatus;
-import com.neobank.neobank.card.credit.dto.CreditAccountClosingRequest;
-import com.neobank.neobank.card.credit.dto.CreditAccountClosingResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardPayoutRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardPayoutResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardRepaymentRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardRepaymentResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTermsResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTransactionFilter;
 import com.neobank.neobank.card.credit.dto.CreditLimitReductionRequest;
 import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
-import com.neobank.neobank.card.credit.dto.PayoffQuoteResponse;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsUpdateRequest;
 import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,10 +33,6 @@ import java.util.Set;
 public class CreditCardController {
 
     private final CreditCardService creditCardService;
-
-    private final CreditCardBalanceService creditCardBalanceService;
-
-    private final CreditAccountClosingService creditAccountClosingService;
 
     @Operation(
             summary = "Show the terms of a new credit card",
@@ -93,7 +82,7 @@ public class CreditCardController {
                     - `ACTIVE`: activates an `INACTIVE` card, or unfreezes a `FROZEN` one.
                     - `FROZEN`: Freezes an `ACTIVE` card until it is set `ACTIVE` again.
                     - `BLOCKED`: Blocks a lost or stolen card for good, from `INACTIVE`, `ACTIVE` or `FROZEN`. It can only be closed afterwards.
-                    - `CLOSED`: closes the card for good, from any other status. The credit account and what is owed stay; use `POST .../close` to pay off and close both.
+                    - `CLOSED`: closes the card for good, from any other status. The Credit Account and what is owed stay; use `POST /api/credit-accounts/{accountNumber}/close` to pay off and close both.
                     - `INACTIVE`: not allowed.
 
                     An expired card can only be closed.
@@ -200,109 +189,6 @@ public class CreditCardController {
             Principal principal
     ) {
         return ResponseEntity.ok(creditCardService.lowerCreditLimit(cardReference, principal.getName(), request.creditLimit()));
-    }
-
-    @Operation(
-            summary = "Make a Repayment",
-            description = "Pays money from one of the customer's Current Accounts into the credit card, to reduce what is "
-                    + "owed. `amount` is in the card's currency and can't exceed what is owed. When the Current Account has "
-                    + "another currency, send `lockId` from `POST /api/fx/rate-locks` with the card's currency as base."
-    )
-    @ApiResponse(responseCode = "201", description = "Repaid.")
-    @ApiResponse(responseCode = "400", description = "Invalid body or `Idempotency-Key`, the source is a Savings Account, `lockId` was "
-            + "sent for a same-currency Repayment, or the amount is too small to convert.")
-    @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference, or no account with the source number.")
-    @ApiResponse(responseCode = "409", description = "The amount is more than is owed, the credit account is closed, the source is frozen, "
-            + "closed or has too low an Available balance, the FX rate lock is missing, expired, used or has the wrong base currency, or the `Idempotency-Key` was used with a different body.")
-    @PostMapping("/{cardReference}/repayments")
-    public ResponseEntity<CreditCardRepaymentResponse> repay(
-            @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
-            @PathVariable
-            @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
-            String cardReference,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @RequestBody @Valid CreditCardRepaymentRequest request,
-            Principal principal
-    ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(creditCardBalanceService.repay(cardReference, request, idempotencyKey, principal.getName()));
-    }
-
-    @Operation(
-            summary = "Pay out the credit balance",
-            description = "A Payout: when the customer has paid in more than they owe, pays that whole credit balance, less "
-                    + "anything on hold, into one of the customer's Current Accounts. When the Current Account has another "
-                    + "currency, send `lockId` from `POST /api/fx/rate-locks` with the card's currency as base."
-    )
-    @ApiResponse(responseCode = "201", description = "Paid out.")
-    @ApiResponse(responseCode = "400", description = "Invalid body or `Idempotency-Key`, the destination is a Savings Account, `lockId` was "
-            + "sent for a same-currency Payout, or the amount is too small to convert.")
-    @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference, or no account with the destination number.")
-    @ApiResponse(responseCode = "409", description = "There is no credit balance to pay out, the credit account is closed, the destination "
-            + "is closed, the FX rate lock is missing, expired, used or has the wrong base currency, or the `Idempotency-Key` was used with a different body.")
-    @PostMapping("/{cardReference}/payouts")
-    public ResponseEntity<CreditCardPayoutResponse> payOut(
-            @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
-            @PathVariable
-            @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
-            String cardReference,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @RequestBody @Valid CreditCardPayoutRequest request,
-            Principal principal
-    ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(creditCardBalanceService.payOut(cardReference, request, idempotencyKey, principal.getName()));
-    }
-
-    @Operation(
-            summary = "Get a Payoff Quote",
-            description = "The amount that pays off and closes the credit card today: the balance plus interest accrued "
-                    + "since the last statement. Any statement due by today is written, and any Late Fee charged, first. The quote "
-                    + "is valid until the end of the day (UTC) and only while the balance doesn't change. Send its `quoteId` "
-                    + "to `POST .../close`."
-    )
-    @ApiResponse(responseCode = "201", description = "The quote.")
-    @ApiResponse(responseCode = "400", description = "The card reference isn't 32 hexadecimal characters.")
-    @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference.")
-    @ApiResponse(responseCode = "409", description = "The credit account is closed, or has card payments on hold.")
-    @PostMapping("/{cardReference}/payoff-quotes")
-    public ResponseEntity<PayoffQuoteResponse> quotePayoff(
-            @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
-            @PathVariable
-            @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
-            String cardReference,
-            Principal principal
-    ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(creditAccountClosingService.quotePayoff(cardReference, principal.getName()));
-    }
-
-    @Operation(
-            summary = "Pay off and close the credit account",
-            description = "A Payoff: pays the Payoff Quote's amount from one of the customer's Current Accounts, writes a "
-                    + "closing statement, and closes the credit card and its credit account. If the customer had paid in "
-                    + "more than they owed, the credit balance goes to that account instead. That account then receives any "
-                    + "later refunds. When it has another currency, send `lockId` from `POST /api/fx/rate-locks` with the "
-                    + "card's currency as base. A pending Credit Limit Increase on the credit account is cancelled."
-    )
-    @ApiResponse(responseCode = "200", description = "The card and its credit account are closed.")
-    @ApiResponse(responseCode = "400", description = "Invalid body or `Idempotency-Key`, the payoff account is a Savings Account, `lockId` "
-            + "was sent though nothing is converted, or the amount is too small to convert.")
-    @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference, or no account with the payoff number.")
-    @ApiResponse(responseCode = "409", description = "The quote is unknown, expired, or the amount to pay off changed since it was made; the credit "
-            + "account is closed or has card payments on hold; the payoff account is frozen, closed or has too low an "
-            + "Available balance; the FX rate lock is missing, expired, used or has the wrong base currency; or the `Idempotency-Key` was used with a different body.")
-    @PostMapping("/{cardReference}/close")
-    public ResponseEntity<CreditAccountClosingResponse> close(
-            @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
-            @PathVariable
-            @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
-            String cardReference,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @RequestBody @Valid CreditAccountClosingRequest request,
-            Principal principal
-    ) {
-        return ResponseEntity.ok(creditAccountClosingService.close(cardReference, request, idempotencyKey, principal.getName()));
     }
 
     @Operation(

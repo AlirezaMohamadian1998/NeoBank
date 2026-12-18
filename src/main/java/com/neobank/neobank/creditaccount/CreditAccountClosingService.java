@@ -1,4 +1,4 @@
-package com.neobank.neobank.card.credit;
+package com.neobank.neobank.creditaccount;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountNotFoundException;
@@ -10,16 +10,17 @@ import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.card.CardStatus;
-import com.neobank.neobank.card.credit.dto.CreditAccountClosingRequest;
-import com.neobank.neobank.card.credit.dto.CreditAccountClosingResponse;
-import com.neobank.neobank.card.credit.dto.PayoffQuoteResponse;
-import com.neobank.neobank.creditaccount.CreditAccount;
-import com.neobank.neobank.creditaccount.CreditAccountRepository;
-import com.neobank.neobank.creditaccount.CreditStatement;
-import com.neobank.neobank.creditaccount.CreditStatementRepository;
-import com.neobank.neobank.creditaccount.CreditStatementService;
+import com.neobank.neobank.card.credit.CreditCard;
+import com.neobank.neobank.card.credit.CreditCardRepository;
+import com.neobank.neobank.creditaccount.dto.CreditAccountClosingRequest;
+import com.neobank.neobank.creditaccount.dto.CreditAccountClosingResponse;
+import com.neobank.neobank.creditaccount.dto.PayoffQuoteResponse;
 import com.neobank.neobank.fx.FxRateLockUnavailableException;
-import com.neobank.neobank.idempotency.*;
+import com.neobank.neobank.idempotency.IdempotencyKeyRaceException;
+import com.neobank.neobank.idempotency.IdempotencyRecord;
+import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
+import com.neobank.neobank.idempotency.IdempotencyService;
+import com.neobank.neobank.idempotency.RequestHasher;
 import com.neobank.neobank.ledger.LedgerAccount;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -49,7 +50,7 @@ public class CreditAccountClosingService {
 
     private final CreditStatementService creditStatementService;
 
-    private final CreditCardBalanceService creditCardBalanceService;
+    private final CreditAccountPaymentService creditAccountPaymentService;
 
     private final PayoffQuoteCache payoffQuoteCache;
 
@@ -72,10 +73,10 @@ public class CreditAccountClosingService {
             jitter = 50,
             includes = ConcurrencyFailureException.class
     )
-    public PayoffQuoteResponse quotePayoff(String cardReference, String customerEmail) {
+    public PayoffQuoteResponse quotePayoff(String accountNumber, String customerEmail) {
         CreditAccount creditAccount =
-                creditAccountRepository.findAndLockByCardReferenceAndCustomerEmail(cardReference, customerEmail)
-                        .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
+                creditAccountRepository.findAndLockByAccountNumberAndCustomer_Email(accountNumber, customerEmail)
+                        .orElseThrow(() -> new CreditAccountNotFoundException("Credit account not found"));
 
         creditAccount.ensureOpen();
         creditAccount.ensureNothingOnHold();
@@ -85,14 +86,14 @@ public class CreditAccountClosingService {
         creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), today);
         creditAccountRepository.flush();
 
-        LedgerAccount cardLedger = creditAccount.getLedgerAccount();
+        LedgerAccount accountLedger = creditAccount.getLedgerAccount();
 
         BigDecimal accruedInterest = creditStatementService.calculatePayoffInterest(creditAccount, today);
-        BigDecimal payoffAmount = cardLedger.getBalance().add(accruedInterest);
+        BigDecimal payoffAmount = accountLedger.getBalance().add(accruedInterest);
 
         PayoffQuote quote = new PayoffQuote(
                 UUID.randomUUID().toString(),
-                cardReference,
+                accountNumber,
                 payoffAmount,
                 today.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant()
         );
@@ -101,9 +102,9 @@ public class CreditAccountClosingService {
 
         return new PayoffQuoteResponse(
                 quote.quoteId(),
-                cardReference,
+                accountNumber,
                 creditAccount.getCurrency(),
-                cardLedger.getBalance(),
+                accountLedger.getBalance(),
                 accruedInterest,
                 payoffAmount,
                 quote.expiresAt()
@@ -123,7 +124,7 @@ public class CreditAccountClosingService {
             }
     )
     public CreditAccountClosingResponse close(
-            String cardReference,
+            String accountNumber,
             CreditAccountClosingRequest request,
             String idempotencyKey,
             String customerEmail
@@ -131,12 +132,8 @@ public class CreditAccountClosingService {
         IdempotencyService.requireValidKey(idempotencyKey);
 
         CreditAccount creditAccount =
-                creditAccountRepository.findAndLockByCardReferenceAndCustomerEmail(cardReference, customerEmail)
-                        .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
-
-        CreditCard creditCard =
-                creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(cardReference, customerEmail)
-                        .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
+                creditAccountRepository.findAndLockByAccountNumberAndCustomer_Email(accountNumber, customerEmail)
+                        .orElseThrow(() -> new CreditAccountNotFoundException("Credit account not found"));
 
         Account payoffAccount =
                 accountRepository.findByAccountNumberAndCustomer_Email(request.payoffAccountNumber(), customerEmail)
@@ -154,8 +151,8 @@ public class CreditAccountClosingService {
 
         String canonicalRequest = String.join(
                 "|",
-                "CREDIT_CARD_CLOSING",
-                cardReference,
+                "CREDIT_ACCOUNT_CLOSING",
+                accountNumber,
                 request.quoteId(),
                 request.payoffAccountNumber(),
                 request.lockId() != null ? request.lockId() : ""
@@ -171,17 +168,17 @@ public class CreditAccountClosingService {
                     .findByStatementReferenceAndCreditAccount(idempotencyRecord.get().getResultReference(), creditAccount)
                     .orElseThrow(() -> new IdempotencyResultNotFoundException("Idempotency result not found"));
 
-            return CreditCardMapper.toClosingResponse(creditCard, creditAccount.getPayoffAccount(), closingStatement);
+            return CreditAccountMapper.toClosingResponse(creditAccount, creditAccount.getPayoffAccount(), closingStatement);
         }
 
         if(payoffAccount.getAccountType() != AccountType.CURRENT) {
-            throw new InvalidCreditAccountClosingException("Credit cards can only be paid off and closed with a current account");
+            throw new InvalidCreditAccountClosingException("Credit accounts can only be paid off and closed with a current account");
         }
 
         creditAccount.ensureOpen();
         creditAccount.ensureNothingOnHold();
 
-        Instant now = clock.instant();
+        Instant now = Instant.now(clock);
 
         for(CreditLimitIncrease increase : applicationRepository.findPendingCreditLimitIncreases(creditAccount, now)) {
             increase.cancel(now);
@@ -193,15 +190,15 @@ public class CreditAccountClosingService {
         creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), today);
         creditAccountRepository.flush();
 
-        LedgerAccount cardLedger = creditAccount.getLedgerAccount();
+        LedgerAccount accountLedger = creditAccount.getLedgerAccount();
 
-        PayoffQuote quote = payoffQuoteCache.get(customerEmail, cardReference, request.quoteId())
+        PayoffQuote quote = payoffQuoteCache.get(customerEmail, accountNumber, request.quoteId())
                 .filter(cachedQuote -> Instant.now(clock).isBefore(cachedQuote.expiresAt()))
                 .orElseThrow(() -> new PayoffQuoteExpiredException("Payoff quote not found or expired"));
 
         CreditStatement closingStatement = creditStatementService.writeClosingStatement(creditAccount, today);
 
-        BigDecimal payoffAmount = cardLedger.getBalance();
+        BigDecimal payoffAmount = accountLedger.getBalance();
 
         // Only the amount is compared: a change that leaves it as quoted, such as a new credit limit, keeps the quote good
         if(payoffAmount.compareTo(quote.payoffAmount()) != 0) {
@@ -209,17 +206,17 @@ public class CreditAccountClosingService {
         }
 
         if(payoffAmount.signum() > 0) {
-            creditCardBalanceService.postRepayment(creditAccount, payoffAccount, payoffAmount, request.lockId(), customerEmail);
+            creditAccountPaymentService.postRepayment(creditAccount, payoffAccount, payoffAmount, request.lockId(), customerEmail);
         } else if(payoffAmount.signum() < 0) {
-            creditCardBalanceService.postPayout(creditAccount, payoffAccount, payoffAmount.negate(), request.lockId(), customerEmail);
+            creditAccountPaymentService.postPayout(creditAccount, payoffAccount, payoffAmount.negate(), request.lockId(), customerEmail);
         }
+
+        creditCardRepository.findAllByCreditAccountOrderByCreatedAtDescIdDesc(creditAccount).stream()
+                .filter(card -> card.getStatus() != CardStatus.CLOSED)
+                .forEach(CreditCard::closeCard);
 
         creditAccount.close(payoffAccount, now);
-        auditLogService.record(customerEmail, AuditEventType.CREDIT_ACCOUNT_CLOSED, AuditTargetType.CREDIT_CARD, cardReference);
-
-        if(creditCard.getStatus() != CardStatus.CLOSED) {
-            creditCard.closeCard();
-        }
+        auditLogService.record(customerEmail, AuditEventType.CREDIT_ACCOUNT_CLOSED, AuditTargetType.CREDIT_ACCOUNT, accountNumber);
 
         idempotencyService.save(
                 IdempotencyRecord.createNew(
@@ -230,6 +227,6 @@ public class CreditAccountClosingService {
                 )
         );
 
-        return CreditCardMapper.toClosingResponse(creditCard, payoffAccount, closingStatement);
+        return CreditAccountMapper.toClosingResponse(creditAccount, payoffAccount, closingStatement);
     }
 }

@@ -11,7 +11,7 @@ import com.neobank.neobank.card.credit.CreditCardRepository;
 import com.neobank.neobank.card.credit.CreditCardService;
 import com.neobank.neobank.card.credit.dto.CreditCardApplicationRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardRepaymentRequest;
+import com.neobank.neobank.creditaccount.dto.CreditAccountRepaymentRequest;
 import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.debit.DebitCardRepository;
 import com.neobank.neobank.card.limit.CardDailySpendRepository;
@@ -339,11 +339,11 @@ public abstract class CardIntegrationTestSupport {
                 .with(user(email)).with(csrf()));
     }
 
-    protected ResultActions repay(String cardReference, String amount, String lockId, String idempotencyKey) throws Exception {
-        return mockMvc.perform(post("/api/credit-cards/{cardReference}/repayments", cardReference)
+    protected ResultActions repay(String creditAccountNumber, String amount, String lockId, String idempotencyKey) throws Exception {
+        return mockMvc.perform(post("/api/credit-accounts/{accountNumber}/repayments", creditAccountNumber)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(
-                        new CreditCardRepaymentRequest(account.getAccountNumber(), new BigDecimal(amount), lockId)
+                        new CreditAccountRepaymentRequest(account.getAccountNumber(), new BigDecimal(amount), lockId)
                 ))
                 .header("Idempotency-Key", idempotencyKey)
                 .with(user(customer.getEmail())).with(csrf()));

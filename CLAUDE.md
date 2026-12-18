@@ -1,8 +1,8 @@
 # NeoBank
 
-## Project exceptions to plugin conventions
+## Project conventions
 
-The spring-boot-template plugin's rules don't apply where they contradict this list. Follow the existing code instead, and don't flag these in reviews.
+The conventions this codebase follows. Where a general style guide or tool suggests otherwise, this list and the existing code win, and these choices aren't flagged in reviews.
 
 - **Lombok is allowed.** The codebase already uses it (entities, controllers, mappers). Keep using it in new code the way the surrounding code does.
 - **Transactions stay as they are.** Use `@Transactional` on methods, not `readOnly = true` on the class. `LedgerPostingService`, `IdempotencyService` and `CardDailySpendService` are `@Transactional(propagation = MANDATORY)` on the class so they always join the caller's transaction. Never change that.

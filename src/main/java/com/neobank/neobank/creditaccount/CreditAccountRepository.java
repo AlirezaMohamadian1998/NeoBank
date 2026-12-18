@@ -29,6 +29,10 @@ public interface CreditAccountRepository extends JpaRepository<CreditAccount, Lo
     @EntityGraph(attributePaths = "ledgerAccount")
     Page<CreditAccount> findAllByCustomer_EmailOrderByCreatedAtDescIdDesc(String email, Pageable pageable);
 
+    // No entity graph: PostgreSQL would lock the joined rows as well.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<CreditAccount> findAndLockByAccountNumberAndCustomer_Email(String accountNumber, String email);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<CreditAccount> findAndLockById(Long id);
 

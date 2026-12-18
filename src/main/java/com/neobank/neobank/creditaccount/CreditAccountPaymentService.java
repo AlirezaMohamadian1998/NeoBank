@@ -1,21 +1,28 @@
-package com.neobank.neobank.card.credit;
+package com.neobank.neobank.creditaccount;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.account.AccountType;
-import com.neobank.neobank.card.credit.dto.CreditCardPayoutRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardPayoutResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardRepaymentRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardRepaymentResponse;
-import com.neobank.neobank.creditaccount.CreditAccount;
-import com.neobank.neobank.creditaccount.NothingToPayOutException;
+import com.neobank.neobank.creditaccount.dto.CreditAccountPayoutRequest;
+import com.neobank.neobank.creditaccount.dto.CreditAccountPayoutResponse;
+import com.neobank.neobank.creditaccount.dto.CreditAccountRepaymentRequest;
+import com.neobank.neobank.creditaccount.dto.CreditAccountRepaymentResponse;
 import com.neobank.neobank.fx.FxRateLockUnavailableException;
 import com.neobank.neobank.fx.FxRateService;
-import com.neobank.neobank.idempotency.*;
+import com.neobank.neobank.idempotency.IdempotencyKeyRaceException;
+import com.neobank.neobank.idempotency.IdempotencyRecord;
+import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
+import com.neobank.neobank.idempotency.IdempotencyService;
+import com.neobank.neobank.idempotency.RequestHasher;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
-import com.neobank.neobank.transaction.*;
+import com.neobank.neobank.transaction.BankTransaction;
+import com.neobank.neobank.transaction.BankTransactionRepository;
+import com.neobank.neobank.transaction.CurrencyContext;
+import com.neobank.neobank.transaction.EntryDirection;
+import com.neobank.neobank.transaction.FxInfo;
+import com.neobank.neobank.transaction.TransactionType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.resilience.annotation.Retryable;
@@ -28,9 +35,9 @@ import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
-public class CreditCardBalanceService {
+public class CreditAccountPaymentService {
 
-    private final CreditCardRepository creditCardRepository;
+    private final CreditAccountRepository creditAccountRepository;
 
     private final AccountRepository accountRepository;
 
@@ -58,28 +65,26 @@ public class CreditCardBalanceService {
                     ConcurrencyFailureException.class
             }
     )
-    public CreditCardRepaymentResponse repay(
-            String cardReference,
-            CreditCardRepaymentRequest request,
+    public CreditAccountRepaymentResponse repay(
+            String accountNumber,
+            CreditAccountRepaymentRequest request,
             String idempotencyKey,
             String customerEmail
     ) {
         IdempotencyService.requireValidKey(idempotencyKey);
 
-        CreditCard creditCard =
-                creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(cardReference, customerEmail)
-                        .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
+        CreditAccount creditAccount =
+                creditAccountRepository.findByAccountNumberAndCustomer_Email(accountNumber, customerEmail)
+                        .orElseThrow(() -> new CreditAccountNotFoundException("Credit account not found"));
 
         Account sourceAccount =
                 accountRepository.findByAccountNumberAndCustomer_Email(request.sourceAccountNumber(), customerEmail)
                         .orElseThrow(AccountNotFoundException::new);
 
-        CreditAccount creditAccount = creditCard.getCreditAccount();
-
         boolean isCrossCurrency = sourceAccount.getCurrency() != creditAccount.getCurrency();
 
         if(!isCrossCurrency && request.lockId() != null) {
-            throw new InvalidCreditCardRepaymentException("Lock ID is not required for same currency repayment");
+            throw new InvalidCreditAccountRepaymentException("Lock ID is not required for same currency repayment");
         }
 
         if(isCrossCurrency && request.lockId() == null) {
@@ -89,7 +94,7 @@ public class CreditCardBalanceService {
         String canonicalRequest = String.join(
                 "|",
                 TransactionType.CREDIT_CARD_REPAYMENT.name(),
-                cardReference,
+                accountNumber,
                 request.sourceAccountNumber(),
                 request.amount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 request.lockId() != null ? request.lockId() : ""
@@ -105,8 +110,8 @@ public class CreditCardBalanceService {
                     bankTransactionRepository.findByReference(idempotencyRecord.get().getResultReference())
                             .orElseThrow(() -> new IdempotencyResultNotFoundException("Idempotency result not found"));
 
-            return CreditCardMapper.toRepaymentResponse(
-                    creditCard,
+            return CreditAccountMapper.toRepaymentResponse(
+                    creditAccount,
                     sourceAccount,
                     existingTransaction,
                     existingTransaction.getEntry(EntryDirection.DEBIT),
@@ -115,7 +120,7 @@ public class CreditCardBalanceService {
         }
 
         if(sourceAccount.getAccountType() != AccountType.CURRENT) {
-            throw new InvalidCreditCardRepaymentException("Credit cards can only be repaid from a current account");
+            throw new InvalidCreditAccountRepaymentException("Credit accounts can only be repaid from a current account");
         }
 
         creditAccount.ensureOpen();
@@ -138,8 +143,8 @@ public class CreditCardBalanceService {
                 )
         );
 
-        return CreditCardMapper.toRepaymentResponse(
-                creditCard,
+        return CreditAccountMapper.toRepaymentResponse(
+                creditAccount,
                 sourceAccount,
                 savedTransaction,
                 savedTransaction.getEntry(EntryDirection.DEBIT),
@@ -159,28 +164,26 @@ public class CreditCardBalanceService {
                     ConcurrencyFailureException.class
             }
     )
-    public CreditCardPayoutResponse payOut(
-            String cardReference,
-            CreditCardPayoutRequest request,
+    public CreditAccountPayoutResponse payOut(
+            String accountNumber,
+            CreditAccountPayoutRequest request,
             String idempotencyKey,
             String customerEmail
     ) {
         IdempotencyService.requireValidKey(idempotencyKey);
 
-        CreditCard creditCard =
-                creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(cardReference, customerEmail)
-                        .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
+        CreditAccount creditAccount =
+                creditAccountRepository.findByAccountNumberAndCustomer_Email(accountNumber, customerEmail)
+                        .orElseThrow(() -> new CreditAccountNotFoundException("Credit account not found"));
 
         Account destinationAccount =
                 accountRepository.findByAccountNumberAndCustomer_Email(request.destinationAccountNumber(), customerEmail)
                         .orElseThrow(AccountNotFoundException::new);
 
-        CreditAccount creditAccount = creditCard.getCreditAccount();
-
         boolean isCrossCurrency = destinationAccount.getCurrency() != creditAccount.getCurrency();
 
         if(!isCrossCurrency && request.lockId() != null) {
-            throw new InvalidCreditCardPayoutException("Lock ID is not required for same currency payout");
+            throw new InvalidCreditAccountPayoutException("Lock ID is not required for same currency payout");
         }
 
         if(isCrossCurrency && request.lockId() == null) {
@@ -190,7 +193,7 @@ public class CreditCardBalanceService {
         String canonicalRequest = String.join(
                 "|",
                 TransactionType.CREDIT_CARD_PAYOUT.name(),
-                cardReference,
+                accountNumber,
                 request.destinationAccountNumber(),
                 request.lockId() != null ? request.lockId() : ""
         );
@@ -205,8 +208,8 @@ public class CreditCardBalanceService {
                     bankTransactionRepository.findByReference(idempotencyRecord.get().getResultReference())
                             .orElseThrow(() -> new IdempotencyResultNotFoundException("Idempotency result not found"));
 
-            return CreditCardMapper.toPayoutResponse(
-                    creditCard,
+            return CreditAccountMapper.toPayoutResponse(
+                    creditAccount,
                     destinationAccount,
                     existingTransaction,
                     existingTransaction.getEntry(EntryDirection.DEBIT),
@@ -215,7 +218,7 @@ public class CreditCardBalanceService {
         }
 
         if(destinationAccount.getAccountType() != AccountType.CURRENT) {
-            throw new InvalidCreditCardPayoutException("Credit balances can only be paid out to a current account");
+            throw new InvalidCreditAccountPayoutException("Credit balances can only be paid out to a current account");
         }
 
         creditAccount.ensureOpen();
@@ -245,8 +248,8 @@ public class CreditCardBalanceService {
                 )
         );
 
-        return CreditCardMapper.toPayoutResponse(
-                creditCard,
+        return CreditAccountMapper.toPayoutResponse(
+                creditAccount,
                 destinationAccount,
                 savedTransaction,
                 savedTransaction.getEntry(EntryDirection.DEBIT),

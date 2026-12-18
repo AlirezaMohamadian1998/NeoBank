@@ -1,5 +1,6 @@
 package com.neobank.neobank.card.credit;
 
+import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.creditaccount.CreditStatementJob;
 import com.neobank.neobank.shared.MutableClock;
@@ -35,23 +36,23 @@ class CreditStatementPaymentIntegrationTest extends CardIntegrationTestSupport {
     @Test
     void aStatementShowsWhatWasPaidTowardItAndItsOutcomeOnceItsDue() throws Exception {
         at("2026-01-15T10:00:00Z");
-        String cardReference = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32)).cardReference();
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
         at("2026-01-20T10:00:00Z");
-        transactionReferenceOf(purchase(cardReference, account.getAccountNumber(), "2000.00", CurrencyCode.TRY, "2".repeat(32)));
+        transactionReferenceOf(purchase(issued.cardReference(), account.getAccountNumber(), "2000.00", CurrencyCode.TRY, "2".repeat(32)));
         at("2026-02-15T00:15:00Z");
         creditStatementJob.generateDueStatementsAndChargeLateFees();
         at("2026-02-20T10:00:00Z");
-        repay(cardReference, "800.00", null, "3".repeat(32)).andExpect(status().isCreated());
+        repay(issued.creditAccountNumber(), "800.00", null, "3".repeat(32)).andExpect(status().isCreated());
 
         at("2026-03-12T10:00:00Z");
-        statements(cardReference)
+        statements(issued.cardReference())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].dueDate").value("2026-03-12"))
                 .andExpect(jsonPath("$.content[0].paymentsTowardStatement").value(800.00))
                 .andExpect(jsonPath("$.content[0].paymentOutcome").value("OPEN"));
 
         at("2026-03-13T10:00:00Z");
-        statements(cardReference)
+        statements(issued.cardReference())
                 .andExpect(jsonPath("$.content[0].paymentsTowardStatement").value(800.00))
                 .andExpect(jsonPath("$.content[0].paymentOutcome").value("PARTIALLY_PAID"));
     }
