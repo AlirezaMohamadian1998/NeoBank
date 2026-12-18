@@ -302,6 +302,8 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/credit-cards'].post").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/credit-cards/{cardReference}/replacement'].post.summary").value("Replace a blocked or closed credit card"))
                 .andExpect(jsonPath("$.paths['/api/credit-cards/{cardReference}/replacement'].post.responses['409']").exists())
+                .andExpect(jsonPath("$.paths['/api/credit-cards/{cardReference}/credit-limit'].put.summary").value("Lower a credit card's Credit Limit"))
+                .andExpect(jsonPath("$.components.schemas.CreditLimitReductionRequest.properties.creditLimit.description").isNotEmpty())
                 .andExpect(jsonPath("$.components.schemas.ApplicationApprovalRequest.properties.creditLimit.description").isNotEmpty())
                 .andExpect(jsonPath("$.paths['/api/loan-applications'].post.description").value(containsString("6 to 60 months")))
                 .andExpect(jsonPath("$.components.schemas.AdminApplicationResponse.properties.suggestedCreditLimit.description").isNotEmpty())

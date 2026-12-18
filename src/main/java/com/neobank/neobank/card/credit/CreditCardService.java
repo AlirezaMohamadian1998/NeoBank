@@ -384,6 +384,28 @@ public class CreditCardService {
         );
     }
 
+    // The new limit changes the ledger row, so a card payment checked against the old limit fails its version check and is retried
+    @Transactional
+    @Retryable(
+            maxRetries = 4,
+            delay = 200,
+            multiplier = 2,
+            maxDelay = 4000,
+            jitter = 50,
+            includes = ConcurrencyFailureException.class
+    )
+    public CreditCardRetrieveResponse lowerCreditLimit(String cardReference, String email, BigDecimal creditLimit) {
+        CreditAccount creditAccount = creditAccountRepository.findAndLockByCardReferenceAndCustomerEmail(cardReference, email)
+                .orElseThrow(() -> new CreditCardNotFoundException("Credit card not found"));
+
+        BigDecimal oldCreditLimit = creditAccount.getCreditLimit();
+        creditAccount.lowerCreditLimit(creditLimit);
+        auditLogService.recordChange(email, AuditEventType.CREDIT_LIMIT_CHANGED, AuditTargetType.CREDIT_CARD, cardReference,
+                oldCreditLimit, creditAccount.getCreditLimit());
+
+        return getCreditCard(cardReference, email);
+    }
+
     @Transactional
     public CreditCardRetrieveResponse updateSpendingLimits(String cardReference, String email, CardSpendingLimitsUpdateRequest request) {
         CreditCard creditCard = findOwnedCreditCard(cardReference, email);

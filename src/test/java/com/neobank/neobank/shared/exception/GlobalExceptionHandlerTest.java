@@ -56,6 +56,8 @@ import com.neobank.neobank.application.ApplicationAlreadyPendingException;
 import com.neobank.neobank.application.ApplicationNotFoundException;
 import com.neobank.neobank.application.ApplicationNotPendingException;
 import com.neobank.neobank.application.InvalidApplicationApprovalException;
+import com.neobank.neobank.creditaccount.CreditLimitBelowUsedCreditException;
+import com.neobank.neobank.creditaccount.InvalidCreditLimitReductionException;
 import com.neobank.neobank.ledger.AccountClosedException;
 import com.neobank.neobank.ledger.AccountFrozenException;
 import com.neobank.neobank.ledger.InsufficientFundsException;
@@ -128,6 +130,8 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new InvalidCreditCardRepaymentException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit card repayment"),
                 Arguments.of(new InvalidCreditLimitIncreaseException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit limit increase"),
                 Arguments.of(new CreditCardNotReplaceableException("detail"), HttpStatus.CONFLICT, "Credit card not replaceable"),
+                Arguments.of(new InvalidCreditLimitReductionException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit limit reduction"),
+                Arguments.of(new CreditLimitBelowUsedCreditException("detail"), HttpStatus.CONFLICT, "Credit limit below used credit"),
                 Arguments.of(new InvalidApplicationApprovalException("detail"), HttpStatus.BAD_REQUEST, "Invalid application approval"),
                 Arguments.of(new PayoffQuoteExpiredException("detail"), HttpStatus.CONFLICT, "Payoff quote expired"),
                 Arguments.of(new DebitCardNotFoundException("detail"), HttpStatus.NOT_FOUND, "Debit card not found"),
