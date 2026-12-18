@@ -238,6 +238,24 @@ class OpenApiIntegrationTest {
     }
 
     @Test
+    void creditAccountEndpointsAreDocumented() throws Exception {
+        String getAccount = "$.paths['/api/credit-accounts/{accountNumber}'].get";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/credit-accounts'].get.tags[0]").value("Credit Accounts"))
+                .andExpect(jsonPath("$.paths['/api/credit-accounts'].get.summary").value("List the customer's Credit Accounts"))
+                .andExpect(jsonPath("$.paths['/api/credit-accounts'].get.parameters[?(@.name == 'size')].schema.maximum").value(100))
+                .andExpect(jsonPath(getAccount + ".summary").value("Get a Credit Account"))
+                .andExpect(jsonPath(getAccount + ".responses['404']").exists())
+                .andExpect(jsonPath(getAccount + ".parameters[?(@.name == 'accountNumber')].schema.pattern").value("\\d{14}"))
+                .andExpect(jsonPath("$.components.schemas.CreditAccountResponse.properties.closedAt.description").value(containsString("left out until")))
+                .andExpect(jsonPath("$.components.schemas.CreditAccountResponse.properties.closed").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.CreditAccountResponse.properties.nextStatementDate.description").value(containsString("Left out")))
+                .andExpect(jsonPath("$.components.schemas.CreditAccountCardResponse.properties.cardReference.description").isNotEmpty());
+    }
+
+    @Test
     void creditCardEndpointsAreDocumented() throws Exception {
         String cards = "$.paths['/api/credit-cards/{cardReference}";
 

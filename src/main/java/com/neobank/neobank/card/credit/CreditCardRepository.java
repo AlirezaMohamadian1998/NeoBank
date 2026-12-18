@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -27,4 +28,8 @@ public interface CreditCardRepository extends JpaRepository<CreditCard, Long> {
     );
 
     boolean existsByCreditAccountAndStatusNotIn(CreditAccount creditAccount, Collection<CardStatus> statuses);
+
+    List<CreditCard> findAllByCreditAccountOrderByCreatedAtDescIdDesc(CreditAccount creditAccount);
+
+    List<CreditCard> findAllByCreditAccountInOrderByCreatedAtDescIdDesc(Collection<CreditAccount> creditAccounts);
 }

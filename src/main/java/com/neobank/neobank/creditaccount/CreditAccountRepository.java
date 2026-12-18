@@ -3,6 +3,8 @@ package com.neobank.neobank.creditaccount;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.LedgerAccount;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -20,6 +22,12 @@ public interface CreditAccountRepository extends JpaRepository<CreditAccount, Lo
     boolean existsByAccountNumber(String accountNumber);
 
     boolean existsByAccountNumberAndCustomer_Email(String accountNumber, String email);
+
+    @EntityGraph(attributePaths = "ledgerAccount")
+    Optional<CreditAccount> findByAccountNumberAndCustomer_Email(String accountNumber, String email);
+
+    @EntityGraph(attributePaths = "ledgerAccount")
+    Page<CreditAccount> findAllByCustomer_EmailOrderByCreatedAtDescIdDesc(String email, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<CreditAccount> findAndLockById(Long id);
