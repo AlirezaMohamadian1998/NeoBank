@@ -4,6 +4,14 @@ import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.admin.Admin;
+import com.neobank.neobank.application.Application;
+import com.neobank.neobank.application.ApplicationAlreadyPendingException;
+import com.neobank.neobank.application.ApplicationMapper;
+import com.neobank.neobank.application.ApplicationProperties;
+import com.neobank.neobank.application.ApplicationRepository;
+import com.neobank.neobank.application.LoanApplication;
+import com.neobank.neobank.application.dto.ApplicationResponse;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.audit.AuditTargetType;
@@ -42,8 +50,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -75,6 +86,10 @@ public class LoanService {
 
     private final AuditLogService auditLogService;
 
+    private final ApplicationRepository applicationRepository;
+
+    private final ApplicationProperties applicationProperties;
+
     @Transactional
     @Retryable(
             maxRetries = 4,
@@ -87,18 +102,18 @@ public class LoanService {
                     IdempotencyKeyRaceException.class
             }
     )
-    public LoanResponse applyForLoan(LoanApplicationRequest request, String customerEmail, String idempotencyKey) {
+    public ApplicationResponse submitLoanApplication(LoanApplicationRequest request, String email, String idempotencyKey) {
         IdempotencyService.requireValidKey(idempotencyKey);
 
-        // The lock must be the first query, so a parallel application's committed loan is visible to the checks below.
-        Customer customer = customerRepository.findAndLockByEmail(customerEmail)
+        // The lock must be the first query, so a parallel Application's committed row is visible to the pending check below.
+        Customer customer = customerRepository.findAndLockByEmail(email)
                 .orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
 
-        LocalDate today = LocalDate.now(clock);
+        Instant now = clock.instant();
 
         String requestHash = requestHasher.hashRequest(String.join(
                 "|",
-                "LOAN_APPLICATION",
+                "SUBMIT_LOAN_APPLICATION",
                 request.principal().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 request.termMonths().toString(),
                 request.disbursementAccountNumber(),
@@ -106,18 +121,22 @@ public class LoanService {
         ));
 
         Optional<IdempotencyRecord> existingIdempotencyRecord =
-                idempotencyService.findAndValidateRecord(idempotencyKey, customerEmail, requestHash);
+                idempotencyService.findAndValidateRecord(idempotencyKey, email, requestHash);
 
         if(existingIdempotencyRecord.isPresent()) {
-            Loan existingLoan = loanRepository
-                    .findByLoanReferenceAndCustomer_Email(existingIdempotencyRecord.get().getResultReference(), customerEmail)
+            Application existingApplication = applicationRepository
+                    .findByApplicationReferenceAndCustomer_Email(existingIdempotencyRecord.get().getResultReference(), email)
                     .orElseThrow(() -> new IdempotencyResultNotFoundException("Idempotency result not found"));
 
-            return LoanMapper.toResponse(existingLoan, today, loanProperties);
+            return ApplicationMapper.toResponse(existingApplication, now);
         }
 
-        Account disbursementAccount = findOwnedCurrentAccount(request.disbursementAccountNumber(), customerEmail);
-        Account repaymentAccount = findOwnedCurrentAccount(request.repaymentAccountNumber(), customerEmail);
+        if(applicationRepository.hasPendingApplication(customer, LoanApplication.class, now)) {
+            throw new ApplicationAlreadyPendingException("A Loan Application is already pending");
+        }
+
+        Account disbursementAccount = findOwnedCurrentAccount(request.disbursementAccountNumber(), email);
+        Account repaymentAccount = findOwnedCurrentAccount(request.repaymentAccountNumber(), email);
 
         CurrencyCode currency = disbursementAccount.getCurrency();
 
@@ -129,29 +148,68 @@ public class LoanService {
 
         ensureWithinLoanLimits(currency, request.principal(), termMonths);
 
-        if(loanRepository.countByCustomerAndLedgerAccount_Status(customer, LedgerAccountStatus.ACTIVE) >= loanProperties.maxActiveLoans()) {
-            throw new LoanLimitReachedException("A customer can have at most " + loanProperties.maxActiveLoans() + " active loans");
-        }
-
-        if(loanRepository.hasOverdueInstallment(customer, today)) {
-            throw new LoanOverdueException("A new loan cannot be taken while an installment is overdue");
-        }
-
-        Loan loan = loanRepository.save(Loan.createNew(
-                referenceGenerator.generate(),
+        LoanApplication application = applicationRepository.save(LoanApplication.createNew(
                 referenceGenerator.generate(),
                 customer,
                 disbursementAccount,
                 repaymentAccount,
                 request.principal(),
-                loanProperties.getAnnualInterestRate(currency, termMonths),
                 termMonths,
-                today
+                loanProperties.getAnnualInterestRate(currency, termMonths),
+                now,
+                applicationProperties.validity()
+        ));
+
+        idempotencyService.save(IdempotencyRecord.createNew(
+                idempotencyKey,
+                requestHash,
+                customer,
+                application.getApplicationReference()
+        ));
+
+        auditLogService.record(email, AuditEventType.APPLICATION_SUBMITTED, AuditTargetType.APPLICATION, application.getApplicationReference());
+
+        return ApplicationMapper.toResponse(application, now);
+    }
+
+    // Only what can change after submitting is checked again; a failed check declines the Application
+    // instead of failing the Admin's request, as nothing the Admin sends could fix it
+    @Transactional
+    public void approveLoanApplication(LoanApplication application, Admin admin, Instant now) {
+        String email = application.getCustomer().getEmail();
+        Account disbursementAccount = findOwnedAccountForShare(application.getDisbursementAccount().getAccountNumber(), email);
+        Account repaymentAccount = findOwnedAccountForShare(application.getRepaymentAccount().getAccountNumber(), email);
+
+        Optional<Account> unusableAccount = Stream.of(disbursementAccount, repaymentAccount)
+                .filter(account -> account.getStatus() != LedgerAccountStatus.ACTIVE)
+                .findFirst();
+
+        if(unusableAccount.isPresent()) {
+            application.decline(
+                    admin,
+                    "The account " + unusableAccount.get().getAccountNumber() + " is "
+                            + unusableAccount.get().getStatus().name().toLowerCase(Locale.ROOT) + ", so the Loan can't be paid out or repaid.",
+                    true,
+                    now
+            );
+            return;
+        }
+
+        Loan loan = loanRepository.save(Loan.createNew(
+                referenceGenerator.generate(),
+                referenceGenerator.generate(),
+                application.getCustomer(),
+                disbursementAccount,
+                repaymentAccount,
+                application.getPrincipal(),
+                application.getAnnualInterestRate(),
+                application.getTermMonths(),
+                LocalDate.ofInstant(now, clock.getZone())
         ));
 
         BankTransaction disbursementTransaction = BankTransaction.createNew(
                 loan.getPrincipal(),
-                currency,
+                disbursementAccount.getCurrency(),
                 TransactionType.LOAN_DISBURSEMENT,
                 referenceGenerator.generate(),
                 null
@@ -164,14 +222,7 @@ public class LoanService {
 
         loan.recordDisbursement(bankTransactionRepository.save(disbursementTransaction));
 
-        idempotencyService.save(IdempotencyRecord.createNew(
-                idempotencyKey,
-                requestHash,
-                customer,
-                loan.getLoanReference()
-        ));
-
-        return LoanMapper.toResponse(loan, today, loanProperties);
+        application.approve(admin, loan, now);
     }
 
     @Transactional

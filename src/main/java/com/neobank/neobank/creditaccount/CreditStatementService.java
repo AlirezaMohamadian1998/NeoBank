@@ -102,13 +102,7 @@ public class CreditStatementService {
             return;
         }
 
-        BigDecimal repaidUntilDueDate = ledgerEntryRepository.sumRepaymentsAndRefunds(
-                creditAccount.getLedgerAccount(),
-                statement.getStatementDate().atStartOfDay(ZoneOffset.UTC).toInstant(),
-                statement.getDueDate().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant()
-        );
-
-        if(repaidUntilDueDate.compareTo(statement.getMinimumPayment()) >= 0) {
+        if(getPaymentsTowardStatement(statement).compareTo(statement.getMinimumPayment()) >= 0) {
             return;
         }
 
@@ -160,6 +154,15 @@ public class CreditStatementService {
         return calculateStatementFigures(creditAccount, today.plusDays(1), today).interest();
     }
 
+    // Repayments and refunds from the statement date through the due date; later payments don't count toward this statement
+    public BigDecimal getPaymentsTowardStatement(CreditStatement statement) {
+        return ledgerEntryRepository.sumRepaymentsAndRefunds(
+                statement.getCreditAccount().getLedgerAccount(),
+                statement.getStatementDate().atStartOfDay(ZoneOffset.UTC).toInstant(),
+                statement.getDueDate().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant()
+        );
+    }
+
     private StatementFigures calculateStatementFigures(CreditAccount creditAccount, LocalDate periodEnd, LocalDate calculatedOn) {
         LedgerAccount cardLedger = creditAccount.getLedgerAccount();
 
@@ -203,8 +206,8 @@ public class CreditStatementService {
                 balance.max(BigDecimal.ZERO).multiply(BigDecimal.valueOf(ChronoUnit.DAYS.between(balanceSince, periodEnd)))
         );
 
-        boolean gracePeriodAtCycleStart = isPaidInFull(statementBeforePrevious, cardLedger);
-        boolean previousStatementSettled = isPaidInFull(previousStatement, cardLedger)
+        boolean gracePeriodAtCycleStart = isPaidInFull(statementBeforePrevious);
+        boolean previousStatementSettled = isPaidInFull(previousStatement)
                 || !previousStatement.getDueDate().isBefore(calculatedOn);
 
         BigDecimal interest = gracePeriodAtCycleStart && previousStatementSettled
@@ -247,18 +250,12 @@ public class CreditStatementService {
         return bankTransactionRepository.save(interestTransaction);
     }
 
-    private boolean isPaidInFull(CreditStatement statement, LedgerAccount cardLedger) {
+    private boolean isPaidInFull(CreditStatement statement) {
         if(statement == null || statement.getClosingBalance().signum() <= 0) {
             return true;
         }
 
-        BigDecimal repaidUntilDueDate = ledgerEntryRepository.sumRepaymentsAndRefunds(
-                cardLedger,
-                statement.getStatementDate().atStartOfDay(ZoneOffset.UTC).toInstant(),
-                statement.getDueDate().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant()
-        );
-
-        return repaidUntilDueDate.compareTo(statement.getClosingBalance()) >= 0;
+        return getPaymentsTowardStatement(statement).compareTo(statement.getClosingBalance()) >= 0;
     }
 
     private record StatementFigures(

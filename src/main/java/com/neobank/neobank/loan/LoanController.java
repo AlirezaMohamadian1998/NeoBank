@@ -90,34 +90,6 @@ public class LoanController {
         return ResponseEntity.ok(loanService.previewLoan(currency, principal, termMonths));
     }
 
-    @Operation(
-            summary = "Take a Loan",
-            description = """
-                    Lends `principal` and pays it into the disbursement Current Account at once (the Disbursement). The
-                    Loan is paid back in `termMonths` equal monthly Installments, collected from the repayment Current
-                    Account. Both accounts must be the customer's, in the same currency, which becomes the Loan's.
-
-                    - The term is ${loan.min-term-months} to ${loan.max-term-months} months; the fixed annual interest rate depends on the term and currency.
-                    - The principal must be within the bank's minimum and maximum for the currency.
-                    - A customer can have at most ${loan.max-active-loans} active Loans, and none with an Overdue Installment.
-                    """
-    )
-    @ApiResponse(responseCode = "201", description = "The Loan is disbursed.")
-    @ApiResponse(responseCode = "400", description = "Invalid body or `Idempotency-Key`, an account is a Savings Account, the accounts' "
-            + "currencies differ, or the term or principal is outside the bank's range.")
-    @ApiResponse(responseCode = "404", description = "The customer has no account with one of the numbers.")
-    @ApiResponse(responseCode = "409", description = "The customer already has the most active Loans or an Overdue Installment, an account "
-            + "is frozen or closed, or the `Idempotency-Key` was used with a different body.")
-    @PostMapping
-    public ResponseEntity<LoanResponse> applyForLoan(
-            Principal principal,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @RequestBody @Valid LoanApplicationRequest request
-    ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(loanService.applyForLoan(request, principal.getName(), idempotencyKey));
-    }
-
     @Operation(summary = "List the customer's Loans", description = "A page of the customer's Loans, active and paid off.")
     @ApiResponse(responseCode = "200", description = "A page of Loans.")
     @GetMapping

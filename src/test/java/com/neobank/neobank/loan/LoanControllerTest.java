@@ -1,10 +1,8 @@
 package com.neobank.neobank.loan;
 
-import com.neobank.neobank.auth.SecurityConfig;
 import com.neobank.neobank.loan.collection.LoanCollectionService;
 import com.neobank.neobank.loan.collection.dto.LoanRepaymentRequest;
 import com.neobank.neobank.loan.collection.dto.LoanRepaymentScope;
-import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
 import com.neobank.neobank.loan.dto.LoanRepaymentAccountChangeRequest;
 import com.neobank.neobank.loan.dto.LoanResponse;
@@ -14,18 +12,16 @@ import com.neobank.neobank.loan.payoff.dto.LoanPayoffQuoteResponse;
 import com.neobank.neobank.loan.payoff.dto.LoanPayoffRequest;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import com.neobank.neobank.auth.PasswordVersionService;
+import com.neobank.neobank.auth.SecurityConfig;
 import com.neobank.neobank.auth.SessionService;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -35,7 +31,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.stream.Stream;
 
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -89,73 +84,12 @@ class LoanControllerTest {
     private JwtDecoder jwtDecoder;
 
     @Test
-    void applyForLoanReturnsTheCreatedLoan() throws Exception {
-        LoanApplicationRequest request = new LoanApplicationRequest(
-                new BigDecimal("10000.00"),
-                12,
-                "12345678900987",
-                "12345678900988"
-        );
-
-        given(loanService.applyForLoan(request, EMAIL, IDEMPOTENCY_KEY)).willReturn(loanResponse());
-
-        mockMvc.perform(post("/api/loans")
-                        .with(user(EMAIL)).with(csrf())
-                        .header("Idempotency-Key", IDEMPOTENCY_KEY)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isCreated())
-                .andExpect(header().doesNotExist("Location"))
-                .andExpect(jsonPath("$.loanReference").value(LOAN_REFERENCE))
-                .andExpect(jsonPath("$.installments").doesNotExist());
-    }
-
-    @ParameterizedTest
-    @MethodSource("invalidApplications")
-    void applyForLoanRejectsAnInvalidRequest(LoanApplicationRequest request, String invalidField) throws Exception {
-        mockMvc.perform(post("/api/loans")
-                        .with(user(EMAIL)).with(csrf())
-                        .header("Idempotency-Key", IDEMPOTENCY_KEY)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors." + invalidField).exists());
-
-        verifyNoInteractions(loanService);
-    }
-
-    static Stream<Arguments> invalidApplications() {
-        return Stream.of(
-                Arguments.of(new LoanApplicationRequest(null, 12, "12345678900987", "12345678900988"), "principal"),
-                Arguments.of(new LoanApplicationRequest(new BigDecimal("-1.00"), 12, "12345678900987", "12345678900988"), "principal"),
-                Arguments.of(new LoanApplicationRequest(new BigDecimal("100.001"), 12, "12345678900987", "12345678900988"), "principal"),
-                Arguments.of(new LoanApplicationRequest(new BigDecimal("10000.00"), null, "12345678900987", "12345678900988"), "termMonths"),
-                Arguments.of(new LoanApplicationRequest(new BigDecimal("10000.00"), 0, "12345678900987", "12345678900988"), "termMonths"),
-                Arguments.of(new LoanApplicationRequest(new BigDecimal("10000.00"), 12, null, "12345678900988"), "disbursementAccountNumber"),
-                Arguments.of(new LoanApplicationRequest(new BigDecimal("10000.00"), 12, "1234", "12345678900988"), "disbursementAccountNumber"),
-                Arguments.of(new LoanApplicationRequest(new BigDecimal("10000.00"), 12, "12345678900987", null), "repaymentAccountNumber")
-        );
-    }
-
-    @Test
     void previewLoanRejectsAPrincipalWithMoreThanTwoDecimals() throws Exception {
         mockMvc.perform(get("/api/loans/preview")
                         .param("currency", "USD")
                         .param("principal", "12000.001")
                         .param("termMonths", "24")
                         .with(user(EMAIL)))
-                .andExpect(status().isBadRequest());
-
-        verifyNoInteractions(loanService);
-    }
-
-    @Test
-    void applyForLoanNeedsAnIdempotencyKey() throws Exception {
-        mockMvc.perform(post("/api/loans")
-                        .with(user(EMAIL)).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new LoanApplicationRequest(
-                                new BigDecimal("10000.00"), 12, "12345678900987", "12345678900988"))))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(loanService);
@@ -262,6 +196,8 @@ class LoanControllerTest {
                         new BigDecimal("0.00"),
                         new BigDecimal("0.00"),
                         LoanInstallmentStatus.SCHEDULED,
+                        null,
+                        null,
                         null
                 ))));
 

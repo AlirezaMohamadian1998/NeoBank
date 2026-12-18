@@ -3,6 +3,8 @@ package com.neobank.neobank.transaction;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.application.ApplicationRepository;
+import com.neobank.neobank.application.ApplicationService;
 import com.neobank.neobank.audit.AuditEventRepository;
 import com.neobank.neobank.card.CardRepository;
 import com.neobank.neobank.card.debit.DebitCardRepository;
@@ -23,6 +25,8 @@ import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.loan.LoanRepository;
+import com.neobank.neobank.loan.LoanService;
+import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.savings.InterestPeriodRepository;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +40,12 @@ public abstract class TransactionIntegrationTestSupport {
     protected static final String IDEMPOTENCY_KEY = "11111111111111111111111111111111";
 
     @Autowired
+    private LoanService loanService;
+
+    @Autowired
+    private ApplicationService applicationService;
+
+    @Autowired
     protected BankTransactionRepository bankTransactionRepository;
 
     @Autowired
@@ -43,6 +53,9 @@ public abstract class TransactionIntegrationTestSupport {
 
     @Autowired
     protected CustomerRepository customerRepository;
+
+    @Autowired
+    protected ApplicationRepository applicationRepository;
 
     @Autowired
     protected AuditEventRepository auditEventRepository;
@@ -99,6 +112,7 @@ public abstract class TransactionIntegrationTestSupport {
 
     @BeforeEach
     protected void setUpTransactionIntegrationFixture() {
+        applicationRepository.deleteAll();
         auditEventRepository.deleteAll();
         idempotencyRecordRepository.deleteAll();
         creditStatementRepository.deleteAll();
@@ -166,6 +180,13 @@ public abstract class TransactionIntegrationTestSupport {
         ));
 
         FxClearingAccountFixtures.createFxClearingAccounts(internalAccountRepository);
+    }
+
+    // Applies for the Loan and has an Admin approve it, the only way a customer gets one
+    protected String takeLoan(LoanApplicationRequest request, String idempotencyKey) {
+        String applicationReference = loanService.submitLoanApplication(request, customer.getEmail(), idempotencyKey).applicationReference();
+
+        return applicationService.approveApplication("admin:admin@neobank.test", applicationReference, null).application().loan().loanReference();
     }
 
     protected void creditAndSave(Account account, BigDecimal amount) {

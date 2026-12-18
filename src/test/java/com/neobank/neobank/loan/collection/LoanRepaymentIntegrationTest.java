@@ -83,11 +83,7 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
 
         mutableClock.setInstant(Instant.parse("2026-01-15T10:00:00Z"));
 
-        loanReference = loanService.applyForLoan(
-                new LoanApplicationRequest(new BigDecimal("20000.00"), 6, account.getAccountNumber(), repaymentAccount.getAccountNumber()),
-                customer.getEmail(),
-                "9".repeat(32)
-        ).loanReference();
+        loanReference = takeLoan(new LoanApplicationRequest(new BigDecimal("20000.00"), 6, account.getAccountNumber(), repaymentAccount.getAccountNumber()), "9".repeat(32));
     }
 
     @AfterEach
@@ -162,7 +158,10 @@ class LoanRepaymentIntegrationTest extends TransactionApiIntegrationTestSupport 
                         .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].repaymentTransactionReference").value(repaymentReference))
-                .andExpect(jsonPath("$.content[1].repaymentTransactionReference").isEmpty());
+                .andExpect(jsonPath("$.content[0].paidOn").value("2026-02-15"))
+                .andExpect(jsonPath("$.content[0].daysLate").value(0))
+                .andExpect(jsonPath("$.content[1].repaymentTransactionReference").isEmpty())
+                .andExpect(jsonPath("$.content[1].paidOn").doesNotExist());
 
         mockMvc.perform(get("/api/transactions/{transactionReference}", repaymentReference)
                         .with(user(customer.getEmail())))

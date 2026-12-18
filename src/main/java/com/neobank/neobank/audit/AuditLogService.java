@@ -88,6 +88,26 @@ public class AuditLogService {
         );
     }
 
+    // An Admin's decision about a customer's record; details holds what was decided, such as a decline reason
+    @Transactional
+    public void recordAdminAction(
+            String adminPrincipalName,
+            Customer subjectCustomer,
+            AuditEventType eventType,
+            AuditTargetType targetType,
+            String targetReference,
+            @Nullable Object details
+    ) {
+        save(
+                adminPrincipalName,
+                eventType,
+                targetType,
+                targetReference,
+                details == null ? null : objectMapper.writeValueAsString(details),
+                subjectCustomer
+        );
+    }
+
     // Only the Customer's own actions: what Admins do or view never shows here
     @Transactional(readOnly = true)
     public Page<AuditEventResponse> getCustomerEvents(String email, Pageable pageable) {
@@ -169,6 +189,7 @@ public class AuditLogService {
         Optional<HttpServletRequest> request = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
                 ? Optional.of(attributes.getRequest())
                 : Optional.empty();
+
         // shortcut: getRemoteAddr is the proxy's address behind a load balancer, like the IP rate limit.
         // Read X-Forwarded-For from a trusted proxy once there is one
         String ip = request.map(HttpServletRequest::getRemoteAddr).orElse(null);

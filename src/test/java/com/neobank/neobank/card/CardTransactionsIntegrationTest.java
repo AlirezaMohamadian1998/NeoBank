@@ -1,6 +1,6 @@
 package com.neobank.neobank.card;
 
-import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
+import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.card.support.TestCardLimits;
@@ -64,7 +64,7 @@ class CardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         purchase(CARD_REFERENCE, "30.00", "c".repeat(32), 3);
         refund(refundedPurchaseReference, "d".repeat(32), 4);
 
-        CreditCardIssueResponse creditCard = issueAndActivateCreditCard(5);
+        CreditCardRetrieveResponse creditCard = issueAndActivateCreditCard(5);
         purchase(creditCard.cardReference(), "20.00", "e".repeat(32), 6);
         repay(creditCard.cardReference(), "20.00", "f".repeat(32), 7);
 
@@ -89,7 +89,7 @@ class CardTransactionsIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void creditCardListsPurchasesAndRefundsButNotRepayments() throws Exception {
-        CreditCardIssueResponse creditCard = issueAndActivateCreditCard(1);
+        CreditCardRetrieveResponse creditCard = issueAndActivateCreditCard(1);
 
         String refundedPurchaseReference = purchase(creditCard.cardReference(), "200.00", "a".repeat(32), 2);
         refund(refundedPurchaseReference, "b".repeat(32), 3);
@@ -173,7 +173,7 @@ class CardTransactionsIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(status().isCreated());
     }
 
-    private CreditCardIssueResponse issueAndActivateCreditCard(int hoursAfterStart) throws Exception {
+    private CreditCardRetrieveResponse issueAndActivateCreditCard(int hoursAfterStart) throws Exception {
         mutableClock.setInstant(hoursAfterStart(hoursAfterStart));
 
         return issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));

@@ -1,6 +1,6 @@
 package com.neobank.neobank.audit;
 
-import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
+import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.limit.CardSpendingLimits;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsUpdateRequest;
@@ -88,7 +88,7 @@ class AccountAndCardAuditIntegrationTest extends CardIntegrationTestSupport {
 
     @Test
     void creditCardChangesAreRecordedAgainstTheCreditCard() throws Exception {
-        CreditCardIssueResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "3".repeat(32));
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "3".repeat(32));
 
         mockMvc.perform(put("/api/credit-cards/{cardReference}/spending-limits", issued.cardReference())
                         .with(user(customer.getEmail())).with(csrf())
@@ -107,8 +107,11 @@ class AccountAndCardAuditIntegrationTest extends CardIntegrationTestSupport {
         assertDetails(events.getFirst(), "{\"from\": \"INACTIVE\", \"to\": \"ACTIVE\"}");
     }
 
+    // The card fixture applies for its card and approves it, which this test isn't about
     private List<AuditEvent> events() {
-        return auditEventRepository.findAll(Sort.by("id"));
+        return auditEventRepository.findAll(Sort.by("id")).stream()
+                .filter(event -> event.getTargetType() != AuditTargetType.APPLICATION)
+                .toList();
     }
 
     private void assertDetails(AuditEvent event, String expectedJson) {

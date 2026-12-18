@@ -1,9 +1,8 @@
 package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.account.Account;
-import com.neobank.neobank.card.credit.dto.CreditCardClosingResponse;
+import com.neobank.neobank.card.credit.dto.CreditAccountClosingResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardCurrencyTermsResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRepaymentResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
@@ -20,23 +19,11 @@ import com.neobank.neobank.transaction.LedgerEntry;
 import lombok.experimental.UtilityClass;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Arrays;
 
 @UtilityClass
 public class CreditCardMapper {
-    public static CreditCardIssueResponse toIssueResponse(CreditCard creditCard) {
-        CreditAccount creditAccount = creditCard.getCreditAccount();
-
-        return new CreditCardIssueResponse(
-                creditCard.getCardReference(),
-                creditCard.getExpirationYearMonth(),
-                creditCard.getLastFourDigits(),
-                creditAccount.getAccountNumber(),
-                creditAccount.getCreditLimit(),
-                creditAccount.getCurrency()
-        );
-    }
-
     public static CreditCardTermsResponse toTermsResponse(CreditAccountProperties properties) {
         return new CreditCardTermsResponse(
                 properties.minimumPaymentPercent(),
@@ -78,7 +65,7 @@ public class CreditCardMapper {
         );
     }
 
-    public static CreditStatementResponse toStatementResponse(CreditStatement statement) {
+    public static CreditStatementResponse toStatementResponse(CreditStatement statement, BigDecimal paymentsTowardStatement, LocalDate today) {
         return new CreditStatementResponse(
                 statement.getStatementReference(),
                 statement.getPeriodStart(),
@@ -90,7 +77,9 @@ public class CreditCardMapper {
                 statement.getInterestCharged(),
                 statement.getMinimumPayment(),
                 statement.getLateFeeCharged(),
-                statement.getCreditAccount().getCurrency()
+                statement.getCreditAccount().getCurrency(),
+                paymentsTowardStatement,
+                statement.getPaymentOutcome(paymentsTowardStatement, today)
         );
     }
 
@@ -116,12 +105,12 @@ public class CreditCardMapper {
         );
     }
 
-    public static CreditCardClosingResponse toClosingResponse(
+    public static CreditAccountClosingResponse toClosingResponse(
             CreditCard creditCard,
             Account payoffAccount,
             CreditStatement closingStatement
     ) {
-        return new CreditCardClosingResponse(
+        return new CreditAccountClosingResponse(
                 creditCard.getCardReference(),
                 creditCard.getCreditAccount().getAccountNumber(),
                 payoffAccount.getAccountNumber(),

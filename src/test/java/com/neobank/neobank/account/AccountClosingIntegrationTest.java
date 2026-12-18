@@ -19,6 +19,7 @@ import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.support.TestFixtures;
 import com.neobank.neobank.transaction.TransactionType;
 import com.jayway.jsonpath.JsonPath;
+import com.neobank.neobank.application.LoanApplication;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -342,6 +343,34 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void accountUsedByAPendingLoanApplicationCannotCloseUntilItIsCancelled() throws Exception {
+        mutableClock.setInstant(Instant.parse("2026-04-15T10:00:00Z"));
+        LoanApplication application = applicationRepository.save(loanApplicationRepaidFrom(account));
+
+        close(account, payoutAccount.getAccountNumber(), null, "1".repeat(32), customer.getEmail())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Account cannot be closed"))
+                .andExpect(jsonPath("$.detail").value(containsString(application.getApplicationReference())));
+
+        mockMvc.perform(post("/api/applications/{reference}/cancel", application.getApplicationReference())
+                        .with(user(customer.getEmail())).with(csrf()))
+                .andExpect(status().isOk());
+
+        close(account, payoutAccount.getAccountNumber(), null, "1".repeat(32), customer.getEmail())
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void anExpiredLoanApplicationDoesNotStopTheClosing() throws Exception {
+        mutableClock.setInstant(Instant.parse("2026-04-15T10:00:00Z"));
+        applicationRepository.save(loanApplicationRepaidFrom(account));
+        mutableClock.setInstant(Instant.parse("2026-05-15T10:00:00Z"));
+
+        close(account, payoutAccount.getAccountNumber(), null, "1".repeat(32), customer.getEmail())
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void accountThatOnlyPaidOutALoanOrRepaidOneThatIsPaidOffCanClose() throws Exception {
         loanRepository.save(Loan.createNew(
                 "a".repeat(32),
@@ -621,6 +650,20 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
     private void credit(Account target, String amount) {
         target.getLedgerAccount().credit(new BigDecimal(amount));
         ledgerAccountRepository.save(target.getLedgerAccount());
+    }
+
+    private LoanApplication loanApplicationRepaidFrom(Account repaymentAccount) {
+        return LoanApplication.createNew(
+                "e".repeat(32),
+                customer,
+                payoutAccount,
+                repaymentAccount,
+                new BigDecimal("20000.00"),
+                12,
+                new BigDecimal("0.4499"),
+                mutableClock.instant(),
+                Duration.ofDays(30)
+        );
     }
 
     private LedgerAccountStatus statusOf(Account target) {

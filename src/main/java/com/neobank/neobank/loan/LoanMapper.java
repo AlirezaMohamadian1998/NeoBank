@@ -23,7 +23,6 @@ public class LoanMapper {
         return new LoanTermsResponse(
                 properties.minTermMonths(),
                 properties.maxTermMonths(),
-                properties.maxActiveLoans(),
                 properties.lateFeeGraceDays(),
                 properties.penaltyInterestMargin(),
                 Arrays.stream(CurrencyCode.values())
@@ -129,7 +128,9 @@ public class LoanMapper {
                 lateFee,
                 penaltyInterest,
                 installment.getStatus(today),
-                installment.getRepaymentTransaction() == null ? null : installment.getRepaymentTransaction().getReference()
+                installment.getRepaymentTransaction() == null ? null : installment.getRepaymentTransaction().getReference(),
+                installment.getPaidOn(),
+                installment.getDaysLate(today)
         );
     }
 }

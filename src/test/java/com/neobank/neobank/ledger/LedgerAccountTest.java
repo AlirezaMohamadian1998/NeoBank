@@ -890,4 +890,55 @@ class LedgerAccountTest {
                 .isInstanceOf(AccountClosedException.class)
                 .hasMessage("Account is closed");
     }
+
+    @Test
+    void theMaximumBalanceCanBeChangedAndFreesUpWhatCanBeSpent() {
+        LedgerAccount creditLedger = boundedAssetAccount();
+        creditLedger.debit(new BigDecimal("800.00"));
+
+        creditLedger.changeMaxBalance(new BigDecimal("1500.5"));
+
+        assertThat(creditLedger.getMaxBalance()).isEqualByComparingTo("1500.50");
+        assertThat(creditLedger.getMaxBalance().scale()).isEqualTo(2);
+        assertThat(creditLedger.getAvailableToSpend()).contains(new BigDecimal("700.50"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            ", Maximum balance must be greater than zero",
+            "0, Maximum balance must be greater than zero",
+            "10.001, Maximum balance must not have more than 2 decimal places"
+    })
+    void changingTheMaximumBalanceRejectsInvalidValues(BigDecimal newMaxBalance, String message) {
+        LedgerAccount creditLedger = boundedAssetAccount();
+
+        assertThatThrownBy(() -> creditLedger.changeMaxBalance(newMaxBalance))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(message);
+    }
+
+    @Test
+    void anAccountWithoutAMaximumBalanceCannotGetOne() {
+        assertThatThrownBy(() -> ledgerAccount.changeMaxBalance(new BigDecimal("100.00")))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void aClosedAccountsMaximumBalanceCannotBeChanged() {
+        LedgerAccount creditLedger = boundedAssetAccount();
+        creditLedger.close();
+
+        assertThatThrownBy(() -> creditLedger.changeMaxBalance(new BigDecimal("2000.00")))
+                .isInstanceOf(AccountClosedException.class);
+    }
+
+    private LedgerAccount boundedAssetAccount() {
+        return LedgerAccount.createNew(
+                "33333333333333333333333333333333",
+                LedgerAccountType.ASSET,
+                CurrencyCode.TRY,
+                null,
+                new BigDecimal("1000.00")
+        );
+    }
 }

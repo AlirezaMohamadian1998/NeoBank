@@ -134,6 +134,31 @@ public class CreditAccount extends BaseEntity {
         this.payoffAccount = payoffAccount;
     }
 
+    public void changeCreditLimit(BigDecimal newCreditLimit) {
+        ensureOpen();
+        ledgerAccount.changeMaxBalance(newCreditLimit);
+    }
+
+    public void lowerCreditLimit(BigDecimal newCreditLimit) {
+        ensureOpen();
+
+        if(newCreditLimit.compareTo(getCreditLimit()) >= 0) {
+            throw new InvalidCreditLimitReductionException(
+                    "The credit limit must be below the current limit of " + getCreditLimit().toPlainString()
+            );
+        }
+
+        BigDecimal usedCredit = ledgerAccount.getBalance().add(ledgerAccount.getHeldAmount());
+
+        if(newCreditLimit.compareTo(usedCredit) < 0) {
+            throw new CreditLimitBelowUsedCreditException(
+                    "The credit limit can't be below the " + usedCredit.toPlainString() + " owed and on hold"
+            );
+        }
+
+        ledgerAccount.changeMaxBalance(newCreditLimit);
+    }
+
     public boolean isClosed() {
         return ledgerAccount.getStatus() == LedgerAccountStatus.CLOSED;
     }

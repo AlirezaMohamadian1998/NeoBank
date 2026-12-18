@@ -212,8 +212,10 @@ class AdminCustomerIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.page.totalElements").value(0));
     }
 
+    // The card fixture applies for its card and approves it, which this test isn't about
     private List<AdminAuditEvent> adminEvents() {
         return auditEventRepository.findAll(Sort.by("id")).stream()
+                .filter(event -> event.getTargetType() != AuditTargetType.APPLICATION)
                 .filter(AdminAuditEvent.class::isInstance)
                 .map(AdminAuditEvent.class::cast)
                 .toList();

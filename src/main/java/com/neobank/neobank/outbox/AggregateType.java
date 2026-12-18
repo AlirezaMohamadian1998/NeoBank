@@ -10,7 +10,8 @@ public enum AggregateType {
     INTERNAL_ACCOUNT("neobank.internal-account", 3),
     TRANSFER("neobank.transfer", 1),
     LOAN("neobank.loan", 1),
-    CUSTOMER("neobank.customer", 1);
+    CUSTOMER("neobank.customer", 1),
+    APPLICATION("neobank.application", 1);
 
     private final String topic;
 

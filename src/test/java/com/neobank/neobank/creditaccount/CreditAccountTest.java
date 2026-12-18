@@ -13,6 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -318,6 +319,60 @@ class CreditAccountTest {
         creditAccount.advanceStatementDate();
 
         assertThat(creditAccount.getNextStatementDate()).isEqualTo(LocalDate.of(2026, 4, 28));
+    }
+
+    @Test
+    void theCreditLimitCanBeLoweredDownToWhatIsOwedAndOnHold() {
+        CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
+        creditAccount.getLedgerAccount().debit(new BigDecimal("300.00"));
+        creditAccount.getLedgerAccount().hold(new BigDecimal("200.00"));
+
+        creditAccount.lowerCreditLimit(new BigDecimal("500.00"));
+
+        assertThat(creditAccount.getCreditLimit()).isEqualByComparingTo("500.00");
+        assertThat(creditAccount.getAvailableCredit()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void theCreditLimitCannotBeLoweredBelowWhatIsOwedAndOnHold() {
+        CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
+        creditAccount.getLedgerAccount().debit(new BigDecimal("300.00"));
+        creditAccount.getLedgerAccount().hold(new BigDecimal("200.00"));
+
+        assertThatThrownBy(() -> creditAccount.lowerCreditLimit(new BigDecimal("499.99")))
+                .isInstanceOf(CreditLimitBelowUsedCreditException.class)
+                .hasMessage("The credit limit can't be below the 500.00 owed and on hold");
+        assertThat(creditAccount.getCreditLimit()).isEqualByComparingTo("1000.00");
+    }
+
+    @Test
+    void aCreditBalanceLetsTheLimitGoBelowWhatIsOnHold() {
+        CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
+        creditAccount.getLedgerAccount().credit(new BigDecimal("100.00"));
+        creditAccount.getLedgerAccount().hold(new BigDecimal("150.00"));
+
+        creditAccount.lowerCreditLimit(new BigDecimal("50.00"));
+
+        assertThat(creditAccount.getAvailableCredit()).isEqualByComparingTo("0.00");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1000.00", "1000.01"})
+    void loweringNeedsALimitBelowTheCurrentOne(String creditLimit) {
+        CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
+
+        assertThatThrownBy(() -> creditAccount.lowerCreditLimit(new BigDecimal(creditLimit)))
+                .isInstanceOf(InvalidCreditLimitReductionException.class)
+                .hasMessage("The credit limit must be below the current limit of 1000.00");
+    }
+
+    @Test
+    void aClosedCreditAccountsLimitCannotBeLowered() {
+        CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
+        creditAccount.close(payoffAccount());
+
+        assertThatThrownBy(() -> creditAccount.lowerCreditLimit(new BigDecimal("500.00")))
+                .isInstanceOf(CreditAccountClosedException.class);
     }
 
     private static Stream<Arguments> invalidAnnualInterestRates() {

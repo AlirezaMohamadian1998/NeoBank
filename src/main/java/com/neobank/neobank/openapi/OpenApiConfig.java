@@ -60,7 +60,8 @@ import java.util.List;
                 @Tag(name = "Debit Cards", description = "Issue debit cards on a Current Account, change their status and spending limits."),
                 @Tag(name = "Credit Cards", description = "Credit cards and their credit account: repayments, payouts, payoff quotes, closing, transactions and statements."),
                 @Tag(name = "Card Payments", description = "Purchases with a card, Authorizations a merchant captures or releases, and refunds to the cardholder."),
-                @Tag(name = "Loans", description = "Apply for a Loan, follow its Installments, repay, and pay it off."),
+                @Tag(name = "Loans", description = "The customer's Loans: follow their Installments, repay, and pay them off. Apply for one under Applications."),
+                @Tag(name = "Applications", description = "Apply for a Loan, a credit card or a higher Credit Limit, and follow the Applications an Admin decides."),
                 @Tag(name = "Savings", description = "The Interest Rate Schedules that Savings Accounts earn."),
                 @Tag(name = "FX", description = "Lock an exchange rate for a short time, to use in a cross-currency deposit, withdrawal, transfer, repayment, payout or closing."),
                 @Tag(name = "Transactions", description = "Transaction history across the customer's accounts, and the detail of one transaction.")

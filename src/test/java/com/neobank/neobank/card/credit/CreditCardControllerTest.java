@@ -2,20 +2,19 @@ package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.auth.SecurityConfig;
 import com.neobank.neobank.card.CardStatus;
-import com.neobank.neobank.card.credit.dto.CreditCardClosingRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardClosingResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
+import com.neobank.neobank.card.credit.dto.CreditAccountClosingRequest;
+import com.neobank.neobank.card.credit.dto.CreditAccountClosingResponse;
+import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRepaymentRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardRepaymentResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTransactionFilter;
 import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.credit.dto.PayoffQuoteResponse;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsResponse;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsUpdateRequest;
+import com.neobank.neobank.creditaccount.StatementPaymentOutcome;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.EntryDirection;
 import com.neobank.neobank.transaction.TransactionType;
@@ -81,7 +80,7 @@ class CreditCardControllerTest {
     private CreditCardBalanceService creditCardBalanceService;
 
     @MockitoBean
-    private CreditCardClosingService creditCardClosingService;
+    private CreditAccountClosingService creditAccountClosingService;
 
     @MockitoBean
     private PasswordVersionService passwordVersionService;
@@ -93,51 +92,6 @@ class CreditCardControllerTest {
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
-
-    @Test
-    void issueCreditCardReturnsCreatedCard() throws Exception {
-        CreditCardIssueRequest request = new CreditCardIssueRequest(CurrencyCode.USD);
-
-        given(creditCardService.issueCreditCard(EMAIL, request, IDEMPOTENCY_KEY))
-                .willReturn(new CreditCardIssueResponse(
-                        CARD_REFERENCE,
-                        YearMonth.of(2031, 9),
-                        "5678",
-                        "55".repeat(7),
-                        new BigDecimal("5000.00"),
-                        CurrencyCode.USD
-                ));
-
-        authenticatedPost(objectMapper.writeValueAsString(request), "/api/credit-cards")
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.cardReference").value(CARD_REFERENCE))
-                .andExpect(jsonPath("$.lastFourDigits").value("5678"))
-                .andExpect(jsonPath("$.creditAccountNumber").value("55".repeat(7)))
-                .andExpect(jsonPath("$.creditLimit").value(5000.00))
-                .andExpect(jsonPath("$.currency").value("USD"));
-
-        verify(creditCardService).issueCreditCard(EMAIL, request, IDEMPOTENCY_KEY);
-    }
-
-    @Test
-    void issueCreditCardReturnsValidationProblemWhenCurrencyIsMissing() throws Exception {
-        authenticatedPost("{}", "/api/credit-cards")
-                .andExpect(status().isBadRequest())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
-
-        verifyNoInteractions(creditCardService);
-    }
-
-    @Test
-    void issueCreditCardReturnsUnauthorizedWithoutAuthentication() throws Exception {
-        mockMvc.perform(post("/api/credit-cards")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new CreditCardIssueRequest(CurrencyCode.USD)))
-                        .header("Idempotency-Key", IDEMPOTENCY_KEY).with(csrf()))
-                .andExpect(status().isUnauthorized());
-
-        verifyNoInteractions(creditCardService);
-    }
 
     @Test
     void getCreditCardReturnsCardWithCreditFigures() throws Exception {
@@ -286,7 +240,7 @@ class CreditCardControllerTest {
 
     @Test
     void quotePayoffReturnsCreatedQuote() throws Exception {
-        given(creditCardClosingService.quotePayoff(CARD_REFERENCE, EMAIL))
+        given(creditAccountClosingService.quotePayoff(CARD_REFERENCE, EMAIL))
                 .willReturn(new PayoffQuoteResponse(
                         "3f2b8c1e-7a4d-4e9b-9c2f-1d5e6a7b8c9d",
                         CARD_REFERENCE,
@@ -308,10 +262,10 @@ class CreditCardControllerTest {
 
     @Test
     void closeReturnsTheClosing() throws Exception {
-        CreditCardClosingRequest request = new CreditCardClosingRequest(QUOTE_ID, "12345678900987", null);
+        CreditAccountClosingRequest request = new CreditAccountClosingRequest(QUOTE_ID, "12345678900987", null);
 
-        given(creditCardClosingService.close(CARD_REFERENCE, request, IDEMPOTENCY_KEY, EMAIL))
-                .willReturn(new CreditCardClosingResponse(
+        given(creditAccountClosingService.close(CARD_REFERENCE, request, IDEMPOTENCY_KEY, EMAIL))
+                .willReturn(new CreditAccountClosingResponse(
                         CARD_REFERENCE,
                         "55".repeat(7),
                         "12345678900987",
@@ -334,7 +288,7 @@ class CreditCardControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
 
-        verifyNoInteractions(creditCardClosingService);
+        verifyNoInteractions(creditAccountClosingService);
     }
 
     @Test
@@ -479,7 +433,9 @@ class CreditCardControllerTest {
                 new BigDecimal("10.27"),
                 new BigDecimal("25.00"),
                 new BigDecimal("25.00"),
-                CurrencyCode.USD
+                CurrencyCode.USD,
+                new BigDecimal("0.00"),
+                StatementPaymentOutcome.OPEN
         );
     }
 

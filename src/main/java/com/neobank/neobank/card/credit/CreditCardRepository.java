@@ -1,6 +1,7 @@
 package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.card.CardStatus;
+import com.neobank.neobank.creditaccount.CreditAccount;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -24,4 +25,6 @@ public interface CreditCardRepository extends JpaRepository<CreditCard, Long> {
             Collection<CardStatus> statuses,
             Pageable pageable
     );
+
+    boolean existsByCreditAccountAndStatusNotIn(CreditAccount creditAccount, Collection<CardStatus> statuses);
 }

@@ -69,11 +69,7 @@ class TransactionDetailLoanIntegrationTest extends TransactionApiIntegrationTest
         today("2026-01-15T10:00:00Z");
 
         // 10,000 USD over 12 months at 9.99%: installments of 879.11, the first due 2026-02-15.
-        loanReference = loanService.applyForLoan(
-                new LoanApplicationRequest(new BigDecimal("10000.00"), 12, usdAccount.getAccountNumber(), usdAccount.getAccountNumber()),
-                customer.getEmail(),
-                "9".repeat(32)
-        ).loanReference();
+        loanReference = takeLoan(new LoanApplicationRequest(new BigDecimal("10000.00"), 12, usdAccount.getAccountNumber(), usdAccount.getAccountNumber()), "9".repeat(32));
     }
 
     @AfterEach

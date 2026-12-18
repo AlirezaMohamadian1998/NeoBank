@@ -12,9 +12,11 @@ import com.neobank.neobank.card.CardNotFoundException;
 import com.neobank.neobank.card.InvalidCardStatusTransitionException;
 import com.neobank.neobank.card.UnsupportedCardStatusException;
 import com.neobank.neobank.card.credit.CreditCardNotFoundException;
-import com.neobank.neobank.card.credit.InvalidCreditCardClosingException;
+import com.neobank.neobank.card.credit.CreditCardNotReplaceableException;
+import com.neobank.neobank.card.credit.InvalidCreditAccountClosingException;
 import com.neobank.neobank.card.credit.InvalidCreditCardPayoutException;
 import com.neobank.neobank.card.credit.InvalidCreditCardRepaymentException;
+import com.neobank.neobank.card.credit.InvalidCreditLimitIncreaseException;
 import com.neobank.neobank.card.credit.PayoffQuoteExpiredException;
 import com.neobank.neobank.card.debit.DebitCardNotFoundException;
 import com.neobank.neobank.card.limit.CardDailySpendRaceException;
@@ -50,16 +52,20 @@ import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
 import com.neobank.neobank.account.AccountNotClosableException;
 import com.neobank.neobank.account.InvalidAccountClosingException;
+import com.neobank.neobank.application.ApplicationAlreadyPendingException;
+import com.neobank.neobank.application.ApplicationNotFoundException;
+import com.neobank.neobank.application.ApplicationNotPendingException;
+import com.neobank.neobank.application.InvalidApplicationApprovalException;
+import com.neobank.neobank.creditaccount.CreditLimitBelowUsedCreditException;
+import com.neobank.neobank.creditaccount.InvalidCreditLimitReductionException;
 import com.neobank.neobank.ledger.AccountClosedException;
 import com.neobank.neobank.ledger.AccountFrozenException;
 import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.InvalidAccountStatusTransitionException;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.loan.InvalidLoanApplicationException;
-import com.neobank.neobank.loan.LoanLimitReachedException;
 import com.neobank.neobank.loan.LoanNotFoundException;
 import com.neobank.neobank.loan.InvalidRepaymentAccountException;
-import com.neobank.neobank.loan.LoanOverdueException;
 import com.neobank.neobank.loan.LoanPaidOffException;
 import com.neobank.neobank.loan.collection.NothingToRepayException;
 import com.neobank.neobank.loan.payoff.LoanPayoffQuoteExpiredException;
@@ -119,9 +125,14 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new InvalidCardStatusTransitionException("detail"), HttpStatus.CONFLICT, "Invalid card status transition"),
                 Arguments.of(new UnsupportedCardStatusException("detail"), HttpStatus.BAD_REQUEST, "Unsupported card status"),
                 Arguments.of(new CreditCardNotFoundException("detail"), HttpStatus.NOT_FOUND, "Credit card not found"),
-                Arguments.of(new InvalidCreditCardClosingException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit card closing"),
+                Arguments.of(new InvalidCreditAccountClosingException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit card closing"),
                 Arguments.of(new InvalidCreditCardPayoutException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit card payout"),
                 Arguments.of(new InvalidCreditCardRepaymentException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit card repayment"),
+                Arguments.of(new InvalidCreditLimitIncreaseException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit limit increase"),
+                Arguments.of(new CreditCardNotReplaceableException("detail"), HttpStatus.CONFLICT, "Credit card not replaceable"),
+                Arguments.of(new InvalidCreditLimitReductionException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit limit reduction"),
+                Arguments.of(new CreditLimitBelowUsedCreditException("detail"), HttpStatus.CONFLICT, "Credit limit below used credit"),
+                Arguments.of(new InvalidApplicationApprovalException("detail"), HttpStatus.BAD_REQUEST, "Invalid application approval"),
                 Arguments.of(new PayoffQuoteExpiredException("detail"), HttpStatus.CONFLICT, "Payoff quote expired"),
                 Arguments.of(new DebitCardNotFoundException("detail"), HttpStatus.NOT_FOUND, "Debit card not found"),
                 Arguments.of(new CardLimitExceededException("detail"), HttpStatus.CONFLICT, "Card limit exceeded"),
@@ -153,10 +164,11 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new IdempotencyConflictException("detail"), HttpStatus.CONFLICT, "Idempotency Conflict"),
                 Arguments.of(new IdempotencyResultNotFoundException("detail"), HttpStatus.INTERNAL_SERVER_ERROR, "Idempotency result not found"),
                 Arguments.of(new InvalidIdempotencyKeyException("detail"), HttpStatus.BAD_REQUEST, "Invalid idempotency key"),
+                Arguments.of(new ApplicationNotPendingException("detail"), HttpStatus.CONFLICT, "Application not pending"),
+                Arguments.of(new ApplicationNotFoundException("detail"), HttpStatus.NOT_FOUND, "Application not found"),
+                Arguments.of(new ApplicationAlreadyPendingException("detail"), HttpStatus.CONFLICT, "Application already pending"),
                 Arguments.of(new LoanNotFoundException("detail"), HttpStatus.NOT_FOUND, "Loan not found"),
                 Arguments.of(new InvalidLoanApplicationException("detail"), HttpStatus.BAD_REQUEST, "Invalid loan application"),
-                Arguments.of(new LoanLimitReachedException("detail"), HttpStatus.CONFLICT, "Loan limit reached"),
-                Arguments.of(new LoanOverdueException("detail"), HttpStatus.CONFLICT, "Loan overdue"),
                 Arguments.of(new LoanPaidOffException("detail"), HttpStatus.CONFLICT, "Loan paid off"),
                 Arguments.of(new LoanPayoffQuoteExpiredException("detail"), HttpStatus.CONFLICT, "Payoff quote expired"),
                 Arguments.of(new NothingToRepayException("detail"), HttpStatus.CONFLICT, "Nothing to repay"),

@@ -1,0 +1,45 @@
+# Known limitations
+
+- Apart from deciding Applications, Admins can only read. They can't change anything else for a customer through the API.
+- There is no automatic credit policy, such as a maximum number of loans or a score: an Admin decides every Application (see [ADR 0014](adr/0014-admins-decide-applications-without-credit-policy-checks.md)). An Application can't be edited or counter-offered; the customer cancels it and applies again.
+- A Statement Payment Outcome is worked out from the ledger when it's read, not stored, so statements can't be filtered by it.
+- Debit cards can't be replaced; a new one is issued instead.
+- An Admin's password can only be changed by editing configuration and redeploying, and a forgotten one can't be reset by email.
+- There are no Admin roles: every Admin can see everything.
+- Every Admin view is its own Audit Log row; nothing groups an Admin's views yet.
+- Only purchases paid to a merchant account inside NeoBank can be refunded through the API. In real card networks, refunds of purchases at outside merchants reach the issuing bank through the network (for example Visa or Mastercard), not from the merchant; that path is not simulated.
+- Refunds are full refunds only.
+- An authorization is captured once, at most for the authorized amount. Incremental authorizations and several partial captures aren't supported.
+- Payments to merchants outside NeoBank are captured at once, because there is no card network to capture them later.
+- A cross-currency payment keeps the rates of its authorization, even if it is captured days later.
+- Authorizations made before the hold period was changed keep their original `expiresAt`.
+- Bearer tokens can't be revoked or refreshed; they are valid until they expire after 15 minutes.
+- Anyone who knows a customer's email can lock their login for 15 minutes with five wrong passwords. Existing sessions keep working. The per-IP limit doesn't stop this for one customer (five tries fit easily in it); it only slows locking many customers from one address.
+- The client IP is the connection's address. `X-Forwarded-For` isn't trusted, so behind a proxy or load balancer every request would share the proxy's limit until the trusted proxy is configured.
+- Customers behind one shared address, such as an office network or a mobile carrier, share its limits.
+- The daily card limit resets at midnight UTC for every customer; there is no per-customer time zone.
+- A payment already in progress uses the limits it read. A limit change made at the same moment applies from the next payment.
+- Interest is posted when the job closes the cycle. If the job was down, the catch-up posts it late, though the amounts are the same.
+- A late fee charged by a catch-up is posted after the next statement date, so it appears one statement later than usual.
+- The interest rate is the bank default per currency and can't be changed per account.
+- Repaying more than the outstanding balance is rejected rather than turned into a credit balance.
+- Each credit card has its own credit account. Supplementary cards on a shared credit account are not supported.
+- A loan can be paid one period ahead or paid off in full, but not partly paid off.
+- Penalty interest uses a 365-day year, also in leap years.
+- A loan's rate depends only on its currency and term, not on the customer.
+- Emails go out for signup, password resets and changes, transfers from other customers, failed loan collections, and Application decisions. There are no in-app notifications, and an email isn't marked as delivered anywhere.
+- Emails are sent at least once: a crash between sending and recording the event as handled sends it again.
+- An event that keeps failing waits in its dead-letter topic for 14 days; there is no tool to replay it yet.
+- An internal account's projected balance can lag behind its entries for a moment, and while the consumer is down it falls behind until it is back.
+- Reconciliation only logs what it finds; nothing alerts on it.
+- Kafka runs as one node without replication, so losing its disk loses events not yet consumed. The outbox keeps published events for 7 days, but nothing republishes them automatically.
+- Full names from before the name rule aren't checked or cleaned.
+- Two reset links for one customer used at the same instant can both pass the password-version check, and the later reset wins. The mail cooldown keeps such links at least two minutes apart. A link gets the password version when it is sent, not when it was asked for, so a password change in between doesn't end it.
+- Signup and reset links live only in Redis. If Redis loses its data, unused links stop working and the customer asks for a new one.
+- The SMTP connection has no username, password, or TLS settings yet; a real mail provider needs them.
+- Savings interest is paid gross: no withholding tax.
+- The FX clearing balances are not revalued and no FX profit or loss is booked: rounding and rate changes, such as a refund at a worse rate than its purchase, simply stay in the clearing balances. Cross-currency transactions from before the clearing accounts existed keep their two entries.
+- Savings rates are per currency, not per customer or account, and time deposits aren't supported.
+- Cents lost when a savings interest line is rounded down aren't carried over.
+- A rate schedule can't be back-dated; the database doesn't check it, and the code relies on it.
+- A catch-up posts missed savings interest late, on the day it runs. Interest of a missed period then only earns interest from that day, so the following missed period earns a little less than if it had been paid on time.

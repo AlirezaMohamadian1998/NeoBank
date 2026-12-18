@@ -1,10 +1,8 @@
 package com.neobank.neobank.card.credit;
 
 import com.neobank.neobank.card.CardStatus;
-import com.neobank.neobank.card.credit.dto.CreditCardClosingRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardClosingResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardIssueResponse;
+import com.neobank.neobank.card.credit.dto.CreditAccountClosingRequest;
+import com.neobank.neobank.card.credit.dto.CreditAccountClosingResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardPayoutResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRepaymentRequest;
@@ -12,6 +10,7 @@ import com.neobank.neobank.card.credit.dto.CreditCardRepaymentResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTermsResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTransactionFilter;
+import com.neobank.neobank.card.credit.dto.CreditLimitReductionRequest;
 import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.credit.dto.PayoffQuoteResponse;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsUpdateRequest;
@@ -44,29 +43,12 @@ public class CreditCardController {
 
     private final CreditCardBalanceService creditCardBalanceService;
 
-    private final CreditCardClosingService creditCardClosingService;
-
-    @Operation(
-            summary = "Issue a credit card",
-            description = "Opens a credit account in `currency` with the bank's default credit limit and annual interest "
-                    + "rate for that currency, and issues a credit card on it. The card starts `INACTIVE`; activate it with "
-                    + "`PATCH .../status/ACTIVE`. Statements close monthly; each one's minimum payment is due "
-                    + "${credit-account.payment-due-days} days after its statement date."
-    )
-    @ApiResponse(responseCode = "201", description = "The card is issued.")
-    @PostMapping
-    public ResponseEntity<CreditCardIssueResponse> issueCreditCard(
-            Principal principal,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @RequestBody @Valid CreditCardIssueRequest request
-    ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(creditCardService.issueCreditCard(principal.getName(), request, idempotencyKey));
-    }
+    private final CreditAccountClosingService creditAccountClosingService;
 
     @Operation(
             summary = "Show the terms of a new credit card",
-            description = "The credit limit, interest rate and fees a card issued now gets in each currency. Each statement's "
+            description = "The interest rate and fees a card applied for now gets in each currency, and the bank's usual credit "
+                    + "limit, which the Admin approving the card may change. Each statement's "
                     + "minimum payment is `minimumPaymentPercent` of its closing balance, at least the currency's "
                     + "`minimumPaymentFloor` and at most the closing balance, and is due `paymentDueDays` days after the "
                     + "statement date. Missing it charges the currency's `lateFee`."
@@ -134,6 +116,42 @@ public class CreditCardController {
     }
 
     @Operation(
+            summary = "Replace a blocked or closed credit card",
+            description = """
+                    Issues a new card for a `BLOCKED` or `CLOSED` one, on the same credit account: a new reference, last
+                    four digits and expiry month, with the old card's spending limits. The new card starts `INACTIVE`, for
+                    the customer to activate. The old card keeps its status.
+
+                    Use it for a lost or stolen card (block it first), a card closed by mistake, or an expired card (close
+                    it first). It's refused while the credit account has another card that isn't `BLOCKED` or `CLOSED`, so
+                    one card is replaced once.
+
+                    What is owed, the statements and the transactions belong to the credit account, so both cards show
+                    the same ones. No Application is needed, as the credit limit stays the same.
+                    """
+    )
+    @ApiResponse(responseCode = "201", description = "The new card.")
+    @ApiResponse(responseCode = "400", description = "The card reference isn't 32 hexadecimal characters, or the `Idempotency-Key` is invalid.")
+    @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference.")
+    @ApiResponse(responseCode = "409", description = "The card is neither `BLOCKED` nor `CLOSED`, the credit account is closed or already has a card "
+            + "that isn't `BLOCKED` or `CLOSED` (the card was already replaced), or the `Idempotency-Key` was used with another card.")
+    @PostMapping("/{cardReference}/replacement")
+    public ResponseEntity<CreditCardRetrieveResponse> replaceCreditCard(
+            @Parameter(description = "The old card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
+            @PathVariable
+            @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
+            String cardReference,
+
+            @RequestHeader("Idempotency-Key")
+            String idempotencyKey,
+
+            Principal principal
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(creditCardService.replaceCreditCard(cardReference, principal.getName(), idempotencyKey));
+    }
+
+    @Operation(
             summary = "Change a credit card's spending limits",
             description = "Sets the most one Purchase may be, and the most the card may spend per day (UTC), in the card's "
                     + "currency. The per-transaction limit can't exceed the daily limit, and neither can exceed the bank's "
@@ -153,6 +171,35 @@ public class CreditCardController {
             Principal principal
     ) {
         return ResponseEntity.ok(creditCardService.updateSpendingLimits(cardReference, principal.getName(), request));
+    }
+
+    @Operation(
+            summary = "Lower a credit card's Credit Limit",
+            description = """
+                    Lowers the Credit Limit of the card's credit account at once; no Application is needed. The new limit must be
+                    below the current one and at least what is owed plus what is on hold, so the Available credit never drops
+                    below zero. A pending Credit Limit Increase stays pending. To raise the limit, apply for a Credit Limit
+                    Increase instead.
+                    """
+    )
+    @ApiResponse(responseCode = "200", description = "The card with its credit account's new limit.")
+    @ApiResponse(responseCode = "400", description = "Invalid body or card reference, or the new limit isn't below the current one.")
+    @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference.")
+    @ApiResponse(responseCode = "409", description = "The new limit is below what is owed plus what is on hold, or the credit account is closed.")
+    @PutMapping("/{cardReference}/credit-limit")
+    public ResponseEntity<CreditCardRetrieveResponse> lowerCreditLimit(
+            @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
+            @PathVariable
+            @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
+            String cardReference,
+
+            @RequestBody
+            @Valid
+            CreditLimitReductionRequest request,
+
+            Principal principal
+    ) {
+        return ResponseEntity.ok(creditCardService.lowerCreditLimit(cardReference, principal.getName(), request.creditLimit()));
     }
 
     @Operation(
@@ -227,35 +274,35 @@ public class CreditCardController {
             Principal principal
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(creditCardClosingService.quotePayoff(cardReference, principal.getName()));
+                .body(creditAccountClosingService.quotePayoff(cardReference, principal.getName()));
     }
 
     @Operation(
-            summary = "Pay off and close a credit card",
+            summary = "Pay off and close the credit account",
             description = "A Payoff: pays the Payoff Quote's amount from one of the customer's Current Accounts, writes a "
                     + "closing statement, and closes the credit card and its credit account. If the customer had paid in "
                     + "more than they owed, the credit balance goes to that account instead. That account then receives any "
                     + "later refunds. When it has another currency, send `lockId` from `POST /api/fx/rate-locks` with the "
-                    + "card's currency as base."
+                    + "card's currency as base. A pending Credit Limit Increase on the credit account is cancelled."
     )
     @ApiResponse(responseCode = "200", description = "The card and its credit account are closed.")
     @ApiResponse(responseCode = "400", description = "Invalid body or `Idempotency-Key`, the payoff account is a Savings Account, `lockId` "
             + "was sent though nothing is converted, or the amount is too small to convert.")
     @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference, or no account with the payoff number.")
-    @ApiResponse(responseCode = "409", description = "The quote is unknown, expired, or the balance changed since it was made; the credit "
+    @ApiResponse(responseCode = "409", description = "The quote is unknown, expired, or the amount to pay off changed since it was made; the credit "
             + "account is closed or has card payments on hold; the payoff account is frozen, closed or has too low an "
             + "Available balance; the FX rate lock is missing, expired, used or has the wrong base currency; or the `Idempotency-Key` was used with a different body.")
     @PostMapping("/{cardReference}/close")
-    public ResponseEntity<CreditCardClosingResponse> close(
+    public ResponseEntity<CreditAccountClosingResponse> close(
             @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
             @PathVariable
             @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
             String cardReference,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @RequestBody @Valid CreditCardClosingRequest request,
+            @RequestBody @Valid CreditAccountClosingRequest request,
             Principal principal
     ) {
-        return ResponseEntity.ok(creditCardClosingService.close(cardReference, request, idempotencyKey, principal.getName()));
+        return ResponseEntity.ok(creditAccountClosingService.close(cardReference, request, idempotencyKey, principal.getName()));
     }
 
     @Operation(

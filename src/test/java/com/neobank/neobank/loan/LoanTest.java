@@ -456,7 +456,7 @@ class LoanTest {
     }
 
     private static LoanProperties loanProperties(String lateFee) {
-        return new LoanProperties(6, 60, 2, 5, new BigDecimal("0.05"), Map.of(
+        return new LoanProperties(6, 60, 5, new BigDecimal("0.05"), Map.of(
                 CurrencyCode.USD,
                 new LoanProperties.CurrencyLoanTerms(
                         new BigDecimal("500.00"),

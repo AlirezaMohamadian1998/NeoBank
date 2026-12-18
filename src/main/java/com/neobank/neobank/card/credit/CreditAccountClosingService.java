@@ -4,12 +4,14 @@ import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountNotFoundException;
 import com.neobank.neobank.account.AccountRepository;
 import com.neobank.neobank.account.AccountType;
+import com.neobank.neobank.application.ApplicationRepository;
+import com.neobank.neobank.application.CreditLimitIncrease;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.card.CardStatus;
-import com.neobank.neobank.card.credit.dto.CreditCardClosingRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardClosingResponse;
+import com.neobank.neobank.card.credit.dto.CreditAccountClosingRequest;
+import com.neobank.neobank.card.credit.dto.CreditAccountClosingResponse;
 import com.neobank.neobank.card.credit.dto.PayoffQuoteResponse;
 import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
@@ -35,7 +37,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
-public class CreditCardClosingService {
+public class CreditAccountClosingService {
 
     private final CreditAccountRepository creditAccountRepository;
 
@@ -56,6 +58,8 @@ public class CreditCardClosingService {
     private final RequestHasher requestHasher;
 
     private final Clock clock;
+
+    private final ApplicationRepository applicationRepository;
 
     private final AuditLogService auditLogService;
 
@@ -90,7 +94,6 @@ public class CreditCardClosingService {
                 UUID.randomUUID().toString(),
                 cardReference,
                 payoffAmount,
-                cardLedger.getVersion(),
                 today.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant()
         );
 
@@ -119,9 +122,9 @@ public class CreditCardClosingService {
                     ConcurrencyFailureException.class
             }
     )
-    public CreditCardClosingResponse close(
+    public CreditAccountClosingResponse close(
             String cardReference,
-            CreditCardClosingRequest request,
+            CreditAccountClosingRequest request,
             String idempotencyKey,
             String customerEmail
     ) {
@@ -142,7 +145,7 @@ public class CreditCardClosingService {
         boolean isCrossCurrency = payoffAccount.getCurrency() != creditAccount.getCurrency();
 
         if(!isCrossCurrency && request.lockId() != null) {
-            throw new InvalidCreditCardClosingException("Lock ID is not required for same currency closing");
+            throw new InvalidCreditAccountClosingException("Lock ID is not required for same currency closing");
         }
 
         if(isCrossCurrency && request.lockId() == null) {
@@ -172,11 +175,18 @@ public class CreditCardClosingService {
         }
 
         if(payoffAccount.getAccountType() != AccountType.CURRENT) {
-            throw new InvalidCreditCardClosingException("Credit cards can only be paid off and closed with a current account");
+            throw new InvalidCreditAccountClosingException("Credit cards can only be paid off and closed with a current account");
         }
 
         creditAccount.ensureOpen();
         creditAccount.ensureNothingOnHold();
+
+        Instant now = clock.instant();
+
+        for(CreditLimitIncrease increase : applicationRepository.findPendingCreditLimitIncreases(creditAccount, now)) {
+            increase.cancel(now);
+            auditLogService.record(customerEmail, AuditEventType.APPLICATION_CANCELLED, AuditTargetType.APPLICATION, increase.getApplicationReference());
+        }
 
         LocalDate today = LocalDate.now(clock);
 
@@ -189,18 +199,13 @@ public class CreditCardClosingService {
                 .filter(cachedQuote -> Instant.now(clock).isBefore(cachedQuote.expiresAt()))
                 .orElseThrow(() -> new PayoffQuoteExpiredException("Payoff quote not found or expired"));
 
-        if(!quote.ledgerVersion().equals(cardLedger.getVersion())) {
-            throw new PayoffQuoteExpiredException("The card's balance changed after the quote was made");
-        }
-
         CreditStatement closingStatement = creditStatementService.writeClosingStatement(creditAccount, today);
 
         BigDecimal payoffAmount = cardLedger.getBalance();
 
+        // Only the amount is compared: a change that leaves it as quoted, such as a new credit limit, keeps the quote good
         if(payoffAmount.compareTo(quote.payoffAmount()) != 0) {
-            throw new IllegalStateException(
-                    "Payoff amount " + payoffAmount.toPlainString() + " differs from quoted " + quote.payoffAmount().toPlainString()
-            );
+            throw new PayoffQuoteExpiredException("The payoff amount changed after the quote was made");
         }
 
         if(payoffAmount.signum() > 0) {
