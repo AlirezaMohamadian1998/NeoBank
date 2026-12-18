@@ -5,7 +5,7 @@ CREATE TABLE notifications
     notification_reference VARCHAR(32)                 NOT NULL,
     customer_id            BIGINT                      NOT NULL,
     kind                   VARCHAR(32)                 NOT NULL,
-    reference              VARCHAR(64)                 NOT NULL,
+    target_reference       VARCHAR(64)                 NOT NULL,
     due_date               DATE                        NULL,
     title                  VARCHAR(150)                NOT NULL,
     message                VARCHAR(500)                NOT NULL,
@@ -16,7 +16,7 @@ CREATE TABLE notifications
     CONSTRAINT uk_notifications_reference UNIQUE (notification_reference),
     -- Dedupe key for both Kafka redeliveries and reminder job reruns, so no processed-events table is needed.
     CONSTRAINT uk_notifications_dedupe
-        UNIQUE NULLS NOT DISTINCT (customer_id, kind, reference, due_date),
+        UNIQUE NULLS NOT DISTINCT (customer_id, kind, target_reference, due_date),
     CONSTRAINT chk_notifications_reference_format
         CHECK (notification_reference ~ '^[0-9a-f]{32}$'),
     CONSTRAINT chk_notifications_kind
@@ -38,7 +38,7 @@ CREATE TABLE notifications
             'COLLECTION_FAILED'
         )) = (due_date IS NOT NULL)),
     CONSTRAINT chk_notifications_target_reference_not_blank
-        CHECK (CHAR_LENGTH(TRIM(reference)) > 0),
+        CHECK (CHAR_LENGTH(TRIM(target_reference)) > 0),
     CONSTRAINT chk_notifications_title_not_blank
         CHECK (CHAR_LENGTH(TRIM(title)) > 0),
     CONSTRAINT chk_notifications_message_not_blank

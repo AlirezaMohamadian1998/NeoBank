@@ -440,6 +440,23 @@ class OpenApiIntegrationTest {
     }
 
     @Test
+    void inboxEndpointsAreDocumented() throws Exception {
+        String notifications = "$.paths['/api/customers/me/notifications']";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tags[?(@.name == 'Inbox')].description").isNotEmpty())
+                .andExpect(jsonPath(notifications + ".get.tags[0]").value("Inbox"))
+                .andExpect(jsonPath(notifications + ".get.parameters[?(@.name == 'unread')].in").value("query"))
+                .andExpect(jsonPath(notifications + ".get.parameters[?(@.name == 'size')].schema.maximum").value(100))
+                .andExpect(jsonPath("$.paths['/api/customers/me/notifications/unread-count'].get.summary").value("Count unread Notifications"))
+                .andExpect(jsonPath("$.paths['/api/customers/me/notifications/{notificationReference}/read'].post.responses['404']").exists())
+                .andExpect(jsonPath("$.paths['/api/customers/me/notifications/read-all'].post.responses['200']").exists())
+                .andExpect(jsonPath("$.components.schemas.NotificationResponse.properties.readAt.description").value(containsString("left out")))
+                .andExpect(jsonPath("$.components.schemas.NotificationKind.description").value(containsString("CARD_AUTHORIZATION_REVERSED")));
+    }
+
+    @Test
     void swaggerUiIsPublic() throws Exception {
         mockMvc.perform(get("/swagger-ui/index.html"))
                 .andExpect(status().isOk());

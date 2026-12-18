@@ -31,7 +31,7 @@ public class Notification {
     private NotificationKind kind;
 
     @Column(nullable = false, updatable = false, length = 64)
-    private String reference;
+    private String targetReference;
 
     @Column(updatable = false)
     private LocalDate dueDate;

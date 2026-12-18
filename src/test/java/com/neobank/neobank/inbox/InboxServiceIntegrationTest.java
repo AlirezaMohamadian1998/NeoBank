@@ -70,7 +70,7 @@ class InboxServiceIntegrationTest {
         assertThat(stored).singleElement().satisfies(notification -> {
             assertThat(notification.getNotificationReference()).matches("[0-9a-f]{32}");
             assertThat(notification.getKind()).isEqualTo(NotificationKind.TRANSACTION);
-            assertThat(notification.getReference()).isEqualTo(transactionReference);
+            assertThat(notification.getTargetReference()).isEqualTo(transactionReference);
             assertThat(notification.getDueDate()).isNull();
             assertThat(notification.getTitle()).isEqualTo("Deposit");
             assertThat(notification.getMessage()).isEqualTo("You deposited 100.00 EUR.");
