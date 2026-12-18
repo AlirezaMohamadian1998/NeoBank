@@ -12,6 +12,7 @@ import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.debit.DebitCardService;
 import com.neobank.neobank.card.debit.dto.DebitCardRetrieveResponse;
 import com.neobank.neobank.creditaccount.CreditAccountService;
+import com.neobank.neobank.creditaccount.dto.CreditAccountResponse;
 import com.neobank.neobank.creditaccount.statement.dto.CreditStatementResponse;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerNotFoundException;
@@ -130,18 +131,31 @@ public class AdminCustomerService {
         return creditCard;
     }
 
+    public Page<CreditAccountResponse> getCreditAccounts(String adminPrincipalName, String customerReference, Pageable pageable) {
+        Customer customer = findCustomer(customerReference);
+        Page<CreditAccountResponse> creditAccounts = creditAccountService.getCreditAccounts(customer.getEmail(), pageable);
+        auditLogService.recordAdminView(adminPrincipalName, customer, AuditEventType.RECORDS_SEARCHED, AuditTargetType.CREDIT_ACCOUNT, null, null);
+        return creditAccounts;
+    }
+
+    public CreditAccountResponse getCreditAccount(String adminPrincipalName, String customerReference, String accountNumber) {
+        Customer customer = findCustomer(customerReference);
+        CreditAccountResponse creditAccount = creditAccountService.getCreditAccount(accountNumber, customer.getEmail());
+        auditLogService.recordAdminView(adminPrincipalName, customer, AuditEventType.RECORD_VIEWED, AuditTargetType.CREDIT_ACCOUNT, accountNumber, null);
+        return creditAccount;
+    }
+
     public Page<CreditStatementResponse> getCreditStatements(
             String adminPrincipalName,
             String customerReference,
-            String cardReference,
+            String accountNumber,
             Pageable pageable
     ) {
         Customer customer = findCustomer(customerReference);
-        String accountNumber = creditCardService.getCreditCard(cardReference, customer.getEmail()).creditAccountNumber();
         Page<CreditStatementResponse> statements = creditAccountService.getStatements(accountNumber, customer.getEmail(), pageable);
         auditLogService.recordAdminView(
                 adminPrincipalName, customer, AuditEventType.RECORDS_SEARCHED, AuditTargetType.CREDIT_STATEMENT, null,
-                Map.of("cardReference", cardReference)
+                Map.of("accountNumber", accountNumber)
         );
         return statements;
     }
@@ -149,14 +163,13 @@ public class AdminCustomerService {
     public CreditStatementResponse getCreditStatement(
             String adminPrincipalName,
             String customerReference,
-            String cardReference,
             String statementReference
     ) {
         Customer customer = findCustomer(customerReference);
         CreditStatementResponse statement = creditAccountService.getStatement(statementReference, customer.getEmail());
         auditLogService.recordAdminView(
                 adminPrincipalName, customer, AuditEventType.RECORD_VIEWED, AuditTargetType.CREDIT_STATEMENT, statementReference,
-                Map.of("cardReference", cardReference)
+                null
         );
         return statement;
     }
@@ -164,7 +177,6 @@ public class AdminCustomerService {
     public Page<TransactionHistoryItem> getCreditStatementLines(
             String adminPrincipalName,
             String customerReference,
-            String cardReference,
             String statementReference,
             Pageable pageable
     ) {
@@ -172,7 +184,7 @@ public class AdminCustomerService {
         Page<TransactionHistoryItem> lines = creditAccountService.getStatementLines(statementReference, customer.getEmail(), pageable);
         auditLogService.recordAdminView(
                 adminPrincipalName, customer, AuditEventType.RECORDS_SEARCHED, AuditTargetType.TRANSACTION, null,
-                Map.of("cardReference", cardReference, "statementReference", statementReference)
+                Map.of("statementReference", statementReference)
         );
         return lines;
     }

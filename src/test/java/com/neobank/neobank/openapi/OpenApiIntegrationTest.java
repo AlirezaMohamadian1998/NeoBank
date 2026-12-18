@@ -410,6 +410,28 @@ class OpenApiIntegrationTest {
     }
 
     @Test
+    void adminCreditAccountEndpointsAreDocumented() throws Exception {
+        String base = "$.paths['/api/admin/customers/{customerReference}";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(base + "/credit-accounts'].get.tags[0]").value("Admin customers"))
+                .andExpect(jsonPath(base + "/credit-accounts'].get.summary").value("List a customer's Credit Accounts"))
+                .andExpect(jsonPath(base + "/credit-accounts/{accountNumber}'].get.summary").value("Get one of a customer's Credit Accounts"))
+                .andExpect(jsonPath(base + "/credit-accounts/{accountNumber}'].get.responses['404']").exists())
+                .andExpect(jsonPath(base + "/credit-accounts/{accountNumber}'].get.parameters[?(@.name == 'accountNumber')].schema.pattern").value("\\d{14}"))
+                .andExpect(jsonPath(base + "/credit-accounts/{accountNumber}/statements'].get.summary").value("List a Credit Account's statements"))
+                .andExpect(jsonPath(base + "/credit-accounts/{accountNumber}/statements'].get.parameters[?(@.name == 'accountNumber')].schema.pattern").value("\\d{14}"))
+                .andExpect(jsonPath(base + "/credit-statements/{statementReference}'].get.summary").value("Get a Credit Statement"))
+                .andExpect(jsonPath(base + "/credit-statements/{statementReference}'].get.responses['404']").exists())
+                .andExpect(jsonPath(base + "/credit-statements/{statementReference}/lines'].get.summary").value("List a statement's lines"))
+                .andExpect(jsonPath(base + "/credit-statements/{statementReference}/lines'].get.responses['404']").exists())
+                .andExpect(jsonPath(base + "/credit-cards/{cardReference}/statements']").doesNotExist())
+                .andExpect(jsonPath(base + "/credit-cards/{cardReference}/statements/{statementReference}']").doesNotExist())
+                .andExpect(jsonPath(base + "/credit-cards/{cardReference}/statements/{statementReference}/lines']").doesNotExist());
+    }
+
+    @Test
     void auditTargetTypeDocumentsCreditAccount() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
