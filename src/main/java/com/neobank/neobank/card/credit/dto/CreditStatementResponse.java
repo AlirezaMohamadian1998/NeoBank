@@ -1,5 +1,6 @@
 package com.neobank.neobank.card.credit.dto;
 
+import com.neobank.neobank.creditaccount.StatementPaymentOutcome;
 import com.neobank.neobank.shared.money.CurrencyCode;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -29,6 +30,11 @@ public record CreditStatementResponse(
         @Schema(description = "The Late Fee charged because this statement's minimum payment was missed; zero if none.", example = "0.00")
         BigDecimal lateFeeCharged,
         @Schema(description = "The card's currency.")
-        CurrencyCode currency
+        CurrencyCode currency,
+
+        @Schema(description = "Repayments and refunds from the statement date through the due date; later payments don't count toward this statement.", example = "830.40")
+        BigDecimal paymentsTowardStatement,
+
+        StatementPaymentOutcome paymentOutcome
 ) {
 }

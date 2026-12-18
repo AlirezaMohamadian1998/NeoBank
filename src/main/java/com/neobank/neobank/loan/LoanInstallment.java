@@ -7,6 +7,7 @@ import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -173,12 +174,24 @@ public class LoanInstallment extends BaseEntity {
                 .add(getPenaltyInterest(today, loanProperties));
     }
 
-    // Days from the due date to the day it was paid, by its own payment or the Loan's Payoff, or to today while unpaid; 0 when paid in time
-    public long getDaysLate(LocalDate today) {
-        BankTransaction payment = repaymentTransaction != null ? repaymentTransaction : loan.getPayoffTransaction();
-        LocalDate paidOrToday = isPaid() ? LocalDate.ofInstant(payment.getCreatedAt(), ZoneOffset.UTC) : today;
+    // Days from the due date to the day it was paid, or to today while unpaid; null while unpaid and not past due, 0 when paid on time
+    public @Nullable Long getDaysLate(LocalDate today) {
+        if(!isPaid() && !today.isAfter(dueDate)) {
+            return null;
+        }
 
+        LocalDate paidOrToday = isPaid() ? getPaidOn() : today;
         return Math.max(0, ChronoUnit.DAYS.between(dueDate, paidOrToday));
+    }
+
+    // An Installment settled by a Payoff has no Repayment of its own, so the Payoff's date counts
+    public @Nullable LocalDate getPaidOn() {
+        if(!isPaid()) {
+            return null;
+        }
+
+        BankTransaction payment = repaymentTransaction != null ? repaymentTransaction : loan.getPayoffTransaction();
+        return LocalDate.ofInstant(payment.getCreatedAt(), ZoneOffset.UTC);
     }
 
     public LoanInstallmentStatus getStatus(LocalDate today) {

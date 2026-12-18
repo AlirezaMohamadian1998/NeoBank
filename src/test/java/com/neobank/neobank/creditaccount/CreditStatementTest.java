@@ -88,7 +88,8 @@ class CreditStatementTest {
     @ParameterizedTest
     @CsvSource({
             "600.00, 0.00,   2026-03-12, OPEN",
-            "600.00, 600.00, 2026-03-12, OPEN",
+            "600.00, 600.00, 2026-03-12, PAID_IN_FULL",
+            "600.00, 599.99, 2026-03-12, OPEN",
             "600.00, 600.00, 2026-03-13, PAID_IN_FULL",
             "600.00, 650.00, 2026-03-13, PAID_IN_FULL",
             "600.00, 599.99, 2026-03-13, PARTIALLY_PAID",

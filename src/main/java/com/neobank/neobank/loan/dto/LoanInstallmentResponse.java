@@ -1,5 +1,6 @@
 package com.neobank.neobank.loan.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.neobank.neobank.loan.LoanInstallmentStatus;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -26,6 +27,14 @@ public record LoanInstallmentResponse(
         LoanInstallmentStatus status,
         @Schema(description = "The reference of the Loan Repayment that paid the Installment; null until paid, and for "
                 + "Installments settled by a Payoff, which has no Repayment of its own.", example = "9f1c2d3e4b5a69788796a5b4c3d2e1f0")
-        String repaymentTransactionReference
+        String repaymentTransactionReference,
+
+        @Schema(description = "The day it was paid, by Collection, Repayment or Payoff; left out until paid.", example = "2027-01-09")
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        LocalDate paidOn,
+
+        @Schema(description = "Days from the due date to the day it was paid, or to today while unpaid; 0 when paid on or before the due date; left out while unpaid and not past due.", example = "0")
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        Long daysLate
 ) {
 }

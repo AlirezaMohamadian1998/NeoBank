@@ -128,7 +128,9 @@ public class LoanMapper {
                 lateFee,
                 penaltyInterest,
                 installment.getStatus(today),
-                installment.getRepaymentTransaction() == null ? null : installment.getRepaymentTransaction().getReference()
+                installment.getRepaymentTransaction() == null ? null : installment.getRepaymentTransaction().getReference(),
+                installment.getPaidOn(),
+                installment.getDaysLate(today)
         );
     }
 }

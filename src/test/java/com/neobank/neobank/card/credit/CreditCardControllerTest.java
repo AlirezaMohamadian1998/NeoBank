@@ -14,6 +14,7 @@ import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.credit.dto.PayoffQuoteResponse;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsResponse;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsUpdateRequest;
+import com.neobank.neobank.creditaccount.StatementPaymentOutcome;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.EntryDirection;
 import com.neobank.neobank.transaction.TransactionType;
@@ -432,7 +433,9 @@ class CreditCardControllerTest {
                 new BigDecimal("10.27"),
                 new BigDecimal("25.00"),
                 new BigDecimal("25.00"),
-                CurrencyCode.USD
+                CurrencyCode.USD,
+                new BigDecimal("0.00"),
+                StatementPaymentOutcome.OPEN
         );
     }
 

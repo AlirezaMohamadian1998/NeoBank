@@ -34,10 +34,9 @@ public class CreditHistoryMapper {
                 LocalDate.ofInstant(loan.getCreatedAt(), ZoneOffset.UTC),
                 loan.getOutstandingPrincipal(),
                 count(installments, LoanInstallment::isPaid),
-                count(installments, installment -> installment.getDaysLate(today) > 0),
+                count(installments, installment -> installment.getDaysLate(today) != null && installment.getDaysLate(today) > 0),
                 overdue.size(),
                 overdue.stream().map(installment -> installment.getDaysLate(today)).max(Long::compare).orElse(null),
-                count(installments, installment -> installment.getFailedCollectionAt() != null),
                 count(installments, installment -> installment.getLateFeeTransaction() != null),
                 count(installments, installment -> installment.getPenaltyInterestTransaction() != null)
         );

@@ -41,7 +41,7 @@ public record CreditAccountCreditHistoryResponse(
         @Schema(description = "How many statements got less than the minimum payment by their due date.", example = "1")
         int statementsMissed,
 
-        @Schema(description = "How many statements owe something and aren't due yet.", example = "1")
+        @Schema(description = "How many statements aren't paid in full yet and aren't due yet.", example = "1")
         int statementsOpen
 ) {
 }

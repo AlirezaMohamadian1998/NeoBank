@@ -19,6 +19,7 @@ import com.neobank.neobank.transaction.LedgerEntry;
 import lombok.experimental.UtilityClass;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Arrays;
 
 @UtilityClass
@@ -64,7 +65,7 @@ public class CreditCardMapper {
         );
     }
 
-    public static CreditStatementResponse toStatementResponse(CreditStatement statement) {
+    public static CreditStatementResponse toStatementResponse(CreditStatement statement, BigDecimal paymentsTowardStatement, LocalDate today) {
         return new CreditStatementResponse(
                 statement.getStatementReference(),
                 statement.getPeriodStart(),
@@ -76,7 +77,9 @@ public class CreditCardMapper {
                 statement.getInterestCharged(),
                 statement.getMinimumPayment(),
                 statement.getLateFeeCharged(),
-                statement.getCreditAccount().getCurrency()
+                statement.getCreditAccount().getCurrency(),
+                paymentsTowardStatement,
+                statement.getPaymentOutcome(paymentsTowardStatement, today)
         );
     }
 

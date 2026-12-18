@@ -16,6 +16,7 @@ import com.neobank.neobank.creditaccount.CreditAccountProperties;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
 import com.neobank.neobank.creditaccount.CreditStatement;
 import com.neobank.neobank.creditaccount.CreditStatementRepository;
+import com.neobank.neobank.creditaccount.CreditStatementService;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerRepository;
 import com.neobank.neobank.idempotency.IdempotencyService;
@@ -71,6 +72,9 @@ class CreditCardServiceTest {
 
     @Mock
     private CreditStatementRepository creditStatementRepository;
+
+    @Mock
+    private CreditStatementService creditStatementService;
 
     @Mock
     private LedgerEntryRepository ledgerEntryRepository;
@@ -142,6 +146,7 @@ class CreditCardServiceTest {
                 creditCardRepository,
                 creditAccountRepository,
                 creditStatementRepository,
+                creditStatementService,
                 ledgerEntryRepository,
                 transactionHistoryItemAssembler,
                 customerRepository,

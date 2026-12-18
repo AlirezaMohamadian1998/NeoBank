@@ -312,6 +312,8 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/admin/customers/{customerReference}/cash-flow'].get.summary").value("Show a customer's cash flow"))
                 .andExpect(jsonPath("$.paths['/api/admin/customers/{customerReference}/cash-flow'].get.description").value(containsString("own Deposit Accounts are left out")))
                 .andExpect(jsonPath("$.components.schemas.MonthlyCashFlowResponse.properties.month.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.LoanInstallmentResponse.properties.paidOn.description").value(containsString("left out")))
+                .andExpect(jsonPath("$.components.schemas.StatementPaymentOutcome.description").value(containsString("`MISSED`")))
                 .andExpect(jsonPath("$.paths['/api/loan-applications'].post.description").value(containsString("6 to 60 months")))
                 .andExpect(jsonPath("$.components.schemas.AdminApplicationResponse.properties.suggestedCreditLimit.description").isNotEmpty())
                 .andExpect(jsonPath("$.paths['/api/credit-cards/{cardReference}/credit-limit-increases'].post.summary").value("Apply for a higher Credit Limit"))

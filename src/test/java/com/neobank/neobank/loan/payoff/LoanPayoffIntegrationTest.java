@@ -253,7 +253,8 @@ class LoanPayoffIntegrationTest extends TransactionApiIntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].repaymentTransactionReference").isNotEmpty())
                 .andExpect(jsonPath("$.content[1].status").value("PAID"))
-                .andExpect(jsonPath("$.content[1].repaymentTransactionReference").isEmpty());
+                .andExpect(jsonPath("$.content[1].repaymentTransactionReference").isEmpty())
+                .andExpect(jsonPath("$.content[1].paidOn").value("2026-02-01"));
     }
 
     @Test

@@ -196,6 +196,8 @@ class LoanControllerTest {
                         new BigDecimal("0.00"),
                         new BigDecimal("0.00"),
                         LoanInstallmentStatus.SCHEDULED,
+                        null,
+                        null,
                         null
                 ))));
 

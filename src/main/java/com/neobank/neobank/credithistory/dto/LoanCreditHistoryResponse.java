@@ -45,9 +45,6 @@ public record LoanCreditHistoryResponse(
         @JsonInclude(JsonInclude.Include.NON_NULL)
         Long daysPastDue,
 
-        @Schema(description = "How many Installments had a Failed Collection.", example = "1")
-        int failedCollections,
-
         @Schema(description = "How many Installments were charged a Late Fee.", example = "0")
         int lateFees,
 

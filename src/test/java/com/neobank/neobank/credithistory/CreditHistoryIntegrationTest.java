@@ -113,10 +113,19 @@ class CreditHistoryIntegrationTest extends TransactionApiIntegrationTestSupport 
                 .andExpect(jsonPath("$.loans[0].lateInstallments").value(2))
                 .andExpect(jsonPath("$.loans[0].overdueInstallments").value(1))
                 .andExpect(jsonPath("$.loans[0].daysPastDue").value(5))
-                .andExpect(jsonPath("$.loans[0].failedCollections").value(2))
                 .andExpect(jsonPath("$.loans[0].lateFees").value(1))
                 .andExpect(jsonPath("$.loans[0].penaltyInterestCharges").value(1))
                 .andExpect(jsonPath("$.creditAccounts.length()").value(0));
+
+        mockMvc.perform(get("/api/admin/customers/{customerReference}/loans/{loanReference}/installments",
+                        customer.getCustomerReference(), loanReference).with(ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].paidOn").value("2026-02-21"))
+                .andExpect(jsonPath("$.content[0].daysLate").value(6))
+                .andExpect(jsonPath("$.content[1].daysLate").value(0))
+                .andExpect(jsonPath("$.content[2].paidOn").doesNotExist())
+                .andExpect(jsonPath("$.content[2].daysLate").value(5))
+                .andExpect(jsonPath("$.content[3].daysLate").doesNotExist());
     }
 
     @Test

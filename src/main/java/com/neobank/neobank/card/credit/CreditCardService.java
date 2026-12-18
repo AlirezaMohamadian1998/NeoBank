@@ -32,6 +32,7 @@ import com.neobank.neobank.creditaccount.CreditAccountRepository;
 import com.neobank.neobank.creditaccount.CreditStatement;
 import com.neobank.neobank.creditaccount.CreditStatementNotFoundException;
 import com.neobank.neobank.creditaccount.CreditStatementRepository;
+import com.neobank.neobank.creditaccount.CreditStatementService;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.CustomerRepository;
@@ -76,6 +77,8 @@ public class CreditCardService {
     private final CreditAccountRepository creditAccountRepository;
 
     private final CreditStatementRepository creditStatementRepository;
+
+    private final CreditStatementService creditStatementService;
 
     private final LedgerEntryRepository ledgerEntryRepository;
 
@@ -441,8 +444,10 @@ public class CreditCardService {
     public Page<CreditStatementResponse> getStatements(String cardReference, String email, Pageable pageable) {
         CreditAccount creditAccount = findOwnedCreditCard(cardReference, email).getCreditAccount();
 
+        LocalDate today = LocalDate.now(clock);
+
         return creditStatementRepository.findByCreditAccountOrderByStatementDateDesc(creditAccount, pageable)
-                .map(CreditCardMapper::toStatementResponse);
+                .map(statement -> CreditCardMapper.toStatementResponse(statement, creditStatementService.getPaymentsTowardStatement(statement), today));
     }
 
     @Transactional(readOnly = true)
@@ -450,7 +455,7 @@ public class CreditCardService {
         CreditAccount creditAccount = findOwnedCreditCard(cardReference, email).getCreditAccount();
 
         return creditStatementRepository.findByStatementReferenceAndCreditAccount(statementReference, creditAccount)
-                .map(CreditCardMapper::toStatementResponse)
+                .map(statement -> CreditCardMapper.toStatementResponse(statement, creditStatementService.getPaymentsTowardStatement(statement), LocalDate.now(clock)))
                 .orElseThrow(() -> new CreditStatementNotFoundException("Credit statement not found"));
     }
 
