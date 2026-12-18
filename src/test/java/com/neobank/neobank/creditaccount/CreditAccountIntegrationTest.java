@@ -44,6 +44,12 @@ class CreditAccountIntegrationTest extends CardIntegrationTestSupport {
                 .andReturn().getResponse().getContentAsString();
         CreditCardRetrieveResponse replacement = objectMapper.readValue(replacementBody, CreditCardRetrieveResponse.class);
 
+        String expectedNextStatementDate = creditAccountRepository
+                .findByAccountNumberAndCustomer_Email(original.creditAccountNumber(), customer.getEmail())
+                .orElseThrow()
+                .getNextStatementDate()
+                .toString();
+
         mockMvc.perform(get("/api/credit-accounts/{accountNumber}", original.creditAccountNumber())
                         .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
@@ -52,7 +58,7 @@ class CreditAccountIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.balance").value(1000.00))
                 .andExpect(jsonPath("$.availableCredit").value(148500.00))
                 .andExpect(jsonPath("$.annualInterestRate").value(0.51))
-                .andExpect(jsonPath("$.nextStatementDate").value(original.nextStatementDate().toString()))
+                .andExpect(jsonPath("$.nextStatementDate").value(expectedNextStatementDate))
                 .andExpect(jsonPath("$.currency").value("TRY"))
                 .andExpect(jsonPath("$.closedAt").doesNotExist())
                 .andExpect(jsonPath("$.cards.length()").value(2))

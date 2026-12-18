@@ -262,7 +262,11 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
         mockMvc.perform(get("/api/credit-cards/{cardReference}", issued.cardReference())
                         .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.status").value("CLOSED"));
+
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}", issued.creditAccountNumber())
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(0.00));
 
         mutableClock.setInstant(Instant.parse("2026-02-15T00:15:00Z"));

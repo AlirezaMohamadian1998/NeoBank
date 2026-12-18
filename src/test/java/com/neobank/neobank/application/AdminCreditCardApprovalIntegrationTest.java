@@ -70,14 +70,19 @@ class AdminCreditCardApprovalIntegrationTest extends CardIntegrationTestSupport 
                         .andReturn().getResponse().getContentAsString())
                 .get("creditCard").get("cardReference").asString();
 
-        mockMvc.perform(get("/api/credit-cards/{cardReference}", cardReference).with(user(customer.getEmail())))
+        String accountNumber = objectMapper.readTree(
+                mockMvc.perform(get("/api/credit-cards/{cardReference}", cardReference).with(user(customer.getEmail())))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.status").value("INACTIVE"))
+                        .andExpect(jsonPath("$.expirationYearMonth").exists())
+                        .andReturn().getResponse().getContentAsString()
+        ).get("creditAccountNumber").asString();
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}", accountNumber).with(user(customer.getEmail())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("INACTIVE"))
                 .andExpect(jsonPath("$.currency").value("TRY"))
                 .andExpect(jsonPath("$.creditLimit").value(80000.00))
                 .andExpect(jsonPath("$.availableCredit").value(80000.00))
-                .andExpect(jsonPath("$.annualInterestRate").value(0.5100))
-                .andExpect(jsonPath("$.expirationYearMonth").exists());
+                .andExpect(jsonPath("$.annualInterestRate").value(0.5100));
         mockMvc.perform(get("/api/applications/{reference}", reference).with(user(customer.getEmail())))
                 .andExpect(jsonPath("$.creditCard.cardReference").value(cardReference));
 

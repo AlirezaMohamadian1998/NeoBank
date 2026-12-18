@@ -61,9 +61,15 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
         mockMvc.perform(get("/api/credit-cards/{cardReference}", issued.cardReference())
                         .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.spendingLimits.spentToday").value(150000.00))
+                .andExpect(jsonPath("$.balance").doesNotExist())
+                .andExpect(jsonPath("$.availableCredit").doesNotExist());
+
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}", issued.creditAccountNumber())
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(0.00))
-                .andExpect(jsonPath("$.availableCredit").value(0.00))
-                .andExpect(jsonPath("$.spendingLimits.spentToday").value(150000.00));
+                .andExpect(jsonPath("$.availableCredit").value(0.00));
 
         assertThat(balanceOf(account.getAccountNumber()))
                 .isEqualByComparingTo("0.00");
@@ -137,11 +143,17 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
     @Test
     void aCardIsOpenedAtTheRateShown() throws Exception {
         CreditCardRetrieveResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        BigDecimal annualInterestRate = objectMapper.readTree(
+                mockMvc.perform(get("/api/credit-accounts/{accountNumber}", issued.creditAccountNumber())
+                                .with(user(customer.getEmail())))
+                        .andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString()
+        ).get("annualInterestRate").decimalValue();
 
         mockMvc.perform(get("/api/credit-cards/terms")
                         .with(user(customer.getEmail())))
                 .andExpect(jsonPath("$.currencies[?(@.currency == 'TRY')].annualInterestRate")
-                        .value(issued.annualInterestRate().doubleValue()));
+                        .value(annualInterestRate.doubleValue()));
     }
 
     @Test
@@ -175,7 +187,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.sourceAccountBalanceAfter").value(100000.00))
                 .andExpect(jsonPath("$.creditAccountBalanceAfter").value(100000.00));
 
-        mockMvc.perform(get("/api/credit-cards/{cardReference}", issued.cardReference())
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}", issued.creditAccountNumber())
                         .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(100000.00))
@@ -262,7 +274,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
         refund(account.getAccountNumber(), purchaseReference, "4".repeat(32), customer.getEmail())
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(get("/api/credit-cards/{cardReference}", issued.cardReference())
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}", issued.creditAccountNumber())
                         .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(-1000.00))
@@ -333,7 +345,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
         assertThat(balanceOf(account.getAccountNumber()))
                 .isEqualByComparingTo("250.00");
 
-        mockMvc.perform(get("/api/credit-cards/{cardReference}", issued.cardReference())
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}", issued.creditAccountNumber())
                         .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.balance").value(0.00));

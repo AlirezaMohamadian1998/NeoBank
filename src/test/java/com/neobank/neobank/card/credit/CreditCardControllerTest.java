@@ -21,7 +21,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 
@@ -63,20 +62,24 @@ class CreditCardControllerTest {
     private JwtDecoder jwtDecoder;
 
     @Test
-    void getCreditCardReturnsCardWithCreditFigures() throws Exception {
+    void getCreditCardReturnsCardFieldsAndSpendingLimits() throws Exception {
         given(creditCardService.getCreditCard(CARD_REFERENCE, EMAIL)).willReturn(retrieveResponse(CardStatus.ACTIVE));
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}", CARD_REFERENCE)
                         .with(user(EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cardReference").value(CARD_REFERENCE))
+                .andExpect(jsonPath("$.lastFourDigits").value("5678"))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
-                .andExpect(jsonPath("$.creditLimit").value(5000.00))
-                .andExpect(jsonPath("$.balance").value(400.00))
-                .andExpect(jsonPath("$.availableCredit").value(4600.00))
-                .andExpect(jsonPath("$.annualInterestRate").value(0.2499))
-                .andExpect(jsonPath("$.nextStatementDate").value("2026-10-15"))
-                .andExpect(jsonPath("$.spendingLimits.dailyLimit").value(2500.00));
+                .andExpect(jsonPath("$.expirationYearMonth").value("2031-09"))
+                .andExpect(jsonPath("$.creditAccountNumber").value("55".repeat(7)))
+                .andExpect(jsonPath("$.spendingLimits.dailyLimit").value(2500.00))
+                .andExpect(jsonPath("$.creditLimit").doesNotExist())
+                .andExpect(jsonPath("$.balance").doesNotExist())
+                .andExpect(jsonPath("$.availableCredit").doesNotExist())
+                .andExpect(jsonPath("$.annualInterestRate").doesNotExist())
+                .andExpect(jsonPath("$.nextStatementDate").doesNotExist())
+                .andExpect(jsonPath("$.currency").doesNotExist());
     }
 
     @Test
@@ -134,12 +137,6 @@ class CreditCardControllerTest {
                 status,
                 YearMonth.of(2031, 9),
                 "55".repeat(7),
-                new BigDecimal("5000.00"),
-                new BigDecimal("400.00"),
-                new BigDecimal("4600.00"),
-                new BigDecimal("0.2499"),
-                LocalDate.of(2026, 10, 15),
-                CurrencyCode.USD,
                 new CardSpendingLimitsResponse(
                         new BigDecimal("1000.00"),
                         new BigDecimal("2500.00"),

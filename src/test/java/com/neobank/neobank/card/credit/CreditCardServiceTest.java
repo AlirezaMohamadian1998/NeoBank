@@ -117,9 +117,8 @@ class CreditCardServiceTest {
     }
 
     @Test
-    void getCreditCardReturnsBalanceAvailableCreditAndSpentToday() {
+    void getCreditCardReturnsCardFieldsAndSpentToday() {
         CreditCard creditCard = createCreditCard();
-        creditCard.getCreditAccount().getLedgerAccount().debit(new BigDecimal("400.00"));
 
         given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(creditCard.getCardReference(), EMAIL))
                 .willReturn(Optional.of(creditCard));
@@ -127,14 +126,11 @@ class CreditCardServiceTest {
 
         CreditCardRetrieveResponse response = creditCardService.getCreditCard(creditCard.getCardReference(), EMAIL);
 
-        assertThat(response.creditLimit()).isEqualByComparingTo("1000.00");
-        assertThat(response.balance()).isEqualByComparingTo("400.00");
-        assertThat(response.availableCredit()).isEqualByComparingTo("600.00");
-        assertThat(response.annualInterestRate()).isEqualByComparingTo("0.2499");
-        assertThat(response.nextStatementDate()).isEqualTo(LocalDate.of(2026, 2, 15));
-        assertThat(response.currency()).isEqualTo(CurrencyCode.TRY);
+        assertThat(response.cardReference()).isEqualTo(creditCard.getCardReference());
+        assertThat(response.lastFourDigits()).isEqualTo("5678");
         assertThat(response.creditAccountNumber()).isEqualTo("55".repeat(7));
         assertThat(response.spendingLimits().spentToday()).isEqualByComparingTo("400.00");
+        assertThat(response.spendingLimits().currency()).isEqualTo(CurrencyCode.TRY);
     }
 
     @Test

@@ -155,7 +155,7 @@ public class AdminCustomerController {
         return ResponseEntity.ok(new PagedModel<>(adminCustomerService.getCreditCards(principal.getName(), customerReference, pageable)));
     }
 
-    @Operation(summary = "Get one of a customer's credit cards", description = "The credit card with its Credit Account, as the customer sees it.")
+    @Operation(summary = "Get one of a customer's credit cards", description = "The credit card, as the customer sees it.")
     @ApiResponse(responseCode = "200", description = "The credit card.")
     @ApiResponse(responseCode = "400", description = "The customer or card reference isn't 32 hexadecimal characters.")
     @ApiResponse(responseCode = "404", description = "No customer has this reference, or the customer has no credit card with this reference.")

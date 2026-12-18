@@ -42,7 +42,7 @@ public class CreditCardController {
         return ResponseEntity.ok(creditCardService.getTerms());
     }
 
-    @Operation(summary = "Get a credit card", description = "One of the customer's credit cards, with its credit account's balance, Available credit, interest rate, next statement date and spending limits.")
+    @Operation(summary = "Get a credit card", description = "One of the customer's credit cards, with its Credit Account number and spending limits.")
     @ApiResponse(responseCode = "200", description = "The card.")
     @ApiResponse(responseCode = "400", description = "The card reference isn't 32 hexadecimal characters.")
     @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference.")
@@ -109,8 +109,8 @@ public class CreditCardController {
                     it first). It's refused while the credit account has another card that isn't `BLOCKED` or `CLOSED`, so
                     one card is replaced once.
 
-                    What is owed, the statements and the transactions belong to the credit account, so both cards show
-                    the same ones. No Application is needed, as the credit limit stays the same.
+                    What is owed, the statements and the transactions belong to the Credit Account. No Application is needed,
+                    as the Credit Limit stays the same.
                     """
     )
     @ApiResponse(responseCode = "201", description = "The new card.")
@@ -138,7 +138,7 @@ public class CreditCardController {
             summary = "Change a credit card's spending limits",
             description = "Sets the most one Purchase may be, and the most the card may spend per day (UTC), in the card's "
                     + "currency. The per-transaction limit can't exceed the daily limit, and neither can exceed the bank's "
-                    + "maximum for the currency. Purchases are also limited by the Available credit."
+                    + "maximum for the currency. Purchases are also limited by the Credit Account's Available Credit."
     )
     @ApiResponse(responseCode = "200", description = "The card with its new limits.")
     @ApiResponse(responseCode = "400", description = "Invalid body, a limit is over the bank's maximum, or the per-transaction limit is over the daily limit.")

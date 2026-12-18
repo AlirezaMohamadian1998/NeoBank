@@ -41,12 +41,6 @@ public class CreditCardMapper {
                 creditCard.getStatus(),
                 creditCard.getExpirationYearMonth(),
                 creditAccount.getAccountNumber(),
-                creditAccount.getCreditLimit(),
-                creditAccount.getLedgerAccount().getBalance(),
-                creditAccount.getAvailableCredit(),
-                creditAccount.getAnnualInterestRate(),
-                creditAccount.getNextStatementDate(),
-                creditAccount.getCurrency(),
                 new CardSpendingLimitsResponse(
                         limits.getPerTransactionLimit(),
                         limits.getDailyLimit(),

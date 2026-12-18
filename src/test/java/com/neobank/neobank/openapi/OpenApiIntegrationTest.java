@@ -296,7 +296,15 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath(cards + "/statements']").doesNotExist())
                 .andExpect(jsonPath(cards + "/statements/{statementReference}']").doesNotExist())
                 .andExpect(jsonPath(cards + "/statements/{statementReference}/lines']").doesNotExist())
-                .andExpect(jsonPath("$.paths['/api/credit-cards/terms'].get.description").value(containsString("Admin approving the card may change")));
+                .andExpect(jsonPath("$.paths['/api/credit-cards/terms'].get.description").value(containsString("Admin approving the card may change")))
+                .andExpect(jsonPath("$.components.schemas.CreditCardRetrieveResponse.properties.creditAccountNumber.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.CreditCardRetrieveResponse.properties.spendingLimits.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.CreditCardRetrieveResponse.properties.creditLimit").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.CreditCardRetrieveResponse.properties.balance").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.CreditCardRetrieveResponse.properties.availableCredit").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.CreditCardRetrieveResponse.properties.annualInterestRate").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.CreditCardRetrieveResponse.properties.nextStatementDate").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.CreditCardRetrieveResponse.properties.currency").doesNotExist());
     }
 
     @Test

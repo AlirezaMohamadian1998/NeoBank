@@ -98,8 +98,11 @@ class CreditCardReplacementIntegrationTest extends CardIntegrationTestSupport {
 
         for(String cardReference : List.of(blocked.cardReference(), replacement)) {
             mockMvc.perform(get("/api/credit-cards/{cardReference}", cardReference).with(user(customer.getEmail())))
-                    .andExpect(jsonPath("$.availableCredit").value(148500.00));
+                    .andExpect(jsonPath("$.creditAccountNumber").value(blocked.creditAccountNumber()));
         }
+
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}", blocked.creditAccountNumber()).with(user(customer.getEmail())))
+                .andExpect(jsonPath("$.availableCredit").value(148500.00));
     }
 
     @Test
