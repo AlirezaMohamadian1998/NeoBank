@@ -14,7 +14,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
         + "- `INTERNAL_ACCOUNT`: the bank's own accounts, or one account's postings, read by an Admin, without a reference.\n"
         + "- `MONEY_SUMMARY`: the bank's money summary, read by an Admin, without a reference.\n"
         + "- `AUDIT_EVENT`: the Audit Log, searched by an Admin, without a reference.\n"
-        + "- `APPLICATION`: an Application for credit; the reference is the Application's reference.")
+        + "- `APPLICATION`: an Application for credit; the reference is the Application's reference.\n"
+        + "- `CREDIT_HISTORY`: a customer's Credit History, read by an Admin; the reference is the customer's reference.")
 public enum AuditTargetType {
     SESSION,
     CUSTOMER,
@@ -28,5 +29,6 @@ public enum AuditTargetType {
     INTERNAL_ACCOUNT,
     MONEY_SUMMARY,
     AUDIT_EVENT,
-    APPLICATION
+    APPLICATION,
+    CREDIT_HISTORY
 }

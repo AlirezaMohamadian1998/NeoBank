@@ -1,6 +1,7 @@
 package com.neobank.neobank.loan;
 
 import com.neobank.neobank.account.Account;
+import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
 import com.neobank.neobank.transaction.BankTransaction;
 import jakarta.persistence.LockModeType;
@@ -52,4 +53,6 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
     @Lock(LockModeType.PESSIMISTIC_READ)
     List<Loan> findAllForShareByRepaymentAccount(Account repaymentAccount);
 
+    @EntityGraph(attributePaths = {"ledgerAccount", "payoffTransaction", "installments", "installments.repaymentTransaction"})
+    List<Loan> findAllByCustomerOrderByCreatedAtDescIdDesc(Customer customer);
 }

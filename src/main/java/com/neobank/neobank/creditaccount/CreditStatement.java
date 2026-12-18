@@ -149,6 +149,23 @@ public class CreditStatement extends BaseEntity {
         this.lateFeeTransaction = lateFeeTransaction;
     }
 
+    // A statement with nothing owed counts as paid in full even before its due date, like a closed account's final one
+    public StatementPaymentOutcome getPaymentOutcome(BigDecimal paymentsTowardStatement, LocalDate today) {
+        if(closingBalance.signum() <= 0) {
+            return StatementPaymentOutcome.PAID_IN_FULL;
+        }
+
+        if(!dueDate.isBefore(today)) {
+            return StatementPaymentOutcome.OPEN;
+        }
+
+        if(paymentsTowardStatement.compareTo(closingBalance) >= 0) {
+            return StatementPaymentOutcome.PAID_IN_FULL;
+        }
+
+        return paymentsTowardStatement.compareTo(minimumPayment) >= 0 ? StatementPaymentOutcome.PARTIALLY_PAID : StatementPaymentOutcome.MISSED;
+    }
+
     public BigDecimal getLateFeeCharged() {
         return lateFeeTransaction == null ? BigDecimal.ZERO.setScale(2) : lateFeeTransaction.getRequestedAmount();
     }

@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 
 @Entity
@@ -170,6 +171,14 @@ public class LoanInstallment extends BaseEntity {
         return getAmount()
                 .add(getLateFee(today, loanProperties))
                 .add(getPenaltyInterest(today, loanProperties));
+    }
+
+    // Days from the due date to the day it was paid, by its own payment or the Loan's Payoff, or to today while unpaid; 0 when paid in time
+    public long getDaysLate(LocalDate today) {
+        BankTransaction payment = repaymentTransaction != null ? repaymentTransaction : loan.getPayoffTransaction();
+        LocalDate paidOrToday = isPaid() ? LocalDate.ofInstant(payment.getCreatedAt(), ZoneOffset.UTC) : today;
+
+        return Math.max(0, ChronoUnit.DAYS.between(dueDate, paidOrToday));
     }
 
     public LoanInstallmentStatus getStatus(LocalDate today) {

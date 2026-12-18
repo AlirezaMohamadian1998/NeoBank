@@ -19,4 +19,6 @@ public interface CreditStatementRepository extends JpaRepository<CreditStatement
     Optional<CreditStatement> findByInterestTransactionOrLateFeeTransaction(BankTransaction interestTransaction, BankTransaction lateFeeTransaction);
 
     Optional<CreditStatement> findByStatementReferenceAndCreditAccount(String statementReference, CreditAccount creditAccount);
+
+    List<CreditStatement> findAllByCreditAccount(CreditAccount creditAccount);
 }

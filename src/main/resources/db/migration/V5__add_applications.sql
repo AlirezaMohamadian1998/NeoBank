@@ -157,5 +157,6 @@ ALTER TABLE audit_events
             'INTERNAL_ACCOUNT',
             'MONEY_SUMMARY',
             'AUDIT_EVENT',
-            'APPLICATION'
+            'APPLICATION',
+            'CREDIT_HISTORY'
         ));

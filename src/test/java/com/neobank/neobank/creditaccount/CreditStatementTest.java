@@ -85,6 +85,34 @@ class CreditStatementTest {
         assertThat(statement.getMinimumPayment()).isEqualTo(new BigDecimal("0.00"));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "600.00, 0.00,   2026-03-12, OPEN",
+            "600.00, 600.00, 2026-03-12, OPEN",
+            "600.00, 600.00, 2026-03-13, PAID_IN_FULL",
+            "600.00, 650.00, 2026-03-13, PAID_IN_FULL",
+            "600.00, 599.99, 2026-03-13, PARTIALLY_PAID",
+            "600.00, 25.00,  2026-03-13, PARTIALLY_PAID",
+            "600.00, 24.99,  2026-03-13, MISSED",
+            "600.00, 0.00,   2026-03-13, MISSED",
+            "0.00,   0.00,   2026-02-20, PAID_IN_FULL",
+            "-30.00, 0.00,   2026-03-13, PAID_IN_FULL"
+    })
+    void thePaymentOutcomeComparesWhatWasRepaidByTheDueDateWithTheBalanceAndTheMinimum(
+            BigDecimal closingBalance,
+            BigDecimal paymentsTowardStatement,
+            LocalDate today,
+            StatementPaymentOutcome outcome
+    ) {
+        CreditStatement statement = CreditStatement.createNew(
+                STATEMENT_REFERENCE, creditAccount, PERIOD_START, STATEMENT_DATE, DUE_DATE,
+                new BigDecimal("0.00"), closingBalance, new BigDecimal("0.00"),
+                new BigDecimal("0.00"), closingBalance.signum() > 0 ? new BigDecimal("25.00") : new BigDecimal("0.00"), null
+        );
+
+        assertThat(statement.getPaymentOutcome(paymentsTowardStatement, today)).isEqualTo(outcome);
+    }
+
     @Test
     void createNewRejectsInvalidReference() {
         assertThatThrownBy(() -> CreditStatement.createNew(
