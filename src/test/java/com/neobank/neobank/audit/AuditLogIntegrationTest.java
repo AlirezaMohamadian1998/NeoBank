@@ -231,6 +231,18 @@ class AuditLogIntegrationTest {
     }
 
     @Test
+    void aCreditAccountAuditEventIsStoredAndReturned() throws Exception {
+        Cookie session = login(email, PASSWORD, "/api/auth/login");
+        auditLogService.record(email, AuditEventType.CREDIT_ACCOUNT_CLOSED, AuditTargetType.CREDIT_ACCOUNT, "12345678901234");
+
+        mockMvc.perform(get("/api/customers/me/audit-events").cookie(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].eventType").value("CREDIT_ACCOUNT_CLOSED"))
+                .andExpect(jsonPath("$.content[0].targetType").value("CREDIT_ACCOUNT"))
+                .andExpect(jsonPath("$.content[0].targetReference").value("12345678901234"));
+    }
+
+    @Test
     void anotherCustomersAndAnAdminsEventsAreNotShown() throws Exception {
         String otherEmail = "audit-other-" + UUID.randomUUID() + "@example.com";
         signUp(mockMvc, objectMapper, mailpit, notificationDelivery, otherEmail, PASSWORD);
