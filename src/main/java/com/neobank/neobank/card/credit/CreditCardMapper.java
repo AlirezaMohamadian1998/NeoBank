@@ -117,7 +117,7 @@ public class CreditCardMapper {
                 closingStatement.getStatementReference(),
                 closingStatement.getInterestCharged(),
                 creditCard.getCreditAccount().getCurrency(),
-                closingStatement.getCreatedAt()
+                creditCard.getCreditAccount().getClosedAt()
         );
     }
 

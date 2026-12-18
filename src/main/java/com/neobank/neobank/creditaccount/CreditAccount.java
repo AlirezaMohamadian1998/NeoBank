@@ -15,6 +15,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
@@ -124,13 +125,13 @@ public class CreditAccount extends BaseEntity {
         nextStatementDate = nextStatementDate.plusMonths(1);
     }
 
-    public void close(Account payoffAccount) {
+    public void close(Account payoffAccount, Instant now) {
         if(payoffAccount == null) {
             throw new IllegalArgumentException("Payoff account cannot be null");
         }
 
         ensureOpen();
-        ledgerAccount.close();
+        ledgerAccount.close(now);
         this.payoffAccount = payoffAccount;
     }
 
@@ -161,6 +162,11 @@ public class CreditAccount extends BaseEntity {
 
     public boolean isClosed() {
         return ledgerAccount.getStatus() == LedgerAccountStatus.CLOSED;
+    }
+
+    @Transient
+    public Instant getClosedAt() {
+        return ledgerAccount.getClosedAt();
     }
 
     public void ensureOpen() {

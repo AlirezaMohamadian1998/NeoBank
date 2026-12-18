@@ -219,6 +219,7 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath(close + ".parameters[?(@.name == 'accountNumber')].description").isNotEmpty())
                 .andExpect(jsonPath("$.paths['/api/accounts/{accountNumber}/deposits'].post.responses['201']").exists())
                 .andExpect(jsonPath("$.components.schemas.AccountResponse.properties.availableBalance.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.AccountResponse.properties.closedAt.description").value(containsString("left out until")))
                 .andExpect(jsonPath("$.components.schemas.AccountType.description").value(containsString("`SAVINGS`")));
     }
 

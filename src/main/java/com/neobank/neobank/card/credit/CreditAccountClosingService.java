@@ -214,7 +214,7 @@ public class CreditAccountClosingService {
             creditCardBalanceService.postPayout(creditAccount, payoffAccount, payoffAmount.negate(), request.lockId(), customerEmail);
         }
 
-        creditAccount.close(payoffAccount);
+        creditAccount.close(payoffAccount, now);
         auditLogService.record(customerEmail, AuditEventType.CREDIT_ACCOUNT_CLOSED, AuditTargetType.CREDIT_CARD, cardReference);
 
         if(creditCard.getStatus() != CardStatus.CLOSED) {

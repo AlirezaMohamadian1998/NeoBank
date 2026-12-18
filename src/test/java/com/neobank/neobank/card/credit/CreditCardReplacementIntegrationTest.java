@@ -180,7 +180,7 @@ class CreditCardReplacementIntegrationTest extends CardIntegrationTestSupport {
         block(blocked.cardReference());
         transactionTemplate.executeWithoutResult(status ->
                 creditCardRepository.findByCardReference(blocked.cardReference()).orElseThrow().getCreditAccount()
-                        .close(accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow()));
+                        .close(accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow(), clock.instant()));
 
         replace(blocked.cardReference(), "2".repeat(32))
                 .andExpect(status().isConflict())

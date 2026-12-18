@@ -121,7 +121,7 @@ class CreditLimitReductionIntegrationTest extends CardIntegrationTestSupport {
     void aClosedCreditAccountsLimitCannotBeLowered() throws Exception {
         transactionTemplate.executeWithoutResult(status ->
                 creditCardRepository.findByCardReference(cardReference).orElseThrow().getCreditAccount()
-                        .close(accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow()));
+                        .close(accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow(), clock.instant()));
 
         lower("50000.00")
                 .andExpect(status().isConflict())

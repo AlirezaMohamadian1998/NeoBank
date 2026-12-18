@@ -12,6 +12,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 
 @Entity
 @Getter
@@ -105,7 +106,7 @@ public class Account extends BaseEntity {
     }
 
     // the Payout Account also takes whatever is owed to this account after it closes
-    public void close(Account payoutAccount) {
+    public void close(Account payoutAccount, Instant now) {
         if (payoutAccount == null) {
             throw new IllegalArgumentException("Payout account cannot be null");
         }
@@ -119,8 +120,13 @@ public class Account extends BaseEntity {
         }
 
         payoutAccount.getLedgerAccount().ensureNotClosed();
-        ledgerAccount.close();
+        ledgerAccount.close(now);
         this.payoutAccount = payoutAccount;
+    }
+
+    @Transient
+    public Instant getClosedAt() {
+        return ledgerAccount.getClosedAt();
     }
 
     @Transient

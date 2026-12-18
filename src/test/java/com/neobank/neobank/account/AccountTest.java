@@ -13,6 +13,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -231,10 +232,12 @@ class AccountTest {
     void closingStoresThePayoutAccountAndClosesTheLedger() {
         Account account = accountOf(owner(1L), "11111111111111", "1".repeat(32));
         Account payoutAccount = accountOf(owner(1L), "22222222222222", "2".repeat(32));
+        Instant closedAt = Instant.parse("2026-06-15T14:30:00Z");
 
-        account.close(payoutAccount);
+        account.close(payoutAccount, closedAt);
 
         assertThat(account.getStatus()).isEqualTo(LedgerAccountStatus.CLOSED);
+        assertThat(account.getClosedAt()).isEqualTo(closedAt);
         assertThat(account.getPayoutAccount()).isSameAs(payoutAccount);
     }
 
@@ -244,7 +247,7 @@ class AccountTest {
         Account payoutAccount = accountOf(owner(1L), "22222222222222", "2".repeat(32));
         payoutAccount.freeze();
 
-        account.close(payoutAccount);
+        account.close(payoutAccount, Instant.parse("2026-06-15T14:30:00Z"));
 
         assertThat(account.getStatus()).isEqualTo(LedgerAccountStatus.CLOSED);
     }
@@ -254,7 +257,7 @@ class AccountTest {
         Account account = accountOf(owner(1L), "11111111111111", "1".repeat(32));
         account.getLedgerAccount().credit(new BigDecimal("0.01"));
 
-        assertThatThrownBy(() -> account.close(accountOf(owner(1L), "22222222222222", "2".repeat(32))))
+        assertThatThrownBy(() -> account.close(accountOf(owner(1L), "22222222222222", "2".repeat(32)), Instant.parse("2026-06-15T14:30:00Z")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Ledger account cannot be closed with a non-zero balance");
 
@@ -266,7 +269,7 @@ class AccountTest {
         Account account = accountOf(owner(1L), "11111111111111", "1".repeat(32));
         account.freeze();
 
-        assertThatThrownBy(() -> account.close(accountOf(owner(1L), "22222222222222", "2".repeat(32))))
+        assertThatThrownBy(() -> account.close(accountOf(owner(1L), "22222222222222", "2".repeat(32)), Instant.parse("2026-06-15T14:30:00Z")))
                 .isInstanceOf(AccountFrozenException.class);
     }
 
@@ -274,7 +277,7 @@ class AccountTest {
     void accountCannotBeItsOwnPayoutAccount() {
         Account account = accountOf(owner(1L), "11111111111111", "1".repeat(32));
 
-        assertThatThrownBy(() -> account.close(account))
+        assertThatThrownBy(() -> account.close(account, Instant.parse("2026-06-15T14:30:00Z")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("An account cannot be its own payout account");
     }
@@ -283,7 +286,7 @@ class AccountTest {
     void anotherCustomersAccountCannotBeThePayoutAccount() {
         Account account = accountOf(owner(1L), "11111111111111", "1".repeat(32));
 
-        assertThatThrownBy(() -> account.close(accountOf(owner(2L), "22222222222222", "2".repeat(32))))
+        assertThatThrownBy(() -> account.close(accountOf(owner(2L), "22222222222222", "2".repeat(32)), Instant.parse("2026-06-15T14:30:00Z")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("The payout account must belong to the same customer");
 
@@ -295,9 +298,9 @@ class AccountTest {
         Customer owner = owner(1L);
         Account account = accountOf(owner, "11111111111111", "1".repeat(32));
         Account closedAccount = accountOf(owner, "22222222222222", "2".repeat(32));
-        closedAccount.close(accountOf(owner, "33333333333333", "3".repeat(32)));
+        closedAccount.close(accountOf(owner, "33333333333333", "3".repeat(32)), Instant.parse("2026-06-15T14:30:00Z"));
 
-        assertThatThrownBy(() -> account.close(closedAccount))
+        assertThatThrownBy(() -> account.close(closedAccount, Instant.parse("2026-06-15T14:30:00Z")))
                 .isInstanceOf(AccountClosedException.class);
 
         assertThat(account.getStatus()).isEqualTo(LedgerAccountStatus.ACTIVE);

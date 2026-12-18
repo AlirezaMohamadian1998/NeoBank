@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -220,7 +221,7 @@ public class LoanCollectionService {
         );
 
         if(loan.getNextUnpaidInstallment().isEmpty()) {
-            loan.getLedgerAccount().close();
+            loan.getLedgerAccount().close(Instant.now(clock));
         }
     }
 }

@@ -493,7 +493,7 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
         transactionTemplate.executeWithoutResult(status ->
                 creditCardRepository.findByCardReference(issued.cardReference()).orElseThrow().getCreditAccount()
-                        .close(accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow())
+                        .close(accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow(), clock.instant())
         );
 
         payOut(issued.cardReference(), null, "2".repeat(32))

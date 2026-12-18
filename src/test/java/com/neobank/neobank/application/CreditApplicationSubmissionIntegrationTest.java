@@ -165,7 +165,7 @@ class CreditApplicationSubmissionIntegrationTest extends CardIntegrationTestSupp
     void aClosedCreditAccountIsRejected() throws Exception {
         String cardReference = issueCreditCard(CurrencyCode.TRY, "1".repeat(32)).cardReference();
         transactionTemplate.executeWithoutResult(status ->
-                creditAccountRepository.findAll().getFirst().close(accountRepository.findAll().getFirst()));
+                creditAccountRepository.findAll().getFirst().close(accountRepository.findAll().getFirst(), clock.instant()));
 
         applyForIncrease(cardReference, "200000.00", KEY)
                 .andExpect(status().isConflict())

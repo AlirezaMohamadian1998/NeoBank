@@ -6,6 +6,7 @@ import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -114,7 +115,7 @@ class InternalAccountTest {
                 null
         );
 
-        ledgerAccount.close();
+        ledgerAccount.close(Instant.parse("2026-06-15T14:30:00Z"));
 
         assertThatThrownBy(() -> InternalAccount.createNew(InternalAccountPurpose.SETTLEMENT, ledgerAccount))
                 .isInstanceOf(IllegalArgumentException.class)

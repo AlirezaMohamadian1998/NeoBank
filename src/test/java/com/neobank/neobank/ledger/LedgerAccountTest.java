@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -12,6 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class LedgerAccountTest {
+
+    private static final Instant CLOSED_AT = Instant.parse("2026-06-15T14:30:00Z");
 
     private LedgerAccount ledgerAccount;
 
@@ -171,7 +174,7 @@ class LedgerAccountTest {
 
     @Test
     void closedAccountRejectsDebit() {
-        ledgerAccount.close();
+        ledgerAccount.close(CLOSED_AT);
 
         assertThatThrownBy(() -> ledgerAccount.debit(new BigDecimal("10.00")))
                 .isInstanceOf(AccountClosedException.class)
@@ -183,7 +186,7 @@ class LedgerAccountTest {
 
     @Test
     void closedAccountRejectsCredit() {
-        ledgerAccount.close();
+        ledgerAccount.close(CLOSED_AT);
 
         assertThatThrownBy(() -> ledgerAccount.credit(new BigDecimal("10.00")))
                 .isInstanceOf(AccountClosedException.class)
@@ -195,17 +198,31 @@ class LedgerAccountTest {
 
     @Test
     void zeroBalanceAccountCanClose() {
-        ledgerAccount.close();
+        ledgerAccount.close(CLOSED_AT);
 
         assertThat(ledgerAccount.getStatus())
                 .isEqualTo(LedgerAccountStatus.CLOSED);
+        assertThat(ledgerAccount.getClosedAt())
+                .isEqualTo(CLOSED_AT);
+    }
+
+    @Test
+    void closingRejectsNullTimestamp() {
+        assertThatThrownBy(() -> ledgerAccount.close(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Closing time cannot be null");
+
+        assertThat(ledgerAccount.getStatus())
+                .isEqualTo(LedgerAccountStatus.ACTIVE);
+        assertThat(ledgerAccount.getClosedAt())
+                .isNull();
     }
 
     @Test
     void nonZeroBalanceAccountCannotClose() {
         ledgerAccount.credit(new BigDecimal("100.00"));
 
-        assertThatThrownBy(ledgerAccount::close)
+        assertThatThrownBy(() -> ledgerAccount.close(CLOSED_AT))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Ledger account cannot be closed with a non-zero balance");
 
@@ -393,7 +410,7 @@ class LedgerAccountTest {
 
         assetAccount.credit(new BigDecimal("10.00"));
 
-        assertThatThrownBy(assetAccount::close)
+        assertThatThrownBy(() -> assetAccount.close(CLOSED_AT))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Ledger account cannot be closed with a non-zero balance");
     }
@@ -757,7 +774,7 @@ class LedgerAccountTest {
 
     @Test
     void closedAccountRejectsHold() {
-        ledgerAccount.close();
+        ledgerAccount.close(CLOSED_AT);
 
         assertThatThrownBy(() -> ledgerAccount.hold(new BigDecimal("10.00")))
                 .isInstanceOf(AccountClosedException.class)
@@ -775,7 +792,7 @@ class LedgerAccountTest {
         );
         loanLedger.hold(new BigDecimal("10.00"));
 
-        assertThatThrownBy(loanLedger::close)
+        assertThatThrownBy(() -> loanLedger.close(CLOSED_AT))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Ledger account cannot be closed with active holds");
 
@@ -809,7 +826,7 @@ class LedgerAccountTest {
                 .isInstanceOf(AccountFrozenException.class);
 
         ledgerAccount.unfreeze();
-        ledgerAccount.close();
+        ledgerAccount.close(CLOSED_AT);
         assertThatThrownBy(ledgerAccount::ensureCanDebit)
                 .isInstanceOf(AccountClosedException.class)
                 .hasMessage("Account is closed");
@@ -859,7 +876,7 @@ class LedgerAccountTest {
 
     @Test
     void closedAccountCannotBeFrozenOrUnfrozen() {
-        ledgerAccount.close();
+        ledgerAccount.close(CLOSED_AT);
 
         assertThatThrownBy(ledgerAccount::freeze)
                 .isInstanceOf(AccountClosedException.class)
@@ -876,7 +893,7 @@ class LedgerAccountTest {
     void frozenAccountCannotClose() {
         ledgerAccount.freeze();
 
-        assertThatThrownBy(ledgerAccount::close)
+        assertThatThrownBy(() -> ledgerAccount.close(CLOSED_AT))
                 .isInstanceOf(AccountFrozenException.class);
 
         assertThat(ledgerAccount.getStatus()).isEqualTo(LedgerAccountStatus.FROZEN);
@@ -884,7 +901,7 @@ class LedgerAccountTest {
 
     @Test
     void closedAccountRejectsDebitFromHoldBeforeLookingAtTheHold() {
-        ledgerAccount.close();
+        ledgerAccount.close(CLOSED_AT);
 
         assertThatThrownBy(() -> ledgerAccount.debitFromHold(new BigDecimal("10.00"), new BigDecimal("10.00")))
                 .isInstanceOf(AccountClosedException.class)
@@ -926,7 +943,7 @@ class LedgerAccountTest {
     @Test
     void aClosedAccountsMaximumBalanceCannotBeChanged() {
         LedgerAccount creditLedger = boundedAssetAccount();
-        creditLedger.close();
+        creditLedger.close(CLOSED_AT);
 
         assertThatThrownBy(() -> creditLedger.changeMaxBalance(new BigDecimal("2000.00")))
                 .isInstanceOf(AccountClosedException.class);

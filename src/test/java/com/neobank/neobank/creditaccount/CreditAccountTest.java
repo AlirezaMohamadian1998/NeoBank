@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.stream.Stream;
 
@@ -27,6 +28,8 @@ class CreditAccountTest {
     private static final String ACCOUNT_NUMBER = "55".repeat(7);
 
     private static final String LEDGER_REFERENCE = "5".repeat(32);
+
+    private static final Instant CLOSED_AT = Instant.parse("2026-06-15T14:30:00Z");
 
     private final Customer customer = Customer.createNew("customer@example.com", "{bcrypt}password-hash", "Ada Lovelace");
 
@@ -227,9 +230,10 @@ class CreditAccountTest {
         CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
         Account payoffAccount = payoffAccount();
 
-        creditAccount.close(payoffAccount);
+        creditAccount.close(payoffAccount, CLOSED_AT);
 
         assertThat(creditAccount.isClosed()).isTrue();
+        assertThat(creditAccount.getClosedAt()).isEqualTo(CLOSED_AT);
         assertThat(creditAccount.getLedgerAccount().getStatus()).isEqualTo(LedgerAccountStatus.CLOSED);
         assertThat(creditAccount.getPayoffAccount()).isSameAs(payoffAccount);
     }
@@ -239,6 +243,7 @@ class CreditAccountTest {
         CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
 
         assertThat(creditAccount.isClosed()).isFalse();
+        assertThat(creditAccount.getClosedAt()).isNull();
         creditAccount.ensureOpen();
     }
 
@@ -247,7 +252,7 @@ class CreditAccountTest {
         CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
         creditAccount.getLedgerAccount().debit(new BigDecimal("0.01"));
 
-        assertThatThrownBy(() -> creditAccount.close(payoffAccount()))
+        assertThatThrownBy(() -> creditAccount.close(payoffAccount(), CLOSED_AT))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Ledger account cannot be closed with a non-zero balance");
         assertThat(creditAccount.isClosed()).isFalse();
@@ -258,7 +263,7 @@ class CreditAccountTest {
     void closeRejectsNullPayoffAccount() {
         CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
 
-        assertThatThrownBy(() -> creditAccount.close(null))
+        assertThatThrownBy(() -> creditAccount.close(null, CLOSED_AT))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Payoff account cannot be null");
     }
@@ -266,9 +271,9 @@ class CreditAccountTest {
     @Test
     void closedAccountRejectsClosingAgainAndEnsureOpen() {
         CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
-        creditAccount.close(payoffAccount());
+        creditAccount.close(payoffAccount(), CLOSED_AT);
 
-        assertThatThrownBy(() -> creditAccount.close(payoffAccount()))
+        assertThatThrownBy(() -> creditAccount.close(payoffAccount(), CLOSED_AT))
                 .isInstanceOf(CreditAccountClosedException.class)
                 .hasMessage("Credit account is closed");
         assertThatThrownBy(creditAccount::ensureOpen)
@@ -369,7 +374,7 @@ class CreditAccountTest {
     @Test
     void aClosedCreditAccountsLimitCannotBeLowered() {
         CreditAccount creditAccount = creditAccount(new BigDecimal("1000.00"));
-        creditAccount.close(payoffAccount());
+        creditAccount.close(payoffAccount(), CLOSED_AT);
 
         assertThatThrownBy(() -> creditAccount.lowerCreditLimit(new BigDecimal("500.00")))
                 .isInstanceOf(CreditAccountClosedException.class);

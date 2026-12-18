@@ -127,6 +127,30 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
+    void openAccountHasNoClosedAtAndClosingStoresTheClockTime() throws Exception {
+        Instant closingTime = Instant.parse("2026-06-15T14:30:00Z");
+
+        mockMvc.perform(get("/api/accounts/{accountNumber}", account.getAccountNumber())
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.closedAt").doesNotExist());
+
+        mutableClock.setInstant(closingTime);
+
+        close(account, payoutAccount.getAccountNumber(), null, "1".repeat(32), customer.getEmail())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.closedAt").value(closingTime.toString()));
+
+        assertThat(ledgerAccountRepository.findById(account.getLedgerAccount().getId()).orElseThrow().getClosedAt())
+                .isEqualTo(closingTime);
+
+        mockMvc.perform(get("/api/accounts/{accountNumber}", account.getAccountNumber())
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.closedAt").value(closingTime.toString()));
+    }
+
+    @Test
     void payoutInAnotherCurrencyIsConvertedWithTheLockedRate() throws Exception {
         Account usdAccount = accountRepository.save(
                 TestFixtures.currentAccount("12345678900989", "d".repeat(32), customer, CurrencyCode.USD));
@@ -396,7 +420,7 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
                 LocalDate.of(2026, 1, 15)
         );
         // a loan is paid off once its ledger is closed
-        paidOff.getLedgerAccount().close();
+        paidOff.getLedgerAccount().close(clock.instant());
         loanRepository.save(paidOff);
 
         close(account, payoutAccount.getAccountNumber(), null, "1".repeat(32), customer.getEmail())
@@ -449,7 +473,7 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
             // closes the merchant the way the closing service does, and holds its lock while the payment arrives
             Future<?> closing = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
                 Account locked = accountRepository.findAndLockById(merchantAccount.getId()).orElseThrow();
-                locked.close(accountRepository.findById(merchantPayout.getId()).orElseThrow());
+                locked.close(accountRepository.findById(merchantPayout.getId()).orElseThrow(), clock.instant());
                 accountRepository.flush();
                 merchantLocked.countDown();
 
@@ -525,7 +549,7 @@ class AccountClosingIntegrationTest extends CardIntegrationTestSupport {
             // closes the account the way the closing service does, and holds its lock while the change arrives
             Future<?> closing = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
                 Account locked = accountRepository.findAndLockById(account.getId()).orElseThrow();
-                locked.close(accountRepository.findById(payoutAccount.getId()).orElseThrow());
+                locked.close(accountRepository.findById(payoutAccount.getId()).orElseThrow(), clock.instant());
                 accountRepository.flush();
                 accountLocked.countDown();
 

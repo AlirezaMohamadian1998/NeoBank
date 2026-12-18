@@ -416,6 +416,6 @@ public abstract class CardIntegrationTestSupport {
     protected void closeAndSave(Account target, Account payoutAccount) {
         transactionTemplate.executeWithoutResult(status ->
                 accountRepository.findById(target.getId()).orElseThrow()
-                        .close(accountRepository.findById(payoutAccount.getId()).orElseThrow()));
+                        .close(accountRepository.findById(payoutAccount.getId()).orElseThrow(), clock.instant()));
     }
 }

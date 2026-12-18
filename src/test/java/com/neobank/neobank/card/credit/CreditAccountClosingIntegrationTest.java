@@ -235,6 +235,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
         assertThat(closing.creditAccountNumber()).isEqualTo(issued.creditAccountNumber());
         assertThat(closing.payoffAccountNumber()).isEqualTo(account.getAccountNumber());
         assertThat(closing.interestCharged()).isEqualByComparingTo("0.00");
+        assertThat(closing.closedAt()).isEqualTo(Instant.parse("2026-01-25T11:00:00Z"));
 
         CreditStatement closingStatement = statements().getLast();
 
@@ -248,6 +249,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
 
         assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("0.00");
         assertThat(cardLedger(issued.cardReference()).getStatus()).isEqualTo(LedgerAccountStatus.CLOSED);
+        assertThat(cardLedger(issued.cardReference()).getClosedAt()).isEqualTo(Instant.parse("2026-01-25T11:00:00Z"));
         assertThat(auditEventRepository.findAll(Sort.by("id")).getLast()).satisfies(event -> {
             assertThat(event.getEventType()).isEqualTo(AuditEventType.CREDIT_ACCOUNT_CLOSED);
             assertThat(event.getTargetReference()).isEqualTo(issued.cardReference());

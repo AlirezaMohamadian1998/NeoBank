@@ -245,7 +245,7 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
     @Test
     void closedAccountIsNeverDueAndKeepsItsPayoffAccount() {
         transactionTemplate.executeWithoutResult(status ->
-                creditAccountRepository.findById(creditAccount.getId()).orElseThrow().close(account)
+                creditAccountRepository.findById(creditAccount.getId()).orElseThrow().close(account, mutableClock.instant())
         );
 
         assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 15))).doesNotContain(creditAccount.getId());
@@ -439,7 +439,7 @@ class CreditStatementIntegrationTest extends TransactionIntegrationTestSupport {
         repay("600.00", "2026-02-20T10:00:00Z");
 
         transactionTemplate.executeWithoutResult(status ->
-                creditAccountRepository.findById(creditAccount.getId()).orElseThrow().close(account)
+                creditAccountRepository.findById(creditAccount.getId()).orElseThrow().close(account, mutableClock.instant())
         );
 
         assertThat(creditAccountRepository.findIdsWithStatementOrLateFeeDue(LocalDate.of(2026, 3, 13))).doesNotContain(creditAccount.getId());

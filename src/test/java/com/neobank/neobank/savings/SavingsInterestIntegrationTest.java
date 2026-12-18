@@ -552,7 +552,7 @@ class SavingsInterestIntegrationTest extends TransactionIntegrationTestSupport {
     private void close(Account savings) {
         transactionTemplate.executeWithoutResult(status ->
                 accountRepository.findById(savings.getId()).orElseThrow()
-                        .close(accountRepository.findById(account.getId()).orElseThrow()));
+                        .close(accountRepository.findById(account.getId()).orElseThrow(), mutableClock.instant()));
     }
 
     private void payDueInterest(Account savings, String at) {

@@ -19,6 +19,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Instant;
+
 import static com.neobank.neobank.support.TestFixtures.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -72,7 +74,7 @@ public abstract class TransactionApiIntegrationTestSupport extends TransactionIn
     protected void closeAndSave(Account target, Account payoutAccount) {
         transactionTemplate.executeWithoutResult(status ->
                 accountRepository.findById(target.getId()).orElseThrow()
-                        .close(accountRepository.findById(payoutAccount.getId()).orElseThrow()));
+                        .close(accountRepository.findById(payoutAccount.getId()).orElseThrow(), Instant.now()));
     }
 
     protected ResultActions getAccount(String accountNumber, String email) throws Exception {
