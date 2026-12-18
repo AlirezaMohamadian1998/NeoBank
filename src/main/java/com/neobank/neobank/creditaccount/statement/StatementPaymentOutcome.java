@@ -1,4 +1,4 @@
-package com.neobank.neobank.creditaccount;
+package com.neobank.neobank.creditaccount.statement;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 

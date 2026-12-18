@@ -1,5 +1,6 @@
-package com.neobank.neobank.creditaccount;
+package com.neobank.neobank.creditaccount.statement;
 
+import com.neobank.neobank.creditaccount.CreditAccountRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.OptimisticLockingFailureException;
 

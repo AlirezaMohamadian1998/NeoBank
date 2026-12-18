@@ -2,6 +2,7 @@ package com.neobank.neobank.creditaccount;
 
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
+import com.neobank.neobank.creditaccount.statement.CreditStatementService;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

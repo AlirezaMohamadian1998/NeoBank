@@ -1,7 +1,7 @@
 package com.neobank.neobank.credithistory;
 
 import com.neobank.neobank.creditaccount.CreditAccount;
-import com.neobank.neobank.creditaccount.StatementPaymentOutcome;
+import com.neobank.neobank.creditaccount.statement.StatementPaymentOutcome;
 import com.neobank.neobank.credithistory.dto.CreditAccountCreditHistoryResponse;
 import com.neobank.neobank.credithistory.dto.LoanCreditHistoryResponse;
 import com.neobank.neobank.loan.Loan;

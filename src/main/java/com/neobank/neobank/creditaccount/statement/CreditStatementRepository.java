@@ -1,5 +1,6 @@
-package com.neobank.neobank.creditaccount;
+package com.neobank.neobank.creditaccount.statement;
 
+import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.transaction.BankTransaction;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;

@@ -1,4 +1,4 @@
-package com.neobank.neobank.creditaccount;
+package com.neobank.neobank.creditaccount.payoff;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;

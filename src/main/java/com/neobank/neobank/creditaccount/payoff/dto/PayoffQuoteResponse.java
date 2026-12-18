@@ -1,4 +1,4 @@
-package com.neobank.neobank.creditaccount.dto;
+package com.neobank.neobank.creditaccount.payoff.dto;
 
 import com.neobank.neobank.shared.money.CurrencyCode;
 import io.swagger.v3.oas.annotations.media.Schema;

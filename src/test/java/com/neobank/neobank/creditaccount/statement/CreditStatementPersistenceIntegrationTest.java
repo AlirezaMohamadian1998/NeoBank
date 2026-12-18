@@ -1,5 +1,6 @@
-package com.neobank.neobank.creditaccount;
+package com.neobank.neobank.creditaccount.statement;
 
+import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.shared.TestContainerConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.BankTransaction;

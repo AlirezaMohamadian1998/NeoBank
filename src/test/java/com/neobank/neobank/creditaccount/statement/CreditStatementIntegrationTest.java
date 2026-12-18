@@ -1,5 +1,6 @@
-package com.neobank.neobank.creditaccount;
+package com.neobank.neobank.creditaccount.statement;
 
+import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;

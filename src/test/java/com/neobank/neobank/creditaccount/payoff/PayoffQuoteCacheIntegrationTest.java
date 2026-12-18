@@ -1,4 +1,4 @@
-package com.neobank.neobank.creditaccount;
+package com.neobank.neobank.creditaccount.payoff;
 
 import com.neobank.neobank.shared.TestContainerConfiguration;
 import org.junit.jupiter.api.Test;

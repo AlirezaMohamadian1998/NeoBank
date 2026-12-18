@@ -12,7 +12,7 @@ import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.debit.DebitCardService;
 import com.neobank.neobank.card.debit.dto.DebitCardRetrieveResponse;
 import com.neobank.neobank.creditaccount.CreditAccountService;
-import com.neobank.neobank.creditaccount.dto.CreditStatementResponse;
+import com.neobank.neobank.creditaccount.statement.dto.CreditStatementResponse;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.CustomerRepository;

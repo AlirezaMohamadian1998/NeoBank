@@ -3,7 +3,7 @@ package com.neobank.neobank.admin;
 import com.neobank.neobank.account.dto.AccountResponse;
 import com.neobank.neobank.admin.dto.AdminCustomerResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
-import com.neobank.neobank.creditaccount.dto.CreditStatementResponse;
+import com.neobank.neobank.creditaccount.statement.dto.CreditStatementResponse;
 import com.neobank.neobank.card.debit.dto.DebitCardRetrieveResponse;
 import com.neobank.neobank.loan.dto.LoanInstallmentResponse;
 import com.neobank.neobank.loan.dto.LoanResponse;

@@ -25,7 +25,7 @@ import com.neobank.neobank.card.payment.dto.CardCaptureResponse;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
 import com.neobank.neobank.creditaccount.CreditAccountProperties;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
-import com.neobank.neobank.creditaccount.CreditStatementRepository;
+import com.neobank.neobank.creditaccount.statement.CreditStatementRepository;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerRepository;
 import com.neobank.neobank.fx.FxProviderRates;

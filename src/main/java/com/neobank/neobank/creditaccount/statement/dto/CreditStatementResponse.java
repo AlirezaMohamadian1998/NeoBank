@@ -1,6 +1,6 @@
-package com.neobank.neobank.creditaccount.dto;
+package com.neobank.neobank.creditaccount.statement.dto;
 
-import com.neobank.neobank.creditaccount.StatementPaymentOutcome;
+import com.neobank.neobank.creditaccount.statement.StatementPaymentOutcome;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import io.swagger.v3.oas.annotations.media.Schema;
 

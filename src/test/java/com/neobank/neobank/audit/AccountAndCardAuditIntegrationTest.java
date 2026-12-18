@@ -5,7 +5,7 @@ import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.limit.CardSpendingLimits;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsUpdateRequest;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
-import com.neobank.neobank.creditaccount.dto.CreditAccountClosingRequest;
+import com.neobank.neobank.creditaccount.payoff.dto.CreditAccountClosingRequest;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Sort;

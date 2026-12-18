@@ -1,4 +1,4 @@
-package com.neobank.neobank.creditaccount;
+package com.neobank.neobank.creditaccount.payoff;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountNotFoundException;
@@ -12,9 +12,17 @@ import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.credit.CreditCard;
 import com.neobank.neobank.card.credit.CreditCardRepository;
-import com.neobank.neobank.creditaccount.dto.CreditAccountClosingRequest;
-import com.neobank.neobank.creditaccount.dto.CreditAccountClosingResponse;
-import com.neobank.neobank.creditaccount.dto.PayoffQuoteResponse;
+import com.neobank.neobank.creditaccount.CreditAccount;
+import com.neobank.neobank.creditaccount.CreditAccountMapper;
+import com.neobank.neobank.creditaccount.CreditAccountNotFoundException;
+import com.neobank.neobank.creditaccount.CreditAccountPaymentService;
+import com.neobank.neobank.creditaccount.CreditAccountRepository;
+import com.neobank.neobank.creditaccount.payoff.dto.CreditAccountClosingRequest;
+import com.neobank.neobank.creditaccount.payoff.dto.CreditAccountClosingResponse;
+import com.neobank.neobank.creditaccount.payoff.dto.PayoffQuoteResponse;
+import com.neobank.neobank.creditaccount.statement.CreditStatement;
+import com.neobank.neobank.creditaccount.statement.CreditStatementRepository;
+import com.neobank.neobank.creditaccount.statement.CreditStatementService;
 import com.neobank.neobank.fx.FxRateLockUnavailableException;
 import com.neobank.neobank.idempotency.IdempotencyKeyRaceException;
 import com.neobank.neobank.idempotency.IdempotencyRecord;

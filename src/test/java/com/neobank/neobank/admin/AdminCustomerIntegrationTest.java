@@ -6,7 +6,7 @@ import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.card.limit.CardSpendingLimits;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
-import com.neobank.neobank.creditaccount.CreditStatementJob;
+import com.neobank.neobank.creditaccount.statement.CreditStatementJob;
 import com.neobank.neobank.loan.Loan;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;

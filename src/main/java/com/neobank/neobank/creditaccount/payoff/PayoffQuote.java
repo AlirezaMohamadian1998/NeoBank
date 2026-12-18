@@ -1,4 +1,4 @@
-package com.neobank.neobank.creditaccount;
+package com.neobank.neobank.creditaccount.payoff;
 
 import java.math.BigDecimal;
 import java.time.Instant;
