@@ -10,13 +10,22 @@ import com.neobank.neobank.creditaccount.dto.CreditAccountPayoutResponse;
 import com.neobank.neobank.creditaccount.dto.CreditAccountRepaymentRequest;
 import com.neobank.neobank.creditaccount.dto.CreditAccountRepaymentResponse;
 import com.neobank.neobank.creditaccount.dto.CreditAccountResponse;
+import com.neobank.neobank.creditaccount.dto.CreditAccountTransactionFilter;
 import com.neobank.neobank.creditaccount.dto.CreditLimitReductionRequest;
+import com.neobank.neobank.creditaccount.dto.CreditStatementResponse;
 import com.neobank.neobank.creditaccount.dto.PayoffQuoteResponse;
 import com.neobank.neobank.shared.money.CurrencyCode;
+import com.neobank.neobank.transaction.EntryDirection;
+import com.neobank.neobank.transaction.TransactionType;
+import com.neobank.neobank.transaction.history.dto.TransactionHistoryResponse;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -30,9 +39,14 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static com.neobank.neobank.support.TestFixtures.csrf;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -250,11 +264,159 @@ class CreditAccountControllerTest {
         verifyNoInteractions(creditAccountClosingService);
     }
 
+    @Test
+    void getStatementsReturnsPagedStatements() throws Exception {
+        given(creditAccountService.getStatements(any(String.class), any(String.class), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(statementResponse())));
+
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}/statements", ACCOUNT_NUMBER)
+                        .with(user(EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].statementReference").value(STATEMENT_REFERENCE))
+                .andExpect(jsonPath("$.page.totalElements").value(1));
+    }
+
+    @Test
+    void getStatementReturnsStatement() throws Exception {
+        given(creditAccountService.getStatement(STATEMENT_REFERENCE, EMAIL)).willReturn(statementResponse());
+
+        mockMvc.perform(get("/api/credit-statements/{statementReference}", STATEMENT_REFERENCE)
+                        .with(user(EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.statementReference").value(STATEMENT_REFERENCE))
+                .andExpect(jsonPath("$.periodStart").value("2026-08-15"))
+                .andExpect(jsonPath("$.statementDate").value("2026-09-15"))
+                .andExpect(jsonPath("$.dueDate").value("2026-10-10"))
+                .andExpect(jsonPath("$.openingBalance").value(600.00))
+                .andExpect(jsonPath("$.closingBalance").value(510.27))
+                .andExpect(jsonPath("$.averageDailyBalance").value(535.71))
+                .andExpect(jsonPath("$.interestCharged").value(10.27))
+                .andExpect(jsonPath("$.minimumPayment").value(25.00))
+                .andExpect(jsonPath("$.lateFeeCharged").value(25.00))
+                .andExpect(jsonPath("$.currency").value("USD"));
+    }
+
+    @Test
+    void getStatementRejectsInvalidStatementReference() throws Exception {
+        mockMvc.perform(get("/api/credit-statements/{statementReference}", "not-a-reference")
+                        .with(user(EMAIL)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(creditAccountService);
+    }
+
+    @Test
+    void getTransactionsPassesFilterAndNewestFirstSortByDefault() throws Exception {
+        given(creditAccountService.getTransactions(any(String.class), any(CreditAccountTransactionFilter.class), any(String.class), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(statementLine())));
+
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}/transactions", ACCOUNT_NUMBER)
+                        .param("type", "CREDIT_CARD_REPAYMENT")
+                        .param("dateFrom", "2026-08-01T00:00:00Z")
+                        .param("dateTo", "2026-09-01T00:00:00Z")
+                        .with(user(EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].transactionType").value("CREDIT_CARD_REPAYMENT"))
+                .andExpect(jsonPath("$.page.totalElements").value(1));
+
+        ArgumentCaptor<CreditAccountTransactionFilter> filterCaptor = ArgumentCaptor.forClass(CreditAccountTransactionFilter.class);
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(creditAccountService).getTransactions(eq(ACCOUNT_NUMBER), filterCaptor.capture(), eq(EMAIL), pageableCaptor.capture());
+        assertThat(filterCaptor.getValue()).isEqualTo(new CreditAccountTransactionFilter(
+                TransactionType.CREDIT_CARD_REPAYMENT,
+                Instant.parse("2026-08-01T00:00:00Z"),
+                Instant.parse("2026-09-01T00:00:00Z")
+        ));
+        assertThat(pageableCaptor.getValue().getSort()).containsExactly(Sort.Order.desc("createdAt"));
+    }
+
+    @Test
+    void getTransactionsRejectsDateFromAfterDateTo() throws Exception {
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}/transactions", ACCOUNT_NUMBER)
+                        .param("dateFrom", "2026-09-01T00:00:00Z")
+                        .param("dateTo", "2026-08-01T00:00:00Z")
+                        .with(user(EMAIL)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(creditAccountService);
+    }
+
+    @Test
+    void getTransactionsRejectsUnknownType() throws Exception {
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}/transactions", ACCOUNT_NUMBER)
+                        .param("type", "NOT_A_TYPE")
+                        .with(user(EMAIL)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(creditAccountService);
+    }
+
+    @Test
+    void getStatementLinesReturnsPagedLinesOldestFirstByDefault() throws Exception {
+        given(creditAccountService.getStatementLines(any(String.class), any(String.class), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(statementLine())));
+
+        mockMvc.perform(get("/api/credit-statements/{statementReference}/lines", STATEMENT_REFERENCE)
+                        .with(user(EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].transactionType").value("CREDIT_CARD_REPAYMENT"))
+                .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
+                .andExpect(jsonPath("$.content[0].appliedAmount").value(400.00))
+                .andExpect(jsonPath("$.page.totalElements").value(1));
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(creditAccountService).getStatementLines(eq(STATEMENT_REFERENCE), eq(EMAIL), pageableCaptor.capture());
+        assertThat(pageableCaptor.getValue().getSort()).containsExactly(Sort.Order.asc("createdAt"));
+    }
+
+    @Test
+    void getStatementLinesRejectsInvalidStatementReference() throws Exception {
+        mockMvc.perform(get("/api/credit-statements/{statementReference}/lines", "not-a-reference")
+                        .with(user(EMAIL)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(creditAccountService);
+    }
+
     private ResultActions authenticatedPost(String body, String path, Object... uriVars) throws Exception {
         return mockMvc.perform(post(path, uriVars)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body)
                 .header("Idempotency-Key", IDEMPOTENCY_KEY)
                 .with(user(EMAIL)).with(csrf()));
+    }
+
+    private static TransactionHistoryResponse statementLine() {
+        return new TransactionHistoryResponse(
+                ACCOUNT_NUMBER,
+                "6".repeat(32),
+                "7".repeat(32),
+                TransactionType.CREDIT_CARD_REPAYMENT,
+                EntryDirection.CREDIT,
+                new BigDecimal("400.00"),
+                CurrencyCode.USD,
+                new BigDecimal("400.00"),
+                CurrencyCode.USD,
+                new BigDecimal("600.00"),
+                Instant.parse("2026-09-01T10:00:00Z")
+        );
+    }
+
+    private static CreditStatementResponse statementResponse() {
+        return new CreditStatementResponse(
+                STATEMENT_REFERENCE,
+                LocalDate.of(2026, 8, 15),
+                LocalDate.of(2026, 9, 15),
+                LocalDate.of(2026, 10, 10),
+                new BigDecimal("600.00"),
+                new BigDecimal("510.27"),
+                new BigDecimal("535.71"),
+                new BigDecimal("10.27"),
+                new BigDecimal("25.00"),
+                new BigDecimal("25.00"),
+                CurrencyCode.USD,
+                new BigDecimal("0.00"),
+                StatementPaymentOutcome.OPEN
+        );
     }
 }

@@ -4,8 +4,6 @@ import com.neobank.neobank.internalaccount.InternalAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
-import com.neobank.neobank.creditaccount.CreditAccount;
-import com.neobank.neobank.creditaccount.CreditStatementService;
 import com.neobank.neobank.creditaccount.dto.CreditAccountPayoutRequest;
 import com.neobank.neobank.creditaccount.dto.CreditAccountPayoutResponse;
 import com.neobank.neobank.creditaccount.dto.CreditAccountRepaymentResponse;
@@ -37,9 +35,6 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
 
     @Autowired
     private FxRateService fxRateService;
-
-    @Autowired
-    private CreditStatementService creditStatementService;
 
     @Test
     void creditCardCanBeChargedUpToItsCreditLimit() throws Exception {
@@ -157,64 +152,6 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
                         .with(user("other@example.com")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Credit card not found"));
-    }
-
-    @Test
-    void ownerCanListAndGetTheStatementsOfTheirCard() throws Exception {
-        CreditCardRetrieveResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
-
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements", issued.cardReference())
-                        .with(user(customer.getEmail())))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(0));
-
-        CreditAccount creditAccount = generateFirstStatement(issued.cardReference());
-        String statementReference = creditStatementRepository.findAll().getFirst().getStatementReference();
-
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements", issued.cardReference())
-                        .with(user(customer.getEmail())))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(1))
-                .andExpect(jsonPath("$.content[0].statementReference").value(statementReference));
-
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}", issued.cardReference(), statementReference)
-                        .with(user(customer.getEmail())))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.statementDate").value(creditAccount.getNextStatementDate().toString()))
-                .andExpect(jsonPath("$.closingBalance").value(0.00))
-                .andExpect(jsonPath("$.interestCharged").value(0.00))
-                .andExpect(jsonPath("$.lateFeeCharged").value(0.00))
-                .andExpect(jsonPath("$.currency").value("TRY"));
-    }
-
-    @Test
-    void customerCannotSeeAnotherCustomersStatements() throws Exception {
-        CreditCardRetrieveResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
-        generateFirstStatement(issued.cardReference());
-        String statementReference = creditStatementRepository.findAll().getFirst().getStatementReference();
-
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements", issued.cardReference())
-                        .with(user("other@example.com")))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.title").value("Credit card not found"));
-
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}", issued.cardReference(), statementReference)
-                        .with(user("other@example.com")))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.title").value("Credit card not found"));
-    }
-
-    @Test
-    void statementOfAnotherCardIsNotFound() throws Exception {
-        CreditCardRetrieveResponse first = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
-        CreditCardRetrieveResponse second = issueCreditCard(CurrencyCode.TRY, "2".repeat(32));
-        generateFirstStatement(first.cardReference());
-        String statementReference = creditStatementRepository.findAll().getFirst().getStatementReference();
-
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}", second.cardReference(), statementReference)
-                        .with(user(customer.getEmail())))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.title").value("Credit statement not found"));
     }
 
     @Test
@@ -519,13 +456,6 @@ class CreditCardIntegrationTest extends CardIntegrationTestSupport {
                 ))
                 .header("Idempotency-Key", idempotencyKey)
                 .with(user(customer.getEmail())).with(csrf()));
-    }
-
-    private CreditAccount generateFirstStatement(String cardReference) {
-        CreditAccount creditAccount = creditCardRepository.findByCardReference(cardReference).orElseThrow().getCreditAccount();
-        creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), creditAccount.getNextStatementDate());
-
-        return creditAccount;
     }
 
     @Test

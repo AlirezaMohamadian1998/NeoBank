@@ -7,10 +7,13 @@ import com.neobank.neobank.creditaccount.dto.CreditAccountClosingResponse;
 import com.neobank.neobank.creditaccount.dto.CreditAccountPayoutResponse;
 import com.neobank.neobank.creditaccount.dto.CreditAccountRepaymentResponse;
 import com.neobank.neobank.creditaccount.dto.CreditAccountResponse;
+import com.neobank.neobank.creditaccount.dto.CreditStatementResponse;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.LedgerEntry;
 import lombok.experimental.UtilityClass;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 @UtilityClass
@@ -90,6 +93,28 @@ public class CreditAccountMapper {
                 destinationEntry.getBalanceAfter(),
                 creditEntry.getBalanceAfter(),
                 transaction.getCreatedAt()
+        );
+    }
+
+    public static CreditStatementResponse toStatementResponse(
+            CreditStatement statement,
+            BigDecimal paymentsTowardStatement,
+            LocalDate today
+    ) {
+        return new CreditStatementResponse(
+                statement.getStatementReference(),
+                statement.getPeriodStart(),
+                statement.getStatementDate(),
+                statement.getDueDate(),
+                statement.getOpeningBalance(),
+                statement.getClosingBalance(),
+                statement.getAverageDailyBalance(),
+                statement.getInterestCharged(),
+                statement.getMinimumPayment(),
+                statement.getLateFeeCharged(),
+                statement.getCreditAccount().getCurrency(),
+                paymentsTowardStatement,
+                statement.getPaymentOutcome(paymentsTowardStatement, today)
         );
     }
 }

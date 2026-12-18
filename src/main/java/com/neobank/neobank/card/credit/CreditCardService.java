@@ -6,8 +6,6 @@ import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTermsResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardTransactionFilter;
-import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.issuing.CardIssuer;
 import com.neobank.neobank.card.issuing.IssuedCard;
 import com.neobank.neobank.card.limit.CardDailySpendService;
@@ -17,27 +15,15 @@ import com.neobank.neobank.card.limit.dto.CardSpendingLimitsUpdateRequest;
 import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.creditaccount.CreditAccountProperties;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
-import com.neobank.neobank.creditaccount.CreditStatement;
-import com.neobank.neobank.creditaccount.CreditStatementNotFoundException;
-import com.neobank.neobank.creditaccount.CreditStatementRepository;
-import com.neobank.neobank.creditaccount.CreditStatementService;
 import com.neobank.neobank.idempotency.IdempotencyKeyRaceException;
 import com.neobank.neobank.idempotency.IdempotencyRecord;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.RequestHasher;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
-import com.neobank.neobank.transaction.BankTransaction;
-import com.neobank.neobank.transaction.LedgerEntry;
-import com.neobank.neobank.transaction.LedgerEntryRepository;
-import com.neobank.neobank.transaction.history.LedgerEntrySpecifications;
-import com.neobank.neobank.transaction.history.TransactionHistoryItemAssembler;
-import com.neobank.neobank.transaction.history.TransactionHistorySortHelper;
-import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,9 +32,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.time.ZoneOffset;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -60,14 +44,6 @@ public class CreditCardService {
     private final CreditCardRepository creditCardRepository;
 
     private final CreditAccountRepository creditAccountRepository;
-
-    private final CreditStatementRepository creditStatementRepository;
-
-    private final CreditStatementService creditStatementService;
-
-    private final LedgerEntryRepository ledgerEntryRepository;
-
-    private final TransactionHistoryItemAssembler transactionHistoryItemAssembler;
 
     private final IdempotencyService idempotencyService;
 
@@ -210,72 +186,6 @@ public class CreditCardService {
         BigDecimal spentToday = cardDailySpendService.getAmountSpent(savedCreditCard, LocalDate.now(clock));
 
         return CreditCardMapper.toRetrieveResponse(savedCreditCard, spentToday);
-    }
-
-    @Transactional(readOnly = true)
-    public Page<CreditStatementResponse> getStatements(String cardReference, String email, Pageable pageable) {
-        CreditAccount creditAccount = findOwnedCreditCard(cardReference, email).getCreditAccount();
-
-        LocalDate today = LocalDate.now(clock);
-
-        return creditStatementRepository.findByCreditAccountOrderByStatementDateDesc(creditAccount, pageable)
-                .map(statement -> CreditCardMapper.toStatementResponse(statement, creditStatementService.getPaymentsTowardStatement(statement), today));
-    }
-
-    @Transactional(readOnly = true)
-    public CreditStatementResponse getStatement(String cardReference, String statementReference, String email) {
-        CreditAccount creditAccount = findOwnedCreditCard(cardReference, email).getCreditAccount();
-
-        return creditStatementRepository.findByStatementReferenceAndCreditAccount(statementReference, creditAccount)
-                .map(statement -> CreditCardMapper.toStatementResponse(statement, creditStatementService.getPaymentsTowardStatement(statement), LocalDate.now(clock)))
-                .orElseThrow(() -> new CreditStatementNotFoundException("Credit statement not found"));
-    }
-
-    @Transactional(readOnly = true)
-    public Page<TransactionHistoryItem> getTransactions(
-            String cardReference,
-            CreditCardTransactionFilter filter,
-            String email,
-            Pageable pageable
-    ) {
-        CreditAccount creditAccount = findOwnedCreditCard(cardReference, email).getCreditAccount();
-
-        Specification<LedgerEntry> spec =
-                LedgerEntrySpecifications.belongsToAccount(List.of(creditAccount.getLedgerAccount().getId()))
-                        .and(LedgerEntrySpecifications.hasTransactionType(filter.type()))
-                        .and(LedgerEntrySpecifications.createdAfterOrEqual(filter.dateFrom()))
-                        .and(LedgerEntrySpecifications.createdBefore(filter.dateTo()));
-
-        Page<LedgerEntry> entries =
-                ledgerEntryRepository.findAll(spec, TransactionHistorySortHelper.normalize(pageable));
-
-        return transactionHistoryItemAssembler.toItems(entries, entry -> creditAccount.getAccountNumber());
-    }
-
-    @Transactional(readOnly = true)
-    public Page<TransactionHistoryItem> getStatementLines(
-            String cardReference,
-            String statementReference,
-            String email,
-            Pageable pageable
-    ) {
-        CreditAccount creditAccount = findOwnedCreditCard(cardReference, email).getCreditAccount();
-
-        CreditStatement statement = creditStatementRepository
-                .findByStatementReferenceAndCreditAccount(statementReference, creditAccount)
-                .orElseThrow(() -> new CreditStatementNotFoundException("Credit statement not found"));
-
-        BankTransaction interestTransaction = statement.getInterestTransaction();
-
-        Page<LedgerEntry> entries = ledgerEntryRepository.findStatementLines(
-                creditAccount.getLedgerAccount(),
-                statement.getPeriodStart().atStartOfDay(ZoneOffset.UTC).toInstant(),
-                statement.getStatementDate().atStartOfDay(ZoneOffset.UTC).toInstant(),
-                interestTransaction == null ? null : interestTransaction.getId(),
-                TransactionHistorySortHelper.normalize(pageable)
-        );
-
-        return transactionHistoryItemAssembler.toItems(entries, entry -> creditAccount.getAccountNumber());
     }
 
     private CreditCard issueCard(CreditAccount creditAccount, CardSpendingLimits spendingLimits) {

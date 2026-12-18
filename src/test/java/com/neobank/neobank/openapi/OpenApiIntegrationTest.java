@@ -257,6 +257,17 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath(accounts + "/payoff-quotes'].post.description").value(containsString("end of the day")))
                 .andExpect(jsonPath(accounts + "/close'].post.summary").value("Pay off and close the Credit Account"))
                 .andExpect(jsonPath(accounts + "/close'].post.responses['409']").exists())
+                .andExpect(jsonPath(accounts + "/transactions'].get.parameters[?(@.name == 'dateFrom')].description").isNotEmpty())
+                .andExpect(jsonPath(accounts + "/transactions'].get.parameters[?(@.name == 'dateRangeValid')]").isEmpty())
+                .andExpect(jsonPath(accounts + "/statements'].get.summary").value("List a Credit Account's statements"))
+                .andExpect(jsonPath(accounts + "/statements/{statementReference}']").doesNotExist())
+                .andExpect(jsonPath(accounts + "/statements/{statementReference}/lines']").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/credit-statements/{statementReference}'].get.summary").value("Get a Credit Statement"))
+                .andExpect(jsonPath("$.paths['/api/credit-statements/{statementReference}'].get.responses['404']").exists())
+                .andExpect(jsonPath("$.paths['/api/credit-statements/{statementReference}'].get.parameters[?(@.name == 'statementReference')].schema.pattern").value("[a-f0-9]{32}"))
+                .andExpect(jsonPath("$.paths['/api/credit-statements/{statementReference}/lines'].get.summary").value("List a statement's lines"))
+                .andExpect(jsonPath("$.paths['/api/credit-statements/{statementReference}/lines'].get.responses['404']").exists())
+                .andExpect(jsonPath("$.paths['/api/credit-statements/{statementReference}/lines'].get.parameters[?(@.name == 'statementReference')].schema.pattern").value("[a-f0-9]{32}"))
                 .andExpect(jsonPath("$.components.schemas.CreditAccountResponse.properties.closedAt.description").value(containsString("left out until")))
                 .andExpect(jsonPath("$.components.schemas.CreditAccountResponse.properties.closed").doesNotExist())
                 .andExpect(jsonPath("$.components.schemas.CreditAccountResponse.properties.nextStatementDate.description").value(containsString("Left out")))
@@ -265,7 +276,8 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath("$.components.schemas.CreditAccountRepaymentResponse.properties.creditAccountNumber.description").isNotEmpty())
                 .andExpect(jsonPath("$.components.schemas.CreditAccountPayoutResponse.properties.creditAccountNumber.description").isNotEmpty())
                 .andExpect(jsonPath("$.components.schemas.PayoffQuoteResponse.properties.payoffAmount.description").isNotEmpty())
-                .andExpect(jsonPath("$.components.schemas.PayoffQuoteResponse.properties.creditAccountNumber.description").isNotEmpty());
+                .andExpect(jsonPath("$.components.schemas.PayoffQuoteResponse.properties.creditAccountNumber.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.CreditStatementResponse.properties.minimumPayment.description").isNotEmpty());
     }
 
     @Test
@@ -280,10 +292,11 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath(cards + "/close']").doesNotExist())
                 .andExpect(jsonPath(cards + "/credit-limit']").doesNotExist())
                 .andExpect(jsonPath(cards + "/credit-limit-increases']").doesNotExist())
-                .andExpect(jsonPath("$.paths['/api/credit-cards/terms'].get.description").value(containsString("Admin approving the card may change")))
-                .andExpect(jsonPath(cards + "/transactions'].get.parameters[?(@.name == 'dateFrom')].description").isNotEmpty())
-                .andExpect(jsonPath(cards + "/transactions'].get.parameters[?(@.name == 'dateRangeValid')]").isEmpty())
-                .andExpect(jsonPath("$.components.schemas.CreditStatementResponse.properties.minimumPayment.description").isNotEmpty());
+                .andExpect(jsonPath(cards + "/transactions']").doesNotExist())
+                .andExpect(jsonPath(cards + "/statements']").doesNotExist())
+                .andExpect(jsonPath(cards + "/statements/{statementReference}']").doesNotExist())
+                .andExpect(jsonPath(cards + "/statements/{statementReference}/lines']").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/credit-cards/terms'].get.description").value(containsString("Admin approving the card may change")));
     }
 
     @Test

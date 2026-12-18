@@ -1,10 +1,7 @@
-package com.neobank.neobank.card.credit;
+package com.neobank.neobank.creditaccount;
 
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
-import com.neobank.neobank.creditaccount.CreditAccount;
-import com.neobank.neobank.creditaccount.CreditStatement;
-import com.neobank.neobank.creditaccount.CreditStatementService;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.ledger.LedgerAccount;
@@ -33,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Import(MutableClockConfiguration.class)
-class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
+class CreditAccountTransactionsIntegrationTest extends CardIntegrationTestSupport {
 
     @Autowired
     private MutableClock mutableClock;
@@ -68,10 +65,10 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         repayAt(issued.creditAccountNumber(), "400.00", "5".repeat(32), "2026-02-01T10:00:00Z");
         purchase(issued.cardReference(), "50.00", "6".repeat(32), "2026-02-15T00:00:00Z");
 
-        close(issued.cardReference(), "2026-02-15T00:15:00Z");
+        close(issued.creditAccountNumber(), "2026-02-15T00:15:00Z");
 
         CreditStatement statement = statements().getFirst();
-        JsonNode lines = lines(issued.cardReference(), statement.getStatementReference());
+        JsonNode lines = lines(statement.getStatementReference());
 
         assertThat(lines.size()).isEqualTo(4);
 
@@ -102,11 +99,11 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
 
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
-        close(issued.cardReference(), "2026-02-15T00:15:00Z");
+        close(issued.creditAccountNumber(), "2026-02-15T00:15:00Z");
 
         purchase(issued.cardReference(), "50.00", "3".repeat(32), "2026-02-20T10:00:00Z");
-        close(issued.cardReference(), "2026-03-15T00:15:00Z");
-        close(issued.cardReference(), "2026-04-15T00:15:00Z");
+        close(issued.creditAccountNumber(), "2026-03-15T00:15:00Z");
+        close(issued.creditAccountNumber(), "2026-04-15T00:15:00Z");
 
         List<CreditStatement> statements = statements();
         CreditStatement second = statements.get(1);
@@ -115,7 +112,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         assertThat(second.getInterestCharged()).isPositive();
         assertThat(third.getInterestCharged()).isPositive();
 
-        JsonNode secondLines = lines(issued.cardReference(), second.getStatementReference());
+        JsonNode secondLines = lines(second.getStatementReference());
 
         assertThat(secondLines.size()).isEqualTo(2);
         assertThat(secondLines.get(0).get("transactionType").asString()).isEqualTo("CARD_PURCHASE");
@@ -124,7 +121,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         assertThat(secondLines.get(1).get("appliedAmount").decimalValue()).isEqualByComparingTo(second.getInterestCharged());
         assertLinesAddUpToClosingBalance(second, secondLines);
 
-        JsonNode thirdLines = lines(issued.cardReference(), third.getStatementReference());
+        JsonNode thirdLines = lines(third.getStatementReference());
 
         assertThat(thirdLines.size()).isEqualTo(2);
         assertThat(thirdLines.get(0).get("transactionType").asString()).isEqualTo("CREDIT_CARD_LATE_FEE");
@@ -137,27 +134,30 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
     void customerCannotSeeAnotherCustomersStatementLines() throws Exception {
         CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "100.00", "2".repeat(32), "2026-01-20T10:00:00Z");
-        close(issued.cardReference(), "2026-02-15T00:15:00Z");
+        close(issued.creditAccountNumber(), "2026-02-15T00:15:00Z");
         String statementReference = statements().getFirst().getStatementReference();
 
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}/lines",
-                        issued.cardReference(), statementReference)
+        mockMvc.perform(get("/api/credit-statements/{statementReference}/lines", statementReference)
                         .with(user("other@example.com")))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.title").value("Credit card not found"));
+                .andExpect(jsonPath("$.title").value("Credit statement not found"));
+
+        mockMvc.perform(get("/api/credit-statements/{statementReference}/lines", "f".repeat(32))
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Credit statement not found"));
     }
 
     @Test
     void statementShowsTheLateFeeChargedForIt() throws Exception {
         CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
         purchase(issued.cardReference(), "30000.00", "2".repeat(32), "2026-01-20T10:00:00Z");
-        close(issued.cardReference(), "2026-02-15T00:15:00Z");
+        close(issued.creditAccountNumber(), "2026-02-15T00:15:00Z");
         String statementReference = statements().getFirst().getStatementReference();
 
-        close(issued.cardReference(), "2026-03-13T00:15:00Z");
+        close(issued.creditAccountNumber(), "2026-03-13T00:15:00Z");
 
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}",
-                        issued.cardReference(), statementReference)
+        mockMvc.perform(get("/api/credit-statements/{statementReference}", statementReference)
                         .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.minimumPayment").value(900.00))
@@ -171,14 +171,14 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         purchase(issued.cardReference(), "600.00", "2".repeat(32), "2026-01-20T10:00:00Z");
         String refundedPurchaseReference = purchase(issued.cardReference(), "100.00", "3".repeat(32), "2026-01-21T10:00:00Z");
         refund(refundedPurchaseReference, "4".repeat(32), "2026-01-25T10:00:00Z");
-        close(issued.cardReference(), "2026-02-15T00:15:00Z");
+        close(issued.creditAccountNumber(), "2026-02-15T00:15:00Z");
 
         repayAt(issued.creditAccountNumber(), "100.00", "5".repeat(32), "2026-02-20T10:00:00Z");
-        close(issued.cardReference(), "2026-03-15T00:15:00Z");
+        close(issued.creditAccountNumber(), "2026-03-15T00:15:00Z");
 
         purchase(issued.cardReference(), "50.00", "6".repeat(32), "2026-03-20T10:00:00Z");
 
-        JsonNode transactions = transactions(issued.cardReference(), "");
+        JsonNode transactions = transactions(issued.creditAccountNumber(), "");
 
         assertThat(transactions.size()).isEqualTo(7);
         assertThat(transactions.findValuesAsString("transactionType")).containsExactly(
@@ -205,12 +205,12 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         purchase(issued.cardReference(), "50.00", "4".repeat(32), "2026-02-01T10:00:00Z");
         repayAt(issued.creditAccountNumber(), "20.00", "5".repeat(32), "2026-02-05T10:00:00Z");
 
-        JsonNode repayments = transactions(issued.cardReference(), "?type=CREDIT_CARD_REPAYMENT");
+        JsonNode repayments = transactions(issued.creditAccountNumber(), "?type=CREDIT_CARD_REPAYMENT");
 
         assertThat(repayments.size()).isEqualTo(2);
         assertThat(repayments.findValuesAsString("transactionType")).containsOnly("CREDIT_CARD_REPAYMENT");
 
-        JsonNode january = transactions(issued.cardReference(), "?dateFrom=2026-01-01T00:00:00Z&dateTo=2026-02-01T00:00:00Z");
+        JsonNode january = transactions(issued.creditAccountNumber(), "?dateFrom=2026-01-01T00:00:00Z&dateTo=2026-02-01T00:00:00Z");
 
         assertThat(january.size()).isEqualTo(2);
         assertThat(january.get(0).get("appliedAmount").decimalValue()).isEqualByComparingTo("100.00");
@@ -218,17 +218,17 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
     }
 
     @Test
-    void customerCannotSeeAnotherCustomersCreditCardTransactions() throws Exception {
+    void customerCannotSeeAnotherCustomersCreditAccountTransactions() throws Exception {
         CreditCardRetrieveResponse issued = issueAndActivateCreditCard("2026-01-15T10:00:00Z");
 
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/transactions", issued.cardReference())
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}/transactions", issued.creditAccountNumber())
                         .with(user("other@example.com")))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.title").value("Credit card not found"));
+                .andExpect(jsonPath("$.title").value("Credit account not found"));
     }
 
-    private JsonNode transactions(String cardReference, String query) throws Exception {
-        String body = mockMvc.perform(get("/api/credit-cards/" + cardReference + "/transactions" + query)
+    private JsonNode transactions(String accountNumber, String query) throws Exception {
+        String body = mockMvc.perform(get("/api/credit-accounts/" + accountNumber + "/transactions" + query)
                         .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andReturn()
@@ -241,7 +241,7 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
     private void assertLinesAddUpToClosingBalance(CreditStatement statement, JsonNode lines) {
         BigDecimal balance = statement.getOpeningBalance();
 
-        for (JsonNode line : lines) {
+        for(JsonNode line : lines) {
             BigDecimal amount = line.get("appliedAmount").decimalValue();
             balance = "DEBIT".equals(line.get("direction").asString()) ? balance.add(amount) : balance.subtract(amount);
         }
@@ -249,9 +249,8 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         assertThat(balance).isEqualByComparingTo(statement.getClosingBalance());
     }
 
-    private JsonNode lines(String cardReference, String statementReference) throws Exception {
-        String body = mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}/lines",
-                        cardReference, statementReference)
+    private JsonNode lines(String statementReference) throws Exception {
+        String body = mockMvc.perform(get("/api/credit-statements/{statementReference}/lines", statementReference)
                         .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andReturn()
@@ -265,10 +264,11 @@ class CreditCardTransactionsIntegrationTest extends CardIntegrationTestSupport {
         return creditStatementRepository.findAll(Sort.by("statementDate"));
     }
 
-    private void close(String cardReference, String at) {
+    private void close(String accountNumber, String at) {
         Instant instant = Instant.parse(at);
         mutableClock.setInstant(instant);
-        CreditAccount creditAccount = creditCardRepository.findByCardReference(cardReference).orElseThrow().getCreditAccount();
+        CreditAccount creditAccount = creditAccountRepository.findByAccountNumberAndCustomer_Email(accountNumber, customer.getEmail())
+                .orElseThrow();
         creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), LocalDate.ofInstant(instant, ZoneOffset.UTC));
     }
 

@@ -3,10 +3,7 @@ package com.neobank.neobank.card.credit;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTermsResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardTransactionFilter;
-import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsUpdateRequest;
-import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -15,8 +12,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -159,87 +154,5 @@ public class CreditCardController {
             Principal principal
     ) {
         return ResponseEntity.ok(creditCardService.updateSpendingLimits(cardReference, principal.getName(), request));
-    }
-
-    @Operation(
-            summary = "List a credit card's transactions",
-            description = "A page of the transactions on the card's credit account, newest first, optionally filtered by type and time."
-    )
-    @ApiResponse(responseCode = "200", description = "A page of transactions.")
-    @ApiResponse(responseCode = "400", description = "Invalid card reference or filter: a date in the future, or `dateFrom` after `dateTo`.")
-    @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference.")
-    @GetMapping("/{cardReference}/transactions")
-    public ResponseEntity<PagedModel<TransactionHistoryItem>> getTransactions(
-            @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
-            @PathVariable
-            @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
-            String cardReference,
-            @Valid @ModelAttribute CreditCardTransactionFilter filter,
-            Principal principal,
-            @PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
-    ) {
-        return ResponseEntity.ok(new PagedModel<>(
-                creditCardService.getTransactions(cardReference, filter, principal.getName(), pageable)));
-    }
-
-    @Operation(
-            summary = "List a credit card's statements",
-            description = "A page of the card's monthly statements. No interest is charged while each statement is paid in "
-                    + "full by its due date; otherwise a statement charges interest on its average daily balance at the "
-                    + "annual rate. A statement whose minimum payment is missed gets a Late Fee."
-    )
-    @ApiResponse(responseCode = "200", description = "A page of statements.")
-    @ApiResponse(responseCode = "400", description = "The card reference isn't 32 hexadecimal characters.")
-    @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference.")
-    @GetMapping("/{cardReference}/statements")
-    public ResponseEntity<PagedModel<CreditStatementResponse>> getStatements(
-            @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
-            @PathVariable
-            @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
-            String cardReference,
-            Principal principal,
-            Pageable pageable
-    ) {
-        return ResponseEntity.ok(new PagedModel<>(creditCardService.getStatements(cardReference, principal.getName(), pageable)));
-    }
-
-    @Operation(summary = "Get a credit card statement", description = "One of the card's monthly statements.")
-    @ApiResponse(responseCode = "200", description = "The statement.")
-    @ApiResponse(responseCode = "400", description = "A reference isn't 32 hexadecimal characters.")
-    @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference, or the card has no statement with this reference.")
-    @GetMapping("/{cardReference}/statements/{statementReference}")
-    public ResponseEntity<CreditStatementResponse> getStatement(
-            @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
-            @PathVariable
-            @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
-            String cardReference,
-            @Parameter(description = "The statement's 32-character reference.", example = "5d6e7f8091a2b3c4d5e6f708192a3b4c")
-            @PathVariable
-            @Pattern(regexp = "[a-f0-9]{32}", message = "Statement reference must be 32 hexadecimal characters")
-            String statementReference,
-            Principal principal
-    ) {
-        return ResponseEntity.ok(creditCardService.getStatement(cardReference, statementReference, principal.getName()));
-    }
-
-    @Operation(summary = "List a statement's lines", description = "A page of the transactions in one statement's period, oldest first.")
-    @ApiResponse(responseCode = "200", description = "A page of transactions.")
-    @ApiResponse(responseCode = "400", description = "A reference isn't 32 hexadecimal characters.")
-    @ApiResponse(responseCode = "404", description = "The customer has no credit card with this reference, or the card has no statement with this reference.")
-    @GetMapping("/{cardReference}/statements/{statementReference}/lines")
-    public ResponseEntity<PagedModel<TransactionHistoryItem>> getStatementLines(
-            @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
-            @PathVariable
-            @Pattern(regexp = "[a-f0-9]{32}", message = "Card reference must be 32 hexadecimal characters")
-            String cardReference,
-            @Parameter(description = "The statement's 32-character reference.", example = "5d6e7f8091a2b3c4d5e6f708192a3b4c")
-            @PathVariable
-            @Pattern(regexp = "[a-f0-9]{32}", message = "Statement reference must be 32 hexadecimal characters")
-            String statementReference,
-            Principal principal,
-            @PageableDefault(sort = "createdAt", direction = Sort.Direction.ASC) Pageable pageable
-    ) {
-        return ResponseEntity.ok(new PagedModel<>(
-                creditCardService.getStatementLines(cardReference, statementReference, principal.getName(), pageable)));
     }
 }

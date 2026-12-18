@@ -4,6 +4,7 @@ import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.Instant;
 
@@ -16,6 +17,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class CreditAccountIntegrationTest extends CardIntegrationTestSupport {
+
+    @Autowired
+    private CreditStatementService creditStatementService;
 
     @Test
     void aCustomerGetsTheirCreditAccountWithItsFiguresAndCards() throws Exception {
@@ -141,5 +145,64 @@ class CreditAccountIntegrationTest extends CardIntegrationTestSupport {
         mockMvc.perform(get("/api/credit-accounts")
                         .with(user("admin:admin@neobank.test").roles("ADMIN")))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void ownerCanListAndGetTheStatementsOfTheirCreditAccount() throws Exception {
+        CreditCardRetrieveResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
+
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}/statements", issued.creditAccountNumber())
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(0));
+
+        CreditAccount creditAccount = generateFirstStatement(issued.creditAccountNumber());
+        String statementReference = creditStatementRepository.findAll().getFirst().getStatementReference();
+
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}/statements", issued.creditAccountNumber())
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].statementReference").value(statementReference));
+
+        mockMvc.perform(get("/api/credit-statements/{statementReference}", statementReference)
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.statementReference").value(statementReference))
+                .andExpect(jsonPath("$.statementDate").value(creditAccount.getNextStatementDate().toString()))
+                .andExpect(jsonPath("$.closingBalance").value(0.00))
+                .andExpect(jsonPath("$.interestCharged").value(0.00))
+                .andExpect(jsonPath("$.lateFeeCharged").value(0.00))
+                .andExpect(jsonPath("$.currency").value("TRY"));
+    }
+
+    @Test
+    void customerCannotSeeAnotherCustomersStatements() throws Exception {
+        CreditCardRetrieveResponse issued = issueCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        generateFirstStatement(issued.creditAccountNumber());
+        String statementReference = creditStatementRepository.findAll().getFirst().getStatementReference();
+
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}/statements", issued.creditAccountNumber())
+                        .with(user("other@example.com")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Credit account not found"));
+
+        mockMvc.perform(get("/api/credit-statements/{statementReference}", statementReference)
+                        .with(user("other@example.com")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Credit statement not found"));
+
+        mockMvc.perform(get("/api/credit-statements/{statementReference}", "f".repeat(32))
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Credit statement not found"));
+    }
+
+    private CreditAccount generateFirstStatement(String accountNumber) {
+        CreditAccount creditAccount = creditAccountRepository.findByAccountNumberAndCustomer_Email(accountNumber, customer.getEmail())
+                .orElseThrow();
+        creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), creditAccount.getNextStatementDate());
+
+        return creditAccount;
     }
 }

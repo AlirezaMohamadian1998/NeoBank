@@ -243,7 +243,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
         assertThat(closingStatement.getOpeningBalance()).isEqualByComparingTo("0.00");
         assertThat(closingStatement.getClosingBalance()).isEqualByComparingTo("0.00");
         assertThat(closingStatement.getMinimumPayment()).isEqualByComparingTo("0.00");
-        assertLinesAddUpToClosingBalance(issued.cardReference(), closingStatement);
+        assertLinesAddUpToClosingBalance(closingStatement);
 
         assertThat(balanceOf(account.getAccountNumber())).isEqualByComparingTo("0.00");
         assertThat(cardLedger(issued.cardReference()).getStatus()).isEqualTo(LedgerAccountStatus.CLOSED);
@@ -406,7 +406,7 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
         assertThat(closingStatement.getPeriodStart()).isEqualTo(LocalDate.of(2026, 3, 15));
         assertThat(closingStatement.getStatementDate()).isEqualTo(LocalDate.of(2026, 3, 21));
         assertThat(closingStatement.getInterestTransaction()).isNotNull();
-        assertLinesAddUpToClosingBalance(issued.cardReference(), closingStatement);
+        assertLinesAddUpToClosingBalance(closingStatement);
 
         assertThat(balanceOf(payoffAccount.getAccountNumber())).isEqualByComparingTo(new BigDecimal("2000.00").subtract(quote.payoffAmount()));
         assertThat(cardLedger(issued.cardReference()).getBalance()).isEqualByComparingTo("0.00");
@@ -707,9 +707,9 @@ class CreditAccountClosingIntegrationTest extends CardIntegrationTestSupport {
         return objectMapper.readValue(body, CreditAccountClosingResponse.class);
     }
 
-    private void assertLinesAddUpToClosingBalance(String cardReference, CreditStatement statement) throws Exception {
-        String body = mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}/lines",
-                        cardReference, statement.getStatementReference())
+    private void assertLinesAddUpToClosingBalance(CreditStatement statement) throws Exception {
+        String body = mockMvc.perform(get("/api/credit-statements/{statementReference}/lines",
+                        statement.getStatementReference())
                         .with(user(customer.getEmail())))
                 .andExpect(status().isOk())
                 .andReturn()

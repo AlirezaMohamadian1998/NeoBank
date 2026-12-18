@@ -1,43 +1,32 @@
 package com.neobank.neobank.card.credit;
 
+import com.neobank.neobank.auth.PasswordVersionService;
 import com.neobank.neobank.auth.SecurityConfig;
+import com.neobank.neobank.auth.SessionService;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardTransactionFilter;
-import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsResponse;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsUpdateRequest;
-import com.neobank.neobank.creditaccount.StatementPaymentOutcome;
 import com.neobank.neobank.shared.money.CurrencyCode;
-import com.neobank.neobank.transaction.EntryDirection;
-import com.neobank.neobank.transaction.TransactionType;
-import com.neobank.neobank.transaction.history.dto.TransactionHistoryResponse;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
-import com.neobank.neobank.auth.PasswordVersionService;
-import com.neobank.neobank.auth.SessionService;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 
 import static com.neobank.neobank.support.TestFixtures.csrf;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -52,8 +41,6 @@ class CreditCardControllerTest {
     private static final String EMAIL = "customer@example.com";
 
     private static final String CARD_REFERENCE = "2".repeat(32);
-
-    private static final String STATEMENT_REFERENCE = "3".repeat(32);
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -138,154 +125,6 @@ class CreditCardControllerTest {
                 .andExpect(status().isOk());
 
         verify(creditCardService).updateSpendingLimits(CARD_REFERENCE, EMAIL, request);
-    }
-
-    @Test
-    void getStatementsReturnsPagedStatements() throws Exception {
-        given(creditCardService.getStatements(any(String.class), any(String.class), any(Pageable.class)))
-                .willReturn(new PageImpl<>(List.of(statementResponse())));
-
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements", CARD_REFERENCE)
-                        .with(user(EMAIL)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].statementReference").value(STATEMENT_REFERENCE))
-                .andExpect(jsonPath("$.page.totalElements").value(1));
-    }
-
-    @Test
-    void getStatementReturnsStatement() throws Exception {
-        given(creditCardService.getStatement(CARD_REFERENCE, STATEMENT_REFERENCE, EMAIL)).willReturn(statementResponse());
-
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}", CARD_REFERENCE, STATEMENT_REFERENCE)
-                        .with(user(EMAIL)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.statementReference").value(STATEMENT_REFERENCE))
-                .andExpect(jsonPath("$.periodStart").value("2026-08-15"))
-                .andExpect(jsonPath("$.statementDate").value("2026-09-15"))
-                .andExpect(jsonPath("$.dueDate").value("2026-10-10"))
-                .andExpect(jsonPath("$.openingBalance").value(600.00))
-                .andExpect(jsonPath("$.closingBalance").value(510.27))
-                .andExpect(jsonPath("$.averageDailyBalance").value(535.71))
-                .andExpect(jsonPath("$.interestCharged").value(10.27))
-                .andExpect(jsonPath("$.minimumPayment").value(25.00))
-                .andExpect(jsonPath("$.lateFeeCharged").value(25.00))
-                .andExpect(jsonPath("$.currency").value("USD"));
-    }
-
-    @Test
-    void getStatementRejectsInvalidStatementReference() throws Exception {
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}", CARD_REFERENCE, "not-a-reference")
-                        .with(user(EMAIL)))
-                .andExpect(status().isBadRequest());
-
-        verifyNoInteractions(creditCardService);
-    }
-
-    @Test
-    void getTransactionsPassesFilterAndNewestFirstSortByDefault() throws Exception {
-        given(creditCardService.getTransactions(any(String.class), any(CreditCardTransactionFilter.class), any(String.class), any(Pageable.class)))
-                .willReturn(new PageImpl<>(List.of(statementLine())));
-
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/transactions", CARD_REFERENCE)
-                        .param("type", "CREDIT_CARD_REPAYMENT")
-                        .param("dateFrom", "2026-08-01T00:00:00Z")
-                        .param("dateTo", "2026-09-01T00:00:00Z")
-                        .with(user(EMAIL)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].transactionType").value("CREDIT_CARD_REPAYMENT"))
-                .andExpect(jsonPath("$.page.totalElements").value(1));
-
-        ArgumentCaptor<CreditCardTransactionFilter> filterCaptor = ArgumentCaptor.forClass(CreditCardTransactionFilter.class);
-        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-        verify(creditCardService).getTransactions(eq(CARD_REFERENCE), filterCaptor.capture(), eq(EMAIL), pageableCaptor.capture());
-        assertThat(filterCaptor.getValue()).isEqualTo(new CreditCardTransactionFilter(
-                TransactionType.CREDIT_CARD_REPAYMENT,
-                Instant.parse("2026-08-01T00:00:00Z"),
-                Instant.parse("2026-09-01T00:00:00Z")
-        ));
-        assertThat(pageableCaptor.getValue().getSort()).containsExactly(Sort.Order.desc("createdAt"));
-    }
-
-    @Test
-    void getTransactionsRejectsDateFromAfterDateTo() throws Exception {
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/transactions", CARD_REFERENCE)
-                        .param("dateFrom", "2026-09-01T00:00:00Z")
-                        .param("dateTo", "2026-08-01T00:00:00Z")
-                        .with(user(EMAIL)))
-                .andExpect(status().isBadRequest());
-
-        verifyNoInteractions(creditCardService);
-    }
-
-    @Test
-    void getTransactionsRejectsUnknownType() throws Exception {
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/transactions", CARD_REFERENCE)
-                        .param("type", "NOT_A_TYPE")
-                        .with(user(EMAIL)))
-                .andExpect(status().isBadRequest());
-
-        verifyNoInteractions(creditCardService);
-    }
-
-    @Test
-    void getStatementLinesReturnsPagedLinesOldestFirstByDefault() throws Exception {
-        given(creditCardService.getStatementLines(any(String.class), any(String.class), any(String.class), any(Pageable.class)))
-                .willReturn(new PageImpl<>(List.of(statementLine())));
-
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}/lines", CARD_REFERENCE, STATEMENT_REFERENCE)
-                        .with(user(EMAIL)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].transactionType").value("CREDIT_CARD_REPAYMENT"))
-                .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
-                .andExpect(jsonPath("$.content[0].appliedAmount").value(400.00))
-                .andExpect(jsonPath("$.page.totalElements").value(1));
-
-        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-        verify(creditCardService).getStatementLines(eq(CARD_REFERENCE), eq(STATEMENT_REFERENCE), eq(EMAIL), pageableCaptor.capture());
-        assertThat(pageableCaptor.getValue().getSort()).containsExactly(Sort.Order.asc("createdAt"));
-    }
-
-    @Test
-    void getStatementLinesRejectsInvalidStatementReference() throws Exception {
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}/lines", CARD_REFERENCE, "not-a-reference")
-                        .with(user(EMAIL)))
-                .andExpect(status().isBadRequest());
-
-        verifyNoInteractions(creditCardService);
-    }
-
-    private static TransactionHistoryResponse statementLine() {
-        return new TransactionHistoryResponse(
-                "55".repeat(7),
-                "6".repeat(32),
-                "7".repeat(32),
-                TransactionType.CREDIT_CARD_REPAYMENT,
-                EntryDirection.CREDIT,
-                new BigDecimal("400.00"),
-                CurrencyCode.USD,
-                new BigDecimal("400.00"),
-                CurrencyCode.USD,
-                new BigDecimal("600.00"),
-                Instant.parse("2026-09-01T10:00:00Z")
-        );
-    }
-
-    private static CreditStatementResponse statementResponse() {
-        return new CreditStatementResponse(
-                STATEMENT_REFERENCE,
-                LocalDate.of(2026, 8, 15),
-                LocalDate.of(2026, 9, 15),
-                LocalDate.of(2026, 10, 10),
-                new BigDecimal("600.00"),
-                new BigDecimal("510.27"),
-                new BigDecimal("535.71"),
-                new BigDecimal("10.27"),
-                new BigDecimal("25.00"),
-                new BigDecimal("25.00"),
-                CurrencyCode.USD,
-                new BigDecimal("0.00"),
-                StatementPaymentOutcome.OPEN
-        );
     }
 
     private static CreditCardRetrieveResponse retrieveResponse(CardStatus status) {

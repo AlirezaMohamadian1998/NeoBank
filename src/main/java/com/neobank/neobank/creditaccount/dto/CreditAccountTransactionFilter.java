@@ -1,4 +1,4 @@
-package com.neobank.neobank.card.credit.dto;
+package com.neobank.neobank.creditaccount.dto;
 
 import com.neobank.neobank.transaction.TransactionType;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -7,7 +7,7 @@ import jakarta.validation.constraints.PastOrPresent;
 
 import java.time.Instant;
 
-public record CreditCardTransactionFilter(
+public record CreditAccountTransactionFilter(
 
         @Schema(description = "Only transactions of this type.")
         TransactionType type,

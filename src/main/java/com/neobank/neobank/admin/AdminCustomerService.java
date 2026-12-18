@@ -9,9 +9,10 @@ import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.card.CardStatus;
 import com.neobank.neobank.card.credit.CreditCardService;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
-import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.debit.DebitCardService;
 import com.neobank.neobank.card.debit.dto.DebitCardRetrieveResponse;
+import com.neobank.neobank.creditaccount.CreditAccountService;
+import com.neobank.neobank.creditaccount.dto.CreditStatementResponse;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.CustomerRepository;
@@ -48,6 +49,8 @@ public class AdminCustomerService {
     private final DebitCardService debitCardService;
 
     private final CreditCardService creditCardService;
+
+    private final CreditAccountService creditAccountService;
 
     private final LoanService loanService;
 
@@ -134,7 +137,8 @@ public class AdminCustomerService {
             Pageable pageable
     ) {
         Customer customer = findCustomer(customerReference);
-        Page<CreditStatementResponse> statements = creditCardService.getStatements(cardReference, customer.getEmail(), pageable);
+        String accountNumber = creditCardService.getCreditCard(cardReference, customer.getEmail()).creditAccountNumber();
+        Page<CreditStatementResponse> statements = creditAccountService.getStatements(accountNumber, customer.getEmail(), pageable);
         auditLogService.recordAdminView(
                 adminPrincipalName, customer, AuditEventType.RECORDS_SEARCHED, AuditTargetType.CREDIT_STATEMENT, null,
                 Map.of("cardReference", cardReference)
@@ -149,7 +153,7 @@ public class AdminCustomerService {
             String statementReference
     ) {
         Customer customer = findCustomer(customerReference);
-        CreditStatementResponse statement = creditCardService.getStatement(cardReference, statementReference, customer.getEmail());
+        CreditStatementResponse statement = creditAccountService.getStatement(statementReference, customer.getEmail());
         auditLogService.recordAdminView(
                 adminPrincipalName, customer, AuditEventType.RECORD_VIEWED, AuditTargetType.CREDIT_STATEMENT, statementReference,
                 Map.of("cardReference", cardReference)
@@ -165,7 +169,7 @@ public class AdminCustomerService {
             Pageable pageable
     ) {
         Customer customer = findCustomer(customerReference);
-        Page<TransactionHistoryItem> lines = creditCardService.getStatementLines(cardReference, statementReference, customer.getEmail(), pageable);
+        Page<TransactionHistoryItem> lines = creditAccountService.getStatementLines(statementReference, customer.getEmail(), pageable);
         auditLogService.recordAdminView(
                 adminPrincipalName, customer, AuditEventType.RECORDS_SEARCHED, AuditTargetType.TRANSACTION, null,
                 Map.of("cardReference", cardReference, "statementReference", statementReference)

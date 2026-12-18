@@ -1,8 +1,7 @@
-package com.neobank.neobank.card.credit;
+package com.neobank.neobank.creditaccount;
 
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
-import com.neobank.neobank.creditaccount.CreditStatementJob;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -45,20 +44,20 @@ class CreditStatementPaymentIntegrationTest extends CardIntegrationTestSupport {
         repay(issued.creditAccountNumber(), "800.00", null, "3".repeat(32)).andExpect(status().isCreated());
 
         at("2026-03-12T10:00:00Z");
-        statements(issued.cardReference())
+        statements(issued.creditAccountNumber())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].dueDate").value("2026-03-12"))
                 .andExpect(jsonPath("$.content[0].paymentsTowardStatement").value(800.00))
                 .andExpect(jsonPath("$.content[0].paymentOutcome").value("OPEN"));
 
         at("2026-03-13T10:00:00Z");
-        statements(issued.cardReference())
+        statements(issued.creditAccountNumber())
                 .andExpect(jsonPath("$.content[0].paymentsTowardStatement").value(800.00))
                 .andExpect(jsonPath("$.content[0].paymentOutcome").value("PARTIALLY_PAID"));
     }
 
-    private ResultActions statements(String cardReference) throws Exception {
-        return mockMvc.perform(get("/api/credit-cards/{cardReference}/statements", cardReference).with(user(customer.getEmail())));
+    private ResultActions statements(String accountNumber) throws Exception {
+        return mockMvc.perform(get("/api/credit-accounts/{accountNumber}/statements", accountNumber).with(user(customer.getEmail())));
     }
 
     private void at(String instant) {

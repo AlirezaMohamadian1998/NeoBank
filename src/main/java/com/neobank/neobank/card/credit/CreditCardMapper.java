@@ -3,17 +3,14 @@ package com.neobank.neobank.card.credit;
 import com.neobank.neobank.card.credit.dto.CreditCardCurrencyTermsResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardTermsResponse;
-import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
 import com.neobank.neobank.card.limit.CardSpendingLimits;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsResponse;
 import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.creditaccount.CreditAccountProperties;
-import com.neobank.neobank.creditaccount.CreditStatement;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import lombok.experimental.UtilityClass;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.Arrays;
 
 @UtilityClass
@@ -56,24 +53,6 @@ public class CreditCardMapper {
                         spentToday,
                         creditAccount.getCurrency()
                 )
-        );
-    }
-
-    public static CreditStatementResponse toStatementResponse(CreditStatement statement, BigDecimal paymentsTowardStatement, LocalDate today) {
-        return new CreditStatementResponse(
-                statement.getStatementReference(),
-                statement.getPeriodStart(),
-                statement.getStatementDate(),
-                statement.getDueDate(),
-                statement.getOpeningBalance(),
-                statement.getClosingBalance(),
-                statement.getAverageDailyBalance(),
-                statement.getInterestCharged(),
-                statement.getMinimumPayment(),
-                statement.getLateFeeCharged(),
-                statement.getCreditAccount().getCurrency(),
-                paymentsTowardStatement,
-                statement.getPaymentOutcome(paymentsTowardStatement, today)
         );
     }
 }
