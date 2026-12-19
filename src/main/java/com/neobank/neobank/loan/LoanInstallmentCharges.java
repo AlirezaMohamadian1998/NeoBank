@@ -1,4 +1,4 @@
-package com.neobank.neobank.loan.collection;
+package com.neobank.neobank.loan;
 
 import com.neobank.neobank.transaction.BankTransaction;
 

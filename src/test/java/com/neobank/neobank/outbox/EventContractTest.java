@@ -1,9 +1,16 @@
 package com.neobank.neobank.outbox;
 
+import com.neobank.neobank.card.payment.CardAuthorizationReversalReason;
+import com.neobank.neobank.card.payment.CardAuthorizationReversed;
+import com.neobank.neobank.card.payment.CardAuthorized;
+import com.neobank.neobank.creditaccount.statement.StatementIssued;
+import com.neobank.neobank.creditaccount.statement.StatementPaymentReminder;
 import com.neobank.neobank.customer.PasswordChanged;
 import com.neobank.neobank.customer.PasswordResetRequested;
 import com.neobank.neobank.customer.SignupRequested;
 import com.neobank.neobank.ledger.InternalEntryPosted;
+import com.neobank.neobank.ledger.TransactionCompleted;
+import com.neobank.neobank.loan.InstallmentDueSoon;
 import com.neobank.neobank.loan.collection.CollectionFailed;
 import com.neobank.neobank.loan.collection.CollectionFailureReason;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -60,6 +67,45 @@ class EventContractTest {
     @Test
     void passwordChangedV1KeepsItsShape() throws IOException {
         assertKeepsShape("PasswordChanged.v1.json", new PasswordChanged("ada@example.com"));
+    }
+
+    @Test
+    void transactionCompletedV1KeepsItsShape() throws IOException {
+        assertKeepsShape("TransactionCompleted.v1.json", new TransactionCompleted("2".repeat(32)));
+    }
+
+    @Test
+    void cardAuthorizedV1KeepsItsShape() throws IOException {
+        assertKeepsShape("CardAuthorized.v1.json", new CardAuthorized(
+                "3".repeat(32), 42L, new BigDecimal("12.50"), CurrencyCode.EUR, "Corner Cafe", "1234"
+        ));
+    }
+
+    @Test
+    void cardAuthorizationReversedV1KeepsItsShape() throws IOException {
+        assertKeepsShape("CardAuthorizationReversed.v1.json", new CardAuthorizationReversed(
+                "3".repeat(32), 42L, new BigDecimal("12.50"), CurrencyCode.EUR, "Corner Cafe", "1234",
+                CardAuthorizationReversalReason.RELEASED
+        ));
+    }
+
+    @Test
+    void statementIssuedV1KeepsItsShape() throws IOException {
+        assertKeepsShape("StatementIssued.v1.json", new StatementIssued(
+                "5".repeat(32), 42L, new BigDecimal("1000.00"), new BigDecimal("50.00"), LocalDate.of(2026, 3, 8), CurrencyCode.EUR
+        ));
+    }
+
+    @Test
+    void statementPaymentReminderV1KeepsItsShape() throws IOException {
+        assertKeepsShape("StatementPaymentReminder.v1.json", new StatementPaymentReminder("5".repeat(32)));
+    }
+
+    @Test
+    void installmentDueSoonV1KeepsItsShape() throws IOException {
+        assertKeepsShape("InstallmentDueSoon.v1.json", new InstallmentDueSoon(
+                "4".repeat(32), LocalDate.of(2026, 3, 15)
+        ));
     }
 
     private void assertKeepsShape(String fixture, Object event) throws IOException {

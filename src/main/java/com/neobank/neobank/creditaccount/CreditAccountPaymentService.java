@@ -306,7 +306,7 @@ public class CreditAccountPaymentService {
             ledgerPostingService.postFxClearing(bankTransaction);
         }
 
-        bankTransaction.complete();
+        ledgerPostingService.complete(bankTransaction);
 
         return bankTransactionRepository.save(bankTransaction);
     }
@@ -360,7 +360,7 @@ public class CreditAccountPaymentService {
             ledgerPostingService.postFxClearing(bankTransaction);
         }
 
-        bankTransaction.complete();
+        ledgerPostingService.complete(bankTransaction);
 
         return bankTransactionRepository.save(bankTransaction);
     }

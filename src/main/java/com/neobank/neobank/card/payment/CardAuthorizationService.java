@@ -14,6 +14,8 @@ import com.neobank.neobank.idempotency.IdempotencyRecord;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.RequestHasher;
 import com.neobank.neobank.ledger.LedgerPostingService;
+import com.neobank.neobank.outbox.AggregateType;
+import com.neobank.neobank.outbox.OutboxService;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
 import lombok.RequiredArgsConstructor;
@@ -67,6 +69,8 @@ public class CardAuthorizationService {
     private final ReferenceGenerator referenceGenerator;
 
     private final Clock clock;
+
+    private final OutboxService outboxService;
 
     @Transactional
     @Retryable(
@@ -147,6 +151,22 @@ public class CardAuthorizationService {
         // Releasing again changes nothing, so a repeated request gets the same answer instead of an error.
         if(authorization.getStatus() != CardAuthorizationStatus.RELEASED) {
             authorization.release();
+            // Held amount, in the card account's currency
+            outboxService.record(
+                    AggregateType.CARD_AUTHORIZATION,
+                    authorization.getReference(),
+                    CardAuthorizationReversed.TYPE,
+                    CardAuthorizationReversed.VERSION,
+                    new CardAuthorizationReversed(
+                            authorization.getReference(),
+                            authorization.getCard().getOwner().getId(),
+                            authorization.getHeldAmount(),
+                            authorization.getCard().getLinkedLedgerAccount().getCurrency(),
+                            authorization.getMerchantName(),
+                            authorization.getCard().getLastFourDigits(),
+                            CardAuthorizationReversalReason.RELEASED
+                    )
+            );
         }
 
         return CardPaymentMapper.toMerchantCardAuthorizationResponse(authorization, merchantAccountNumber);
@@ -192,6 +212,24 @@ public class CardAuthorizationService {
                         ));
     }
 
+    @Transactional(readOnly = true)
+    public CardAuthorizationListItem getAuthorization(String authorizationReference, String customerEmail) {
+        CardAuthorization authorization = cardAuthorizationRepository
+                .findVisibleByReference(authorizationReference, customerEmail)
+                .orElseThrow(() -> new CardAuthorizationNotFoundException("Card authorization not found"));
+
+        // Matches the list: a payment with an own card into an own account is returned from the cardholder's side
+        if(authorization.getCard().getOwner().getEmail().equalsIgnoreCase(customerEmail)) {
+            return CardPaymentMapper.toCardAuthorizationResponse(authorization);
+        }
+
+        Account merchantAccount = accountRepository
+                .findByLedgerAccount_Id(authorization.getMerchantLedgerAccount().getId())
+                .orElseThrow(() -> new CardAuthorizationNotFoundException("Card authorization not found"));
+
+        return CardPaymentMapper.toMerchantCardAuthorizationResponse(authorization, merchantAccount.getAccountNumber());
+    }
+
     @Transactional
     public void expire(String authorizationReference, Instant now) {
         CardAuthorization authorization = cardAuthorizationRepository.findAndLockByReference(authorizationReference)
@@ -200,6 +238,22 @@ public class CardAuthorizationService {
         // the merchant may have captured or released it since the job listed it
         if(authorization.getStatus() == CardAuthorizationStatus.AUTHORIZED) {
             authorization.expire(now);
+            // Held amount, in the card account's currency
+            outboxService.record(
+                    AggregateType.CARD_AUTHORIZATION,
+                    authorization.getReference(),
+                    CardAuthorizationReversed.TYPE,
+                    CardAuthorizationReversed.VERSION,
+                    new CardAuthorizationReversed(
+                            authorization.getReference(),
+                            authorization.getCard().getOwner().getId(),
+                            authorization.getHeldAmount(),
+                            authorization.getCard().getLinkedLedgerAccount().getCurrency(),
+                            authorization.getMerchantName(),
+                            authorization.getCard().getLastFourDigits(),
+                            CardAuthorizationReversalReason.EXPIRED
+                    )
+            );
         }
     }
 
@@ -250,7 +304,7 @@ public class CardAuthorizationService {
             ledgerPostingService.postFxClearing(purchase);
         }
 
-        purchase.complete();
+        ledgerPostingService.complete(purchase);
 
         cardPurchaseDetailsRepository.save(
                 CardPurchaseDetails.createNew(

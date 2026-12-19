@@ -316,6 +316,8 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/cards/{cardReference}/payments'].post.description").value(containsString("7d")))
                 .andExpect(jsonPath("$.paths['/api/accounts/{merchantAccountNumber}/card-refunds/{purchaseReference}'].post.responses['409']").exists())
                 .andExpect(jsonPath("$.paths['/api/cards/{cardReference}/transactions'].get.parameters[?(@.name == 'dateRangeValid')]").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/card-authorizations/{authorizationReference}'].get.summary").value("Get an Authorization"))
+                .andExpect(jsonPath("$.paths['/api/card-authorizations/{authorizationReference}'].get.responses['404']").exists())
                 .andExpect(jsonPath("$.components.schemas.CardAuthorizationListItem.oneOf.length()").value(2))
                 .andExpect(jsonPath("$.components.schemas.CardAuthorizationStatus.description").value(containsString("EXPIRED")));
     }
@@ -437,6 +439,23 @@ class OpenApiIntegrationTest {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.components.schemas.AuditTargetType.description").value(containsString("`CREDIT_ACCOUNT`")));
+    }
+
+    @Test
+    void inboxEndpointsAreDocumented() throws Exception {
+        String notifications = "$.paths['/api/customers/me/notifications']";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tags[?(@.name == 'Inbox')].description").isNotEmpty())
+                .andExpect(jsonPath(notifications + ".get.tags[0]").value("Inbox"))
+                .andExpect(jsonPath(notifications + ".get.parameters[?(@.name == 'unread')].in").value("query"))
+                .andExpect(jsonPath(notifications + ".get.parameters[?(@.name == 'size')].schema.maximum").value(100))
+                .andExpect(jsonPath("$.paths['/api/customers/me/notifications/unread-count'].get.summary").value("Count unread Notifications"))
+                .andExpect(jsonPath("$.paths['/api/customers/me/notifications/{notificationReference}/read'].post.responses['404']").exists())
+                .andExpect(jsonPath("$.paths['/api/customers/me/notifications/read-all'].post.responses['200']").exists())
+                .andExpect(jsonPath("$.components.schemas.NotificationResponse.properties.readAt.description").value(containsString("left out")))
+                .andExpect(jsonPath("$.components.schemas.NotificationKind.description").value(containsString("CARD_AUTHORIZATION_REVERSED")));
     }
 
     @Test

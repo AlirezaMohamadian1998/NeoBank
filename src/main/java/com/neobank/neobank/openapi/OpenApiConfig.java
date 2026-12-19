@@ -65,7 +65,8 @@ import java.util.List;
                 @Tag(name = "Applications", description = "Apply for a Loan, a credit card or a higher Credit Limit, and follow the Applications an Admin decides."),
                 @Tag(name = "Savings", description = "The Interest Rate Schedules that Savings Accounts earn."),
                 @Tag(name = "FX", description = "Lock an exchange rate for a short time, to use in a cross-currency deposit, withdrawal, transfer, repayment, payout or closing."),
-                @Tag(name = "Transactions", description = "Transaction history across the customer's accounts, and the detail of one transaction.")
+                @Tag(name = "Transactions", description = "Transaction history across the customer's accounts, and the detail of one transaction."),
+                @Tag(name = "Inbox", description = "The customer's in-app Notifications: money movements, Credit Statements, Failed Collections and Payment Reminders.")
         }
 )
 @SecurityScheme(

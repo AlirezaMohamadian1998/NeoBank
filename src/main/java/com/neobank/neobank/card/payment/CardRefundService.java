@@ -238,7 +238,7 @@ public class CardRefundService {
             ledgerPostingService.postFxClearing(refundTransaction);
         }
 
-        refundTransaction.complete();
+        ledgerPostingService.complete(refundTransaction);
         purchaseTransaction.markRefunded();
 
         return cardRefundDetailsRepository.save(

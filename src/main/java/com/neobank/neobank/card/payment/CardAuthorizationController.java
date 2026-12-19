@@ -96,6 +96,26 @@ public class CardAuthorizationController {
     }
 
     @Operation(
+            summary = "Get an Authorization",
+            description = "One Authorization that touches the signed-in customer, as the cardholder (`DEBIT`) or as the "
+                    + "receiving merchant (`CREDIT`). A payment with the customer's own card into their own account is "
+                    + "returned from the cardholder's side (`DEBIT`)."
+    )
+    @ApiResponse(responseCode = "200", description = "The Authorization; `direction` tells which side it is.")
+    @ApiResponse(responseCode = "400", description = "The Authorization reference isn't 32 hexadecimal characters.")
+    @ApiResponse(responseCode = "404", description = "No Authorization with this reference belongs to the customer.")
+    @GetMapping("/api/card-authorizations/{authorizationReference}")
+    public CardAuthorizationListItem getCardAuthorization(
+            @Parameter(description = "The Authorization's 32-character reference.", example = "2b4d6f8a0c1e3a5b7d9f1a3c5e7b9d0f")
+            @PathVariable
+            @Pattern(regexp = "[a-f0-9]{32}", message = "Authorization reference must be 32 hexadecimal characters")
+            String authorizationReference,
+            Principal principal
+    ) {
+        return cardAuthorizationService.getAuthorization(authorizationReference, principal.getName());
+    }
+
+    @Operation(
             summary = "Release an Authorization",
             description = "For a merchant at the bank: drops an `AUTHORIZED` Authorization on its Deposit Account without "
                     + "capturing it, which removes its Hold. Releasing an already released one changes nothing."

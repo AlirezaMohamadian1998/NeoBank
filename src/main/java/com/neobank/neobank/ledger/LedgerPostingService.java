@@ -110,6 +110,18 @@ public class LedgerPostingService {
         });
     }
 
+    public void complete(BankTransaction transaction) {
+        transaction.complete();
+
+        outboxService.record(
+                AggregateType.TRANSACTION,
+                transaction.getReference(),
+                TransactionCompleted.TYPE,
+                TransactionCompleted.VERSION,
+                new TransactionCompleted(transaction.getReference())
+        );
+    }
+
     private void ensureCanPost(BankTransaction transaction, LedgerAccount ledgerAccount, EntryDirection direction) {
         if(transaction == null) {
             throw new IllegalArgumentException("transaction must not be null");

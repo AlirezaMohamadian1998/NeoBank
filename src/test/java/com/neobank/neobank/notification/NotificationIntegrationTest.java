@@ -6,13 +6,17 @@ import com.neobank.neobank.application.ApplicationApproved;
 import com.neobank.neobank.application.ApplicationDeclined;
 import com.neobank.neobank.application.ApplicationKind;
 import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.loan.InstallmentDueSoon;
+import com.neobank.neobank.loan.Loan;
 import com.neobank.neobank.loan.collection.CollectionFailed;
 import com.neobank.neobank.loan.collection.CollectionFailureReason;
+import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.outbox.AggregateType;
 import com.neobank.neobank.outbox.EventHeaders;
 import com.neobank.neobank.outbox.OutboxEvent;
 import com.neobank.neobank.outbox.OutboxEventRepository;
 import com.neobank.neobank.outbox.OutboxPublisher;
+import com.neobank.neobank.shared.KafkaDeadLetterProbe;
 import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.MailpitClient;
 import com.neobank.neobank.shared.TestContainerConfiguration;
@@ -73,6 +77,9 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
     private ConsumerFactory<String, String> consumerFactory;
 
     @Autowired
+    private KafkaDeadLetterProbe kafkaDeadLetterProbe;
+
+    @Autowired
     private MailpitClient mailpit;
 
     @Autowired
@@ -114,7 +121,8 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
                         new BigDecimal("3466.95"), CurrencyCode.TRY, "Grace's Account", "2345")));
         record.headers()
                 .add(EventHeaders.ID, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8))
-                .add(EventHeaders.TYPE, CollectionFailed.TYPE.getBytes(StandardCharsets.UTF_8));
+                .add(EventHeaders.TYPE, CollectionFailed.TYPE.getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.VERSION, String.valueOf(CollectionFailed.VERSION).getBytes(StandardCharsets.UTF_8));
 
         kafkaTemplate.send(record);
 
@@ -123,6 +131,40 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
         assertThat(mailpit.latestText(recipientEmail))
                 .contains("due on 2026-02-15, because Grace's Account, ending in 2345, is frozen.")
                 .contains("To catch up, 3466.95 TRY is needed now");
+    }
+
+    @Test
+    void anInstallmentDueSoonEventSendsNoEmailAndIsNotDeadLettered() {
+        String loanReference = takeLoan(
+                new LoanApplicationRequest(new BigDecimal("20000.00"), 6, account.getAccountNumber(), account.getAccountNumber()),
+                "%032x".formatted(10)
+        );
+        outboxEventRepository.deleteAll();
+        Loan loan = loanRepository.findByLoanReferenceAndCustomer_Email(loanReference, customer.getEmail()).orElseThrow();
+        LocalDate firstDueDate = loan.getInstallments().getFirst().getDueDate();
+
+        sendEvent(AggregateType.LOAN, loanReference, InstallmentDueSoon.TYPE,
+                new InstallmentDueSoon(loanReference, firstDueDate));
+
+        // Sentinel on the same single-partition LOAN topic proves NotificationConsumer already processed InstallmentDueSoon
+        String sentinelLoanRef = "9".repeat(32);
+        sendEvent(AggregateType.LOAN, sentinelLoanRef, CollectionFailed.TYPE,
+                new CollectionFailed(sentinelLoanRef, recipientEmail, LocalDate.of(2026, 3, 20), CollectionFailureReason.ACCOUNT_FROZEN,
+                        new BigDecimal("3466.95"), CurrencyCode.TRY, "Grace's Account", "2345"));
+
+        awaitMailsTo(recipientEmail, 1);
+        assertThat(mailpit.subjectsSentTo(recipientEmail)).containsExactly("We couldn't collect your loan installment");
+
+        try (Consumer<String, String> consumer = consumerFactory.createConsumer("test-" + loanReference, null)) {
+            consumer.subscribe(List.of(AggregateType.LOAN.getTopic() + "-dlt"));
+            List<ConsumerRecord<String, String>> deadLettered = new ArrayList<>();
+            consumer.poll(Duration.ofSeconds(1)).forEach(record -> {
+                if (loanReference.equals(record.key())) {
+                    deadLettered.add(record);
+                }
+            });
+            assertThat(deadLettered).isEmpty();
+        }
     }
 
     @ParameterizedTest
@@ -170,14 +212,17 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
     @Test
     void aRedeliveredEventIsEmailedOnlyOnce() {
         transferTo(recipientAccount, "250.00", "%032x".formatted(1));
-        OutboxEvent first = outboxEventRepository.findAll().getFirst();
+        OutboxEvent first = outboxEventRepository.findAll().stream()
+                .filter(event -> IncomingTransferReceived.TYPE.equals(event.getType()))
+                .findFirst().orElseThrow();
         outboxPublisher.publishPendingEvents();
         awaitMailsTo(recipientEmail, 1);
 
         ProducerRecord<String, String> redelivery = new ProducerRecord<>(AggregateType.TRANSFER.getTopic(), first.getAggregateId(), first.getPayload());
         redelivery.headers()
                 .add(EventHeaders.ID, first.getId().toString().getBytes(StandardCharsets.UTF_8))
-                .add(EventHeaders.TYPE, first.getType().getBytes(StandardCharsets.UTF_8));
+                .add(EventHeaders.TYPE, first.getType().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.VERSION, String.valueOf(first.getEventVersion()).getBytes(StandardCharsets.UTF_8));
         kafkaTemplate.send(redelivery);
         transferTo(recipientAccount, "10.00", "%032x".formatted(2));
         outboxPublisher.publishPendingEvents();
@@ -190,7 +235,10 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
     @Test
     void aMailThatKeepsFailingIsDeadLetteredAndLeftUnprocessed() {
         String transactionReference = transferTo(recipientAccount, "250.00", "%032x".formatted(1));
-        UUID eventId = outboxEventRepository.findAll().getFirst().getId();
+        UUID eventId = outboxEventRepository.findAll().stream()
+                .filter(event -> IncomingTransferReceived.TYPE.equals(event.getType()))
+                .findFirst().orElseThrow()
+                .getId();
 
         List<ConsumerRecord<String, String>> deadLettered = new ArrayList<>();
         mailpit.rejectDeliveries();
@@ -221,30 +269,22 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
         ProducerRecord<String, String> record = new ProducerRecord<>(AggregateType.TRANSFER.getTopic(), key, "{}");
         record.headers()
                 .add(EventHeaders.ID, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8))
-                .add(EventHeaders.TYPE, "UnknownEvent".getBytes(StandardCharsets.UTF_8));
+                .add(EventHeaders.TYPE, "UnknownEvent".getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.VERSION, "1".getBytes(StandardCharsets.UTF_8));
 
-        List<ConsumerRecord<String, String>> deadLettered = new ArrayList<>();
-        try (Consumer<String, String> consumer = consumerFactory.createConsumer("test-" + key, null)) {
-            consumer.subscribe(List.of(AggregateType.TRANSFER.getTopic() + "-dlt"));
-            // join the group before sending, so the slow join on CI doesn't eat the window below
-            Instant joinDeadline = Instant.now().plusSeconds(30);
-            while (consumer.assignment().isEmpty() && Instant.now().isBefore(joinDeadline)) {
-                consumer.poll(Duration.ofMillis(100));
-            }
-            kafkaTemplate.send(record);
+        assertThat(kafkaDeadLetterProbe.sendAndAwaitDeadLetterWithoutRetries(record)).hasSize(1);
+    }
 
-            // the three retries alone would take 7 seconds
-            Instant deadline = Instant.now().plusSeconds(6);
-            while (deadLettered.isEmpty() && Instant.now().isBefore(deadline)) {
-                consumer.poll(Duration.ofMillis(500)).forEach(received -> {
-                    if (key.equals(received.key())) {
-                        deadLettered.add(received);
-                    }
-                });
-            }
-        }
+    @Test
+    void anUnknownEventVersionIsDeadLetteredWithoutRetries() {
+        String key = UUID.randomUUID().toString();
+        ProducerRecord<String, String> record = new ProducerRecord<>(AggregateType.TRANSFER.getTopic(), key, "{}");
+        record.headers()
+                .add(EventHeaders.ID, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.TYPE, IncomingTransferReceived.TYPE.getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.VERSION, "99".getBytes(StandardCharsets.UTF_8));
 
-        assertThat(deadLettered).hasSize(1);
+        assertThat(kafkaDeadLetterProbe.sendAndAwaitDeadLetterWithoutRetries(record)).hasSize(1);
     }
 
     @Test
@@ -273,7 +313,8 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
         ProducerRecord<String, String> record = new ProducerRecord<>(aggregateType.getTopic(), key, objectMapper.writeValueAsString(payload));
         record.headers()
                 .add(EventHeaders.ID, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8))
-                .add(EventHeaders.TYPE, type.getBytes(StandardCharsets.UTF_8));
+                .add(EventHeaders.TYPE, type.getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.VERSION, "1".getBytes(StandardCharsets.UTF_8));
 
         kafkaTemplate.send(record);
     }

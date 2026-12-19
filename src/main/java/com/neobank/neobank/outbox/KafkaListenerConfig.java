@@ -18,7 +18,7 @@ public class KafkaListenerConfig {
         backOff.setMultiplier(2);
 
         DefaultErrorHandler errorHandler = new DefaultErrorHandler(new DeadLetterPublishingRecoverer(kafkaTemplate), backOff);
-        errorHandler.addNotRetryableExceptions(UnknownEventTypeException.class);
+        errorHandler.addNotRetryableExceptions(UnknownEventTypeException.class, UnknownEventVersionException.class);
         return errorHandler;
     }
 }

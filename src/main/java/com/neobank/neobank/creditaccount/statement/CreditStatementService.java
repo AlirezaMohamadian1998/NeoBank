@@ -8,6 +8,8 @@ import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerPostingService;
+import com.neobank.neobank.outbox.AggregateType;
+import com.neobank.neobank.outbox.OutboxService;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.BankTransaction;
 import com.neobank.neobank.transaction.BankTransactionRepository;
@@ -48,6 +50,8 @@ public class CreditStatementService {
 
     private final CreditAccountProperties creditAccountProperties;
 
+    private final OutboxService outboxService;
+
     @Transactional
     public void closeCyclesAndChargeLateFeesUpTo(Long creditAccountId, LocalDate today) {
         CreditAccount creditAccount = creditAccountRepository.findAndLockById(creditAccountId)
@@ -74,7 +78,7 @@ public class CreditStatementService {
                             .max(creditAccountProperties.getMinimumPaymentFloor(creditAccount.getCurrency()))
                             .min(closingBalance);
 
-            creditStatementRepository.save(CreditStatement.createNew(
+            CreditStatement statement = creditStatementRepository.save(CreditStatement.createNew(
                     referenceGenerator.generate(),
                     creditAccount,
                     figures.periodStart(),
@@ -87,6 +91,24 @@ public class CreditStatementService {
                     minimumPayment,
                     interestTransaction
             ));
+
+            // Dormant accounts at zero with no activity in the cycle don't get a notification
+            if(closingBalance.signum() != 0 || figures.hasActivity()) {
+                outboxService.record(
+                        AggregateType.CREDIT_ACCOUNT,
+                        creditAccount.getAccountNumber(),
+                        StatementIssued.TYPE,
+                        StatementIssued.VERSION,
+                        new StatementIssued(
+                                statement.getStatementReference(),
+                                creditAccount.getCustomer().getId(),
+                                closingBalance,
+                                minimumPayment,
+                                statement.getDueDate(),
+                                creditAccount.getCurrency()
+                        )
+                );
+            }
 
             creditAccount.advanceStatementDate();
         }
@@ -126,7 +148,7 @@ public class CreditStatementService {
         ledgerPostingService.post(lateFeeTransaction, creditAccount.getLedgerAccount(), EntryDirection.DEBIT, lateFee);
         ledgerPostingService.postInternal(lateFeeTransaction, feeIncomeAccount, EntryDirection.CREDIT, lateFee);
 
-        lateFeeTransaction.complete();
+        ledgerPostingService.complete(lateFeeTransaction);
 
         statement.chargeLateFee(bankTransactionRepository.save(lateFeeTransaction));
     }
@@ -224,7 +246,8 @@ public class CreditStatementService {
                 openingBalance,
                 balance,
                 dailyBalanceSum.divide(BigDecimal.valueOf(days), 2, RoundingMode.HALF_UP),
-                interest
+                interest,
+                !entries.isEmpty()
         );
     }
 
@@ -248,7 +271,7 @@ public class CreditStatementService {
         ledgerPostingService.post(interestTransaction, creditAccount.getLedgerAccount(), EntryDirection.DEBIT, interest);
         ledgerPostingService.postInternal(interestTransaction, interestIncomeAccount, EntryDirection.CREDIT, interest);
 
-        interestTransaction.complete();
+        ledgerPostingService.complete(interestTransaction);
 
         return bankTransactionRepository.save(interestTransaction);
     }
@@ -266,7 +289,8 @@ public class CreditStatementService {
             BigDecimal openingBalance,
             BigDecimal balanceBeforeInterest,
             BigDecimal averageDailyBalance,
-            BigDecimal interest
+            BigDecimal interest,
+            boolean hasActivity
     ) {
     }
 }

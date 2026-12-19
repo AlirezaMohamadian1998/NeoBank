@@ -324,6 +324,83 @@ class CardAuthorizationListIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void cardholderSeesSingleAuthorizationByReference() throws Exception {
+        mockMvc.perform(get("/api/card-authorizations/{reference}", captured)
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.authorizationReference").value(captured))
+                .andExpect(jsonPath("$.direction").value("DEBIT"))
+                .andExpect(jsonPath("$.status").value("CAPTURED"))
+                .andExpect(jsonPath("$.heldAmount").value(300.00))
+                .andExpect(jsonPath("$.capturedAmount").value(250.00))
+                .andExpect(jsonPath("$.purchaseReference").value(capturedPurchase))
+                .andExpect(jsonPath("$.cardReference").value(CARD_REFERENCE));
+
+        CreditCardRetrieveResponse creditCard = issueAndActivateCreditCard(CurrencyCode.TRY, "c".repeat(32));
+        String creditAuth = authorizationOf(
+                purchase(creditCard.cardReference(), MERCHANT_ACCOUNT_NUMBER, "150.00", CurrencyCode.TRY, "d".repeat(32))
+        ).authorizationReference();
+
+        mockMvc.perform(get("/api/card-authorizations/{reference}", creditAuth)
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.authorizationReference").value(creditAuth))
+                .andExpect(jsonPath("$.direction").value("DEBIT"))
+                .andExpect(jsonPath("$.linkedAccountNumber").value(creditCard.creditAccountNumber()));
+    }
+
+    @Test
+    void merchantSeesSingleAuthorizationWithoutCardholderDetails() throws Exception {
+        mockMvc.perform(get("/api/card-authorizations/{reference}", authorized)
+                        .with(user(MERCHANT_EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.authorizationReference").value(authorized))
+                .andExpect(jsonPath("$.direction").value("CREDIT"))
+                .andExpect(jsonPath("$.status").value("AUTHORIZED"))
+                .andExpect(jsonPath("$.merchantAccountNumber").value(MERCHANT_ACCOUNT_NUMBER))
+                .andExpect(jsonPath("$.amount").value(100.00))
+                .andExpect(jsonPath("$.heldAmount").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.cardReference").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.linkedAccountNumber").doesNotHaveJsonPath());
+    }
+
+    @Test
+    void aPaymentWithAnOwnCardIntoAnOwnAccountIsShownFromTheCardholderSide() throws Exception {
+        accountRepository.save(Account.createNew(
+                "55".repeat(7), "5".repeat(32), "shop", AccountType.CURRENT, customer, CurrencyCode.TRY));
+
+        String own = authorize("55".repeat(7), "50.00", "e".repeat(32));
+
+        mockMvc.perform(get("/api/card-authorizations/{reference}", own)
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.authorizationReference").value(own))
+                .andExpect(jsonPath("$.direction").value("DEBIT"))
+                .andExpect(jsonPath("$.cardReference").value(CARD_REFERENCE));
+    }
+
+    @Test
+    void anotherCustomerOrUnknownAuthorizationReferenceIsNotFound() throws Exception {
+        customerRepository.save(Customer.createNew("stranger@example.com", "{bcrypt}x", "Stranger"));
+
+        mockMvc.perform(get("/api/card-authorizations/{reference}", authorized)
+                        .with(user("stranger@example.com")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Card authorization not found"));
+
+        mockMvc.perform(get("/api/card-authorizations/{reference}", "f".repeat(32))
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aMalformedAuthorizationReferenceIsRejected() throws Exception {
+        mockMvc.perform(get("/api/card-authorizations/{reference}", "not-hex")
+                        .with(user(customer.getEmail())))
+                .andExpect(status().isBadRequest());
+    }
+
     private String authorize(String merchantAccountNumber, String amount, String idempotencyKey) throws Exception {
         return authorizationOf(purchase(CARD_REFERENCE, merchantAccountNumber, amount, CurrencyCode.TRY, idempotencyKey))
                 .authorizationReference();

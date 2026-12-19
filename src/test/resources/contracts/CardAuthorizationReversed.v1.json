@@ -1,0 +1,9 @@
+{
+  "authorizationReference": "33333333333333333333333333333333",
+  "customerId": 42,
+  "heldAmount": 12.50,
+  "heldCurrency": "EUR",
+  "merchantName": "Corner Cafe",
+  "cardLastFour": "1234",
+  "reason": "RELEASED"
+}

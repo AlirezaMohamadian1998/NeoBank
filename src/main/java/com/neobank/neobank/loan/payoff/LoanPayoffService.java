@@ -10,13 +10,13 @@ import com.neobank.neobank.idempotency.RequestHasher;
 import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.loan.Loan;
+import com.neobank.neobank.loan.LoanChargePostingService;
 import com.neobank.neobank.loan.LoanInstallment;
+import com.neobank.neobank.loan.LoanInstallmentCharges;
 import com.neobank.neobank.loan.LoanMapper;
 import com.neobank.neobank.loan.LoanNotFoundException;
 import com.neobank.neobank.loan.LoanProperties;
 import com.neobank.neobank.loan.LoanRepository;
-import com.neobank.neobank.loan.collection.LoanChargePostingService;
-import com.neobank.neobank.loan.collection.LoanInstallmentCharges;
 import com.neobank.neobank.loan.dto.LoanResponse;
 import com.neobank.neobank.loan.payoff.dto.LoanPayoffQuoteResponse;
 import com.neobank.neobank.loan.payoff.dto.LoanPayoffRequest;
@@ -174,7 +174,7 @@ public class LoanPayoffService {
         ledgerPostingService.post(payoffTransaction, payerAccount.getLedgerAccount(), EntryDirection.DEBIT, breakdown.payoffAmount());
         ledgerPostingService.post(payoffTransaction, loan.getLedgerAccount(), EntryDirection.CREDIT, breakdown.payoffAmount());
 
-        payoffTransaction.complete();
+        ledgerPostingService.complete(payoffTransaction);
 
         loan.recordPayoff(bankTransactionRepository.save(payoffTransaction));
         loan.getLedgerAccount().close(Instant.now(clock));

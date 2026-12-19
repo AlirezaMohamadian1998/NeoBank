@@ -177,7 +177,7 @@ public class SavingsInterestService {
         ledgerPostingService.postInternal(interestTransaction, interestExpenseAccount, EntryDirection.DEBIT, interest);
         ledgerPostingService.post(interestTransaction, account.getLedgerAccount(), EntryDirection.CREDIT, interest);
 
-        interestTransaction.complete();
+        ledgerPostingService.complete(interestTransaction);
 
         return bankTransactionRepository.save(interestTransaction);
     }

@@ -218,7 +218,7 @@ public class LoanService {
         ledgerPostingService.post(disbursementTransaction, loan.getLedgerAccount(), EntryDirection.DEBIT, loan.getPrincipal());
         ledgerPostingService.post(disbursementTransaction, disbursementAccount.getLedgerAccount(), EntryDirection.CREDIT, loan.getPrincipal());
 
-        disbursementTransaction.complete();
+        ledgerPostingService.complete(disbursementTransaction);
 
         loan.recordDisbursement(bankTransactionRepository.save(disbursementTransaction));
 

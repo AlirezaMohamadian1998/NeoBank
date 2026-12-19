@@ -55,6 +55,22 @@ public interface CardAuthorizationRepository extends JpaRepository<CardAuthoriza
             Pageable pageable
     );
 
+    @EntityGraph(attributePaths = {"card", "fxInfo", "purchaseTransaction"})
+    @Query("""
+            select a
+            from CardAuthorization a
+            where a.reference = :reference
+              and (
+                    exists (select 1 from DebitCard d where d.id = a.card.id and d.fundingAccount.customer.email = :email)
+                 or exists (select 1 from CreditCard c where c.id = a.card.id and c.creditAccount.customer.email = :email)
+                 or exists (select 1 from Account acc where acc.ledgerAccount = a.merchantLedgerAccount and acc.customer.email = :email)
+              )
+            """)
+    Optional<CardAuthorization> findVisibleByReference(
+            @Param("reference") String reference,
+            @Param("email") String customerEmail
+    );
+
     @Query("""
             select a.reference
             from CardAuthorization a
