@@ -316,6 +316,8 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/cards/{cardReference}/payments'].post.description").value(containsString("7d")))
                 .andExpect(jsonPath("$.paths['/api/accounts/{merchantAccountNumber}/card-refunds/{purchaseReference}'].post.responses['409']").exists())
                 .andExpect(jsonPath("$.paths['/api/cards/{cardReference}/transactions'].get.parameters[?(@.name == 'dateRangeValid')]").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/card-authorizations/{authorizationReference}'].get.summary").value("Get an Authorization"))
+                .andExpect(jsonPath("$.paths['/api/card-authorizations/{authorizationReference}'].get.responses['404']").exists())
                 .andExpect(jsonPath("$.components.schemas.CardAuthorizationListItem.oneOf.length()").value(2))
                 .andExpect(jsonPath("$.components.schemas.CardAuthorizationStatus.description").value(containsString("EXPIRED")));
     }

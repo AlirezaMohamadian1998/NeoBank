@@ -192,6 +192,24 @@ public class CardAuthorizationService {
                         ));
     }
 
+    @Transactional(readOnly = true)
+    public CardAuthorizationListItem getAuthorization(String authorizationReference, String customerEmail) {
+        CardAuthorization authorization = cardAuthorizationRepository
+                .findVisibleByReference(authorizationReference, customerEmail)
+                .orElseThrow(() -> new CardAuthorizationNotFoundException("Card authorization not found"));
+
+        // Matches the list: a payment with an own card into an own account is returned from the cardholder's side
+        if(authorization.getCard().getOwner().getEmail().equalsIgnoreCase(customerEmail)) {
+            return CardPaymentMapper.toCardAuthorizationResponse(authorization);
+        }
+
+        Account merchantAccount = accountRepository
+                .findByLedgerAccount_Id(authorization.getMerchantLedgerAccount().getId())
+                .orElseThrow(() -> new CardAuthorizationNotFoundException("Card authorization not found"));
+
+        return CardPaymentMapper.toMerchantCardAuthorizationResponse(authorization, merchantAccount.getAccountNumber());
+    }
+
     @Transactional
     public void expire(String authorizationReference, Instant now) {
         CardAuthorization authorization = cardAuthorizationRepository.findAndLockByReference(authorizationReference)
