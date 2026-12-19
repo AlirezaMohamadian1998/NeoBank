@@ -51,6 +51,7 @@ import com.neobank.neobank.idempotency.IdempotencyConflictException;
 import com.neobank.neobank.idempotency.IdempotencyKeyRaceException;
 import com.neobank.neobank.idempotency.IdempotencyResultNotFoundException;
 import com.neobank.neobank.idempotency.InvalidIdempotencyKeyException;
+import com.neobank.neobank.inbox.NotificationNotFoundException;
 import com.neobank.neobank.account.AccountNotClosableException;
 import com.neobank.neobank.account.InvalidAccountClosingException;
 import com.neobank.neobank.application.ApplicationAlreadyPendingException;
@@ -186,7 +187,8 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new TransactionNotFoundException("detail"), HttpStatus.NOT_FOUND, "Transaction not found"),
                 Arguments.of(new InvalidTransferException("detail"), HttpStatus.BAD_REQUEST, "Invalid transfer"),
                 Arguments.of(new InvalidWithdrawalException("detail"), HttpStatus.BAD_REQUEST, "Invalid withdrawal"),
-                Arguments.of(new AmountTooSmallException(CurrencyCode.USD), HttpStatus.BAD_REQUEST, "Amount too small")
+                Arguments.of(new AmountTooSmallException(CurrencyCode.USD), HttpStatus.BAD_REQUEST, "Amount too small"),
+                Arguments.of(new NotificationNotFoundException("detail"), HttpStatus.NOT_FOUND, "Notification not found")
         );
     }
 
