@@ -112,6 +112,14 @@ public class LedgerPostingService {
 
     public void complete(BankTransaction transaction) {
         transaction.complete();
+
+        outboxService.record(
+                AggregateType.TRANSACTION,
+                transaction.getReference(),
+                TransactionCompleted.TYPE,
+                TransactionCompleted.VERSION,
+                new TransactionCompleted(transaction.getReference())
+        );
     }
 
     private void ensureCanPost(BankTransaction transaction, LedgerAccount ledgerAccount, EntryDirection direction) {

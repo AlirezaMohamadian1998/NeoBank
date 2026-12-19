@@ -1,6 +1,7 @@
 package com.neobank.neobank.reconciliation;
 
 import com.neobank.neobank.internalaccount.InternalAccountProjection;
+import com.neobank.neobank.ledger.InternalEntryPosted;
 import com.neobank.neobank.outbox.EventHeaders;
 import com.neobank.neobank.outbox.OutboxEvent;
 import com.neobank.neobank.outbox.OutboxEventRepository;
@@ -62,7 +63,9 @@ class ReconciliationJobIntegrationTest extends TransactionIntegrationTestSupport
     void balancesMatchingTheirAppliedEntriesReportNothingBeforeAndAfterProjection() {
         assertNothingReported(reconciliationJob.reconcile());
 
-        OutboxEvent event = outboxEventRepository.findAll().getFirst();
+        OutboxEvent event = outboxEventRepository.findAll().stream()
+                .filter(outboxEvent -> InternalEntryPosted.TYPE.equals(outboxEvent.getType()))
+                .findFirst().orElseThrow();
         ConsumerRecord<String, String> record = new ConsumerRecord<>(
                 event.getAggregateType().getTopic(), 0, 0L, event.getAggregateId(), event.getPayload()
         );

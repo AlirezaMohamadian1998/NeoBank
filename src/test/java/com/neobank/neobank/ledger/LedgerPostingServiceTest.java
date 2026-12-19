@@ -453,6 +453,13 @@ class LedgerPostingServiceTest {
         postingService.complete(transaction);
 
         assertThat(transaction.getStatus()).isEqualTo(TransactionStatus.COMPLETED);
+        verify(outboxService).record(
+                AggregateType.TRANSACTION,
+                "0123456789abcdef0123456789abcdef",
+                TransactionCompleted.TYPE,
+                TransactionCompleted.VERSION,
+                new TransactionCompleted("0123456789abcdef0123456789abcdef")
+        );
     }
 
     private LedgerAccount clearingAccount(String reference, CurrencyCode currency) {

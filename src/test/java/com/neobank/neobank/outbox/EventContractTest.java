@@ -4,6 +4,7 @@ import com.neobank.neobank.customer.PasswordChanged;
 import com.neobank.neobank.customer.PasswordResetRequested;
 import com.neobank.neobank.customer.SignupRequested;
 import com.neobank.neobank.ledger.InternalEntryPosted;
+import com.neobank.neobank.ledger.TransactionCompleted;
 import com.neobank.neobank.loan.collection.CollectionFailed;
 import com.neobank.neobank.loan.collection.CollectionFailureReason;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -60,6 +61,11 @@ class EventContractTest {
     @Test
     void passwordChangedV1KeepsItsShape() throws IOException {
         assertKeepsShape("PasswordChanged.v1.json", new PasswordChanged("ada@example.com"));
+    }
+
+    @Test
+    void transactionCompletedV1KeepsItsShape() throws IOException {
+        assertKeepsShape("TransactionCompleted.v1.json", new TransactionCompleted("2".repeat(32)));
     }
 
     private void assertKeepsShape(String fixture, Object event) throws IOException {

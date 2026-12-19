@@ -175,7 +175,9 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
     @Test
     void aRedeliveredEventIsEmailedOnlyOnce() {
         transferTo(recipientAccount, "250.00", "%032x".formatted(1));
-        OutboxEvent first = outboxEventRepository.findAll().getFirst();
+        OutboxEvent first = outboxEventRepository.findAll().stream()
+                .filter(event -> IncomingTransferReceived.TYPE.equals(event.getType()))
+                .findFirst().orElseThrow();
         outboxPublisher.publishPendingEvents();
         awaitMailsTo(recipientEmail, 1);
 
@@ -196,7 +198,10 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
     @Test
     void aMailThatKeepsFailingIsDeadLetteredAndLeftUnprocessed() {
         String transactionReference = transferTo(recipientAccount, "250.00", "%032x".formatted(1));
-        UUID eventId = outboxEventRepository.findAll().getFirst().getId();
+        UUID eventId = outboxEventRepository.findAll().stream()
+                .filter(event -> IncomingTransferReceived.TYPE.equals(event.getType()))
+                .findFirst().orElseThrow()
+                .getId();
 
         List<ConsumerRecord<String, String>> deadLettered = new ArrayList<>();
         mailpit.rejectDeliveries();

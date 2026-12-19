@@ -125,7 +125,9 @@ class InternalAccountProjectionIntegrationTest extends TransactionIntegrationTes
     @Test
     void aRedeliveredEventIsAppliedOnlyOnce() {
         depositService.deposit(depositOf("100.00"), account.getAccountNumber(), customer.getEmail(), "%032x".formatted(1));
-        OutboxEvent first = outboxEventRepository.findAll().getFirst();
+        OutboxEvent first = outboxEventRepository.findAll().stream()
+                .filter(event -> InternalEntryPosted.TYPE.equals(event.getType()))
+                .findFirst().orElseThrow();
         outboxPublisher.publishPendingEvents();
         awaitProjectedEntries(1);
 
