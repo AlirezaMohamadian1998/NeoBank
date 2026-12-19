@@ -160,7 +160,7 @@ public class TransferService {
             ledgerPostingService.postFxClearing(bankTransaction);
         }
 
-        bankTransaction.complete();
+        ledgerPostingService.complete(bankTransaction);
         var savedTransaction = bankTransactionRepository.save(bankTransaction);
 
         Customer recipient = destinationAccount.getCustomer();

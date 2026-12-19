@@ -268,7 +268,7 @@ public class CardAuthorizationService {
             ledgerPostingService.postFxClearing(purchase);
         }
 
-        purchase.complete();
+        ledgerPostingService.complete(purchase);
 
         cardPurchaseDetailsRepository.save(
                 CardPurchaseDetails.createNew(

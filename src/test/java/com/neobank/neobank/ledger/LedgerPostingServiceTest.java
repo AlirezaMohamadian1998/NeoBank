@@ -437,6 +437,24 @@ class LedgerPostingServiceTest {
                 .hasMessage("FX clearing account not found for TRY");
     }
 
+    @Test
+    void completingABalancedTransactionMarksItCompleted() {
+        LedgerAccount assetAccount = LedgerAccount.createNew(
+                "44444444444444444444444444444444",
+                LedgerAccountType.ASSET,
+                CurrencyCode.TRY,
+                BigDecimal.ZERO,
+                null
+        );
+
+        postingService.post(transaction, assetAccount, EntryDirection.DEBIT, new BigDecimal("100.00"));
+        postingService.post(transaction, liabilityAccount, EntryDirection.CREDIT, new BigDecimal("100.00"));
+
+        postingService.complete(transaction);
+
+        assertThat(transaction.getStatus()).isEqualTo(TransactionStatus.COMPLETED);
+    }
+
     private LedgerAccount clearingAccount(String reference, CurrencyCode currency) {
         LedgerAccount ledgerAccount = LedgerAccount.createNew(reference, LedgerAccountType.LIABILITY, currency, null, null);
 

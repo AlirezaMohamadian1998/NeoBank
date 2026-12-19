@@ -241,7 +241,7 @@ public class AccountClosingService {
             ledgerPostingService.postFxClearing(payout);
         }
 
-        payout.complete();
+        ledgerPostingService.complete(payout);
 
         return bankTransactionRepository.save(payout);
     }

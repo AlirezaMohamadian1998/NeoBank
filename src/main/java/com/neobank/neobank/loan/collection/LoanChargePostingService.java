@@ -64,7 +64,7 @@ public class LoanChargePostingService {
         ledgerPostingService.post(transaction, loan.getLedgerAccount(), EntryDirection.DEBIT, amount);
         ledgerPostingService.postInternal(transaction, incomeAccount, EntryDirection.CREDIT, amount);
 
-        transaction.complete();
+        ledgerPostingService.complete(transaction);
 
         return bankTransactionRepository.save(transaction);
     }

@@ -211,7 +211,7 @@ public class LoanCollectionService {
         ledgerPostingService.post(repaymentTransaction, loan.getRepaymentAccount().getLedgerAccount(), EntryDirection.DEBIT, amountToCollect);
         ledgerPostingService.post(repaymentTransaction, loan.getLedgerAccount(), EntryDirection.CREDIT, amountToCollect);
 
-        repaymentTransaction.complete();
+        ledgerPostingService.complete(repaymentTransaction);
 
         installment.recordPayment(
                 charges.interestTransaction(),

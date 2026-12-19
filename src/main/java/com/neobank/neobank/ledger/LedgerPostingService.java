@@ -110,6 +110,10 @@ public class LedgerPostingService {
         });
     }
 
+    public void complete(BankTransaction transaction) {
+        transaction.complete();
+    }
+
     private void ensureCanPost(BankTransaction transaction, LedgerAccount ledgerAccount, EntryDirection direction) {
         if(transaction == null) {
             throw new IllegalArgumentException("transaction must not be null");

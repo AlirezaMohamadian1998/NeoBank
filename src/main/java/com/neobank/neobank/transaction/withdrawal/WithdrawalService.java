@@ -152,7 +152,7 @@ public class WithdrawalService {
             ledgerPostingService.postFxClearing(bankTransaction);
         }
 
-        bankTransaction.complete();
+        ledgerPostingService.complete(bankTransaction);
         var savedTransaction = bankTransactionRepository.save(bankTransaction);
 
         idempotencyService.save(IdempotencyRecord.createNew(

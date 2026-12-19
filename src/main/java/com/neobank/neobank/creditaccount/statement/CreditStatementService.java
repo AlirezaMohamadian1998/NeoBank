@@ -126,7 +126,7 @@ public class CreditStatementService {
         ledgerPostingService.post(lateFeeTransaction, creditAccount.getLedgerAccount(), EntryDirection.DEBIT, lateFee);
         ledgerPostingService.postInternal(lateFeeTransaction, feeIncomeAccount, EntryDirection.CREDIT, lateFee);
 
-        lateFeeTransaction.complete();
+        ledgerPostingService.complete(lateFeeTransaction);
 
         statement.chargeLateFee(bankTransactionRepository.save(lateFeeTransaction));
     }
@@ -248,7 +248,7 @@ public class CreditStatementService {
         ledgerPostingService.post(interestTransaction, creditAccount.getLedgerAccount(), EntryDirection.DEBIT, interest);
         ledgerPostingService.postInternal(interestTransaction, interestIncomeAccount, EntryDirection.CREDIT, interest);
 
-        interestTransaction.complete();
+        ledgerPostingService.complete(interestTransaction);
 
         return bankTransactionRepository.save(interestTransaction);
     }

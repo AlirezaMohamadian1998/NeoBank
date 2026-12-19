@@ -174,7 +174,7 @@ public class LoanPayoffService {
         ledgerPostingService.post(payoffTransaction, payerAccount.getLedgerAccount(), EntryDirection.DEBIT, breakdown.payoffAmount());
         ledgerPostingService.post(payoffTransaction, loan.getLedgerAccount(), EntryDirection.CREDIT, breakdown.payoffAmount());
 
-        payoffTransaction.complete();
+        ledgerPostingService.complete(payoffTransaction);
 
         loan.recordPayoff(bankTransactionRepository.save(payoffTransaction));
         loan.getLedgerAccount().close(Instant.now(clock));
