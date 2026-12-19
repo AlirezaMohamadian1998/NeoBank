@@ -24,6 +24,8 @@ public interface LoanRepository extends JpaRepository<Loan, Long> {
     @EntityGraph(attributePaths = {"ledgerAccount", "disbursementAccount", "repaymentAccount", "installments"})
     Optional<Loan> findByLoanReferenceAndCustomer_Email(String loanReference, String email);
 
+    Optional<Loan> findByLoanReference(String loanReference);
+
     boolean existsByLoanReferenceAndCustomer_Email(String loanReference, String email);
 
     // No entity graph: PostgreSQL would lock the joined rows as well.

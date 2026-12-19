@@ -10,8 +10,11 @@ import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.TransactionCompleted;
+import com.neobank.neobank.loan.Loan;
 import com.neobank.neobank.loan.LoanInstallment;
 import com.neobank.neobank.loan.LoanInstallmentRepository;
+import com.neobank.neobank.loan.LoanRepository;
+import com.neobank.neobank.loan.collection.CollectionFailed;
 import com.neobank.neobank.outbox.EventHeaders;
 import com.neobank.neobank.outbox.UnknownEventTypeException;
 import com.neobank.neobank.transaction.BankTransaction;
@@ -58,6 +61,8 @@ public class InboxConsumer {
 
     private final LoanInstallmentRepository loanInstallmentRepository;
 
+    private final LoanRepository loanRepository;
+
     private final InboxService inboxService;
 
     private final ObjectMapper objectMapper;
@@ -66,7 +71,8 @@ public class InboxConsumer {
             id = "inbox",
             topics = {
                     "#{T(com.neobank.neobank.outbox.AggregateType).TRANSACTION.topic}",
-                    "#{T(com.neobank.neobank.outbox.AggregateType).CARD_AUTHORIZATION.topic}"
+                    "#{T(com.neobank.neobank.outbox.AggregateType).CARD_AUTHORIZATION.topic}",
+                    "#{T(com.neobank.neobank.outbox.AggregateType).LOAN.topic}"
             }
     )
     @Transactional
@@ -87,6 +93,11 @@ public class InboxConsumer {
                 EventHeaders.ensureVersion(record, type, CardAuthorizationReversed.VERSION);
                 CardAuthorizationReversed event = objectMapper.readValue(record.value(), CardAuthorizationReversed.class);
                 notifyCardAuthorizationReversed(event);
+            }
+            case CollectionFailed.TYPE -> {
+                EventHeaders.ensureVersion(record, type, CollectionFailed.VERSION);
+                CollectionFailed event = objectMapper.readValue(record.value(), CollectionFailed.class);
+                notifyCollectionFailed(event);
             }
             default -> throw new UnknownEventTypeException(type);
         }
@@ -125,6 +136,29 @@ public class InboxConsumer {
                         event.merchantName(),
                         event.cardLastFour()
                 )
+        );
+    }
+
+    private void notifyCollectionFailed(CollectionFailed event) {
+        Loan loan = loanRepository.findByLoanReference(event.loanReference())
+                .orElseThrow(() -> new IllegalStateException("Loan not found: " + event.loanReference()));
+
+        String account = event.repaymentAccountName() == null
+                ? "account ending in " + event.repaymentAccountLastFour()
+                : event.repaymentAccountName() + ", ending in " + event.repaymentAccountLastFour();
+        String cause = switch (event.reason()) {
+            case INSUFFICIENT_FUNDS -> account + " didn't have enough money";
+            case ACCOUNT_FROZEN -> account + " is frozen";
+        };
+
+        inboxService.add(
+                loan.getCustomer().getId(),
+                NotificationKind.COLLECTION_FAILED,
+                event.loanReference(),
+                event.dueDate(),
+                "Failed Collection",
+                "We couldn't collect your Loan installment due on %s because %s. %s %s is needed to catch up."
+                        .formatted(event.dueDate(), cause, event.amountNeeded().toPlainString(), event.currency())
         );
     }
 

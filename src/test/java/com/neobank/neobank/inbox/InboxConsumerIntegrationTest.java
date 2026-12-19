@@ -26,6 +26,7 @@ import com.neobank.neobank.ledger.LedgerAccountType;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.ledger.TransactionCompleted;
 import com.neobank.neobank.loan.Loan;
+import com.neobank.neobank.loan.collection.CollectionFailed;
 import com.neobank.neobank.loan.collection.LoanCollectionService;
 import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.loan.payoff.LoanPayoffService;
@@ -661,6 +662,130 @@ class InboxConsumerIntegrationTest extends TransactionIntegrationTestSupport {
                 .filteredOn(n -> n.getTitle().equals("Loan Repayment"))
                 .singleElement().satisfies(repayment ->
                         assertThat(repayment.getMessage()).contains("installment #1").contains("Private Account, ending in 0987"));
+    }
+
+    @Test
+    void aFailedCollectionNotifiesTheBorrower() {
+        Account emptyRepaymentAccount = accountRepository.save(Account.createNew(
+                "77778888999900", "7".repeat(32), "Bills Account", AccountType.CURRENT, customer, CurrencyCode.TRY
+        ));
+        String loanRef = takeLoan(
+                new LoanApplicationRequest(
+                        new BigDecimal("20000.00"), 6,
+                        account.getAccountNumber(), emptyRepaymentAccount.getAccountNumber()
+                ),
+                key(1)
+        );
+        outboxEventRepository.deleteAll();
+
+        Loan loan = loanRepository.findByLoanReferenceAndCustomer_Email(loanRef, customer.getEmail()).orElseThrow();
+        LocalDate firstDueDate = loan.getInstallments().getFirst().getDueDate();
+
+        loanCollectionService.collectDueInstallments(loan.getId(), firstDueDate);
+        outboxPublisher.publishPendingEvents();
+
+        awaitNotificationsFor(customer.getEmail(), 1);
+        assertThat(notificationsFor(customer.getEmail())).singleElement().satisfies(failed -> {
+            assertThat(failed.getKind()).isEqualTo(NotificationKind.COLLECTION_FAILED);
+            assertThat(failed.getTargetReference()).isEqualTo(loanRef);
+            assertThat(failed.getDueDate()).isEqualTo(firstDueDate);
+            assertThat(failed.getTitle()).isEqualTo("Failed Collection");
+            assertThat(failed.getMessage())
+                    .startsWith("We couldn't collect your Loan installment due on %s because Bills Account, ending in 9900 didn't have enough money."
+                            .formatted(firstDueDate))
+                    .endsWith(" TRY is needed to catch up.");
+        });
+    }
+
+    @Test
+    void twoFailuresForTheSameInstallmentWriteOneNotification() {
+        Account emptyRepaymentAccount = accountRepository.save(Account.createNew(
+                "77778888999901", "8".repeat(32), "Bills Account", AccountType.CURRENT, customer, CurrencyCode.TRY
+        ));
+        String loanRef = takeLoan(
+                new LoanApplicationRequest(
+                        new BigDecimal("20000.00"), 6,
+                        account.getAccountNumber(), emptyRepaymentAccount.getAccountNumber()
+                ),
+                key(1)
+        );
+        outboxEventRepository.deleteAll();
+
+        Loan loan = loanRepository.findByLoanReferenceAndCustomer_Email(loanRef, customer.getEmail()).orElseThrow();
+        LocalDate firstDueDate = loan.getInstallments().getFirst().getDueDate();
+
+        loanCollectionService.collectDueInstallments(loan.getId(), firstDueDate);
+        // Second failed attempt on a later day does not record another event
+        loanCollectionService.collectDueInstallments(loan.getId(), firstDueDate.plusDays(1));
+        List<OutboxEvent> recorded = outboxEventRepository.findAll().stream()
+                .filter(event -> CollectionFailed.TYPE.equals(event.getType()))
+                .toList();
+        assertThat(recorded).hasSize(1);
+        OutboxEvent first = recorded.getFirst();
+
+        outboxPublisher.publishPendingEvents();
+        awaitNotificationsFor(customer.getEmail(), 1);
+
+        // Even if the same CollectionFailed event is delivered again, dueDate in the dedupe key keeps one row
+        ProducerRecord<String, String> redelivery = new ProducerRecord<>(
+                AggregateType.LOAN.getTopic(), first.getAggregateId(), first.getPayload()
+        );
+        redelivery.headers()
+                .add(EventHeaders.ID, UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.TYPE, first.getType().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.VERSION, String.valueOf(first.getEventVersion()).getBytes(StandardCharsets.UTF_8));
+        kafkaTemplate.send(redelivery);
+
+        // Sentinel on the same single-partition LOAN topic proves the redelivery was already consumed
+        LocalDate secondDueDate = loan.getInstallments().get(1).getDueDate();
+        loanCollectionService.collectDueInstallments(loan.getId(), secondDueDate);
+        outboxPublisher.publishPendingEvents();
+
+        awaitNotificationsFor(customer.getEmail(), 2);
+        assertThat(notificationsFor(customer.getEmail()))
+                .filteredOn(n -> n.getKind() == NotificationKind.COLLECTION_FAILED && firstDueDate.equals(n.getDueDate()))
+                .singleElement().satisfies(failed -> assertThat(failed.getTargetReference()).isEqualTo(loanRef));
+    }
+
+    @Test
+    void failedCollectionsForTwoDifferentInstallmentsWriteTwoNotifications() {
+        Account emptyRepaymentAccount = accountRepository.save(Account.createNew(
+                "77778888999902", "a1".repeat(16), "Bills Account", AccountType.CURRENT, customer, CurrencyCode.TRY
+        ));
+        String loanRef = takeLoan(
+                new LoanApplicationRequest(
+                        new BigDecimal("20000.00"), 6,
+                        account.getAccountNumber(), emptyRepaymentAccount.getAccountNumber()
+                ),
+                key(1)
+        );
+        outboxEventRepository.deleteAll();
+
+        Loan loan = loanRepository.findByLoanReferenceAndCustomer_Email(loanRef, customer.getEmail()).orElseThrow();
+        LocalDate firstDueDate = loan.getInstallments().get(0).getDueDate();
+        LocalDate secondDueDate = loan.getInstallments().get(1).getDueDate();
+
+        loanCollectionService.collectDueInstallments(loan.getId(), firstDueDate);
+        freezeAndSave(emptyRepaymentAccount.getLedgerAccount());
+        loanCollectionService.collectDueInstallments(loan.getId(), secondDueDate);
+
+        outboxPublisher.publishPendingEvents();
+
+        awaitNotificationsFor(customer.getEmail(), 2);
+        assertThat(notificationsFor(customer.getEmail())).satisfiesExactlyInAnyOrder(
+                first -> {
+                    assertThat(first.getKind()).isEqualTo(NotificationKind.COLLECTION_FAILED);
+                    assertThat(first.getTargetReference()).isEqualTo(loanRef);
+                    assertThat(first.getDueDate()).isEqualTo(firstDueDate);
+                    assertThat(first.getMessage()).contains("Bills Account, ending in 9902 didn't have enough money");
+                },
+                second -> {
+                    assertThat(second.getKind()).isEqualTo(NotificationKind.COLLECTION_FAILED);
+                    assertThat(second.getTargetReference()).isEqualTo(loanRef);
+                    assertThat(second.getDueDate()).isEqualTo(secondDueDate);
+                    assertThat(second.getMessage()).contains("Bills Account, ending in 9902 is frozen");
+                }
+        );
     }
 
     @Test
