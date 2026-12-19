@@ -2,6 +2,7 @@ package com.neobank.neobank.notification;
 
 import com.neobank.neobank.application.ApplicationApproved;
 import com.neobank.neobank.application.ApplicationDeclined;
+import com.neobank.neobank.loan.InstallmentDueSoon;
 import com.neobank.neobank.loan.collection.CollectionFailed;
 import com.neobank.neobank.customer.CustomerService;
 import com.neobank.neobank.customer.PasswordChanged;
@@ -81,6 +82,8 @@ public class NotificationConsumer {
                         event.repaymentAccountLastFour()
                 );
             }
+            // Inbox-only event; no email for it
+            case InstallmentDueSoon.TYPE -> {}
             case SignupRequested.TYPE -> {
                 EventHeaders.ensureVersion(record, type, SignupRequested.VERSION);
                 customerService.sendSignupMail(objectMapper.readValue(record.value(), SignupRequested.class).email());

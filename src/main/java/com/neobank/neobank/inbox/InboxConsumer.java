@@ -7,10 +7,16 @@ import com.neobank.neobank.card.payment.CardAuthorized;
 import com.neobank.neobank.card.payment.CardPurchaseDetails;
 import com.neobank.neobank.card.payment.CardRefundDetails;
 import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
+import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
+import com.neobank.neobank.creditaccount.statement.CreditStatement;
+import com.neobank.neobank.creditaccount.statement.CreditStatementRepository;
+import com.neobank.neobank.creditaccount.statement.CreditStatementService;
 import com.neobank.neobank.creditaccount.statement.StatementIssued;
+import com.neobank.neobank.creditaccount.statement.StatementPaymentReminder;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.TransactionCompleted;
+import com.neobank.neobank.loan.InstallmentDueSoon;
 import com.neobank.neobank.loan.Loan;
 import com.neobank.neobank.loan.LoanInstallment;
 import com.neobank.neobank.loan.LoanInstallmentRepository;
@@ -31,6 +37,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.EnumSet;
@@ -58,6 +66,10 @@ public class InboxConsumer {
 
     private final CreditAccountRepository creditAccountRepository;
 
+    private final CreditStatementRepository creditStatementRepository;
+
+    private final CreditStatementService creditStatementService;
+
     private final CardRefundDetailsRepository cardRefundDetailsRepository;
 
     private final LoanInstallmentRepository loanInstallmentRepository;
@@ -67,6 +79,8 @@ public class InboxConsumer {
     private final InboxService inboxService;
 
     private final ObjectMapper objectMapper;
+
+    private final Clock clock;
 
     @KafkaListener(
             id = "inbox",
@@ -105,6 +119,16 @@ public class InboxConsumer {
                 EventHeaders.ensureVersion(record, type, StatementIssued.VERSION);
                 StatementIssued event = objectMapper.readValue(record.value(), StatementIssued.class);
                 notifyStatementIssued(event);
+            }
+            case StatementPaymentReminder.TYPE -> {
+                EventHeaders.ensureVersion(record, type, StatementPaymentReminder.VERSION);
+                StatementPaymentReminder event = objectMapper.readValue(record.value(), StatementPaymentReminder.class);
+                notifyStatementPaymentReminder(event);
+            }
+            case InstallmentDueSoon.TYPE -> {
+                EventHeaders.ensureVersion(record, type, InstallmentDueSoon.VERSION);
+                InstallmentDueSoon event = objectMapper.readValue(record.value(), InstallmentDueSoon.class);
+                notifyInstallmentDueSoon(event);
             }
             default -> throw new UnknownEventTypeException(type);
         }
@@ -186,6 +210,85 @@ public class InboxConsumer {
                 null,
                 "Credit Statement Ready",
                 message
+        );
+    }
+
+    private void notifyStatementPaymentReminder(StatementPaymentReminder event) {
+        // A reminder read late tells what's true now; paid or past due, it's dropped.
+        CreditStatement statement = creditStatementRepository.findByStatementReference(event.statementReference())
+                .orElseThrow(() -> new IllegalStateException("Credit statement not found: " + event.statementReference()));
+
+        LocalDate today = LocalDate.now(clock);
+        BigDecimal paid = creditStatementService.getPaymentsTowardStatement(statement);
+        if (paid.compareTo(statement.getClosingBalance()) >= 0 || statement.getDueDate().isBefore(today)) {
+            return;
+        }
+
+        boolean dueToday = statement.getDueDate().isEqual(today);
+        NotificationKind kind = dueToday
+                ? NotificationKind.STATEMENT_DUE_TODAY
+                : NotificationKind.STATEMENT_DUE_SOON;
+        String title = dueToday
+                ? "Credit Statement Due Today"
+                : "Credit Statement Due Soon";
+
+        CreditAccount creditAccount = statement.getCreditAccount();
+
+        BigDecimal remainingBalance = statement.getClosingBalance().subtract(paid);
+        BigDecimal remainingMinimum = statement.getMinimumPayment().subtract(paid).max(BigDecimal.ZERO);
+
+        String message = remainingMinimum.signum() > 0
+                ? "Your minimum payment of %s %s is due by %s. Pay at least this amount to avoid a Late Fee, or %s %s in full to avoid interest.".formatted(
+                        remainingMinimum.toPlainString(), creditAccount.getCurrency(),
+                        statement.getDueDate(),
+                        remainingBalance.toPlainString(), creditAccount.getCurrency())
+                : "You've paid the minimum. Pay the remaining %s %s by %s to avoid interest.".formatted(
+                        remainingBalance.toPlainString(), creditAccount.getCurrency(), statement.getDueDate());
+
+        inboxService.add(
+                creditAccount.getCustomer().getId(),
+                kind,
+                statement.getStatementReference(),
+                statement.getDueDate(),
+                title,
+                message
+        );
+    }
+
+    private void notifyInstallmentDueSoon(InstallmentDueSoon event) {
+        // A reminder read late tells what's true now; paid or past due, it's dropped.
+        LoanInstallment installment = loanInstallmentRepository
+                .findByLoan_LoanReferenceAndDueDate(event.loanReference(), event.dueDate())
+                .orElseThrow(() -> new IllegalStateException(
+                        "Loan installment not found for loan " + event.loanReference() + " due " + event.dueDate()));
+
+        LocalDate today = LocalDate.now(clock);
+        if (installment.isPaid() || !installment.getDueDate().isAfter(today)) {
+            return;
+        }
+
+        Loan loan = installment.getLoan();
+
+        Account repaymentAccount = loan.getRepaymentAccount();
+
+        String accountNumber = repaymentAccount.getAccountNumber();
+        String lastFour = accountNumber.substring(accountNumber.length() - 4);
+        String account = repaymentAccount.getName() == null
+                ? "account ending in " + lastFour
+                : repaymentAccount.getName() + ", ending in " + lastFour;
+
+        inboxService.add(
+                loan.getCustomer().getId(),
+                NotificationKind.INSTALLMENT_DUE_SOON,
+                loan.getLoanReference(),
+                installment.getDueDate(),
+                "Loan Installment Due Soon",
+                "Your installment of %s %s will be collected from %s on %s.".formatted(
+                        installment.getAmount().toPlainString(),
+                        loan.getCurrency(),
+                        account,
+                        installment.getDueDate()
+                )
         );
     }
 

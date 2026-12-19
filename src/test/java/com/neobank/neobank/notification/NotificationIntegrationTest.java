@@ -6,8 +6,11 @@ import com.neobank.neobank.application.ApplicationApproved;
 import com.neobank.neobank.application.ApplicationDeclined;
 import com.neobank.neobank.application.ApplicationKind;
 import com.neobank.neobank.customer.Customer;
+import com.neobank.neobank.loan.InstallmentDueSoon;
+import com.neobank.neobank.loan.Loan;
 import com.neobank.neobank.loan.collection.CollectionFailed;
 import com.neobank.neobank.loan.collection.CollectionFailureReason;
+import com.neobank.neobank.loan.dto.LoanApplicationRequest;
 import com.neobank.neobank.outbox.AggregateType;
 import com.neobank.neobank.outbox.EventHeaders;
 import com.neobank.neobank.outbox.OutboxEvent;
@@ -128,6 +131,40 @@ class NotificationIntegrationTest extends TransactionIntegrationTestSupport {
         assertThat(mailpit.latestText(recipientEmail))
                 .contains("due on 2026-02-15, because Grace's Account, ending in 2345, is frozen.")
                 .contains("To catch up, 3466.95 TRY is needed now");
+    }
+
+    @Test
+    void anInstallmentDueSoonEventSendsNoEmailAndIsNotDeadLettered() {
+        String loanReference = takeLoan(
+                new LoanApplicationRequest(new BigDecimal("20000.00"), 6, account.getAccountNumber(), account.getAccountNumber()),
+                "%032x".formatted(10)
+        );
+        outboxEventRepository.deleteAll();
+        Loan loan = loanRepository.findByLoanReferenceAndCustomer_Email(loanReference, customer.getEmail()).orElseThrow();
+        LocalDate firstDueDate = loan.getInstallments().getFirst().getDueDate();
+
+        sendEvent(AggregateType.LOAN, loanReference, InstallmentDueSoon.TYPE,
+                new InstallmentDueSoon(loanReference, firstDueDate));
+
+        // Sentinel on the same single-partition LOAN topic proves NotificationConsumer already processed InstallmentDueSoon
+        String sentinelLoanRef = "9".repeat(32);
+        sendEvent(AggregateType.LOAN, sentinelLoanRef, CollectionFailed.TYPE,
+                new CollectionFailed(sentinelLoanRef, recipientEmail, LocalDate.of(2026, 3, 20), CollectionFailureReason.ACCOUNT_FROZEN,
+                        new BigDecimal("3466.95"), CurrencyCode.TRY, "Grace's Account", "2345"));
+
+        awaitMailsTo(recipientEmail, 1);
+        assertThat(mailpit.subjectsSentTo(recipientEmail)).containsExactly("We couldn't collect your loan installment");
+
+        try (Consumer<String, String> consumer = consumerFactory.createConsumer("test-" + loanReference, null)) {
+            consumer.subscribe(List.of(AggregateType.LOAN.getTopic() + "-dlt"));
+            List<ConsumerRecord<String, String>> deadLettered = new ArrayList<>();
+            consumer.poll(Duration.ofSeconds(1)).forEach(record -> {
+                if (loanReference.equals(record.key())) {
+                    deadLettered.add(record);
+                }
+            });
+            assertThat(deadLettered).isEmpty();
+        }
     }
 
     @ParameterizedTest
