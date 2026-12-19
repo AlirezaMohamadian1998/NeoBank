@@ -183,11 +183,8 @@ public class AccountClosingService {
                 .filter(debitCard -> debitCard.getStatus() != CardStatus.CLOSED)
                 .forEach(DebitCard::closeCard);
 
-        account.close(payoutAccount);
+        account.close(payoutAccount, now);
         auditLogService.record(customerEmail, AuditEventType.ACCOUNT_CLOSED, AuditTargetType.ACCOUNT, accountNumber);
-
-        // updatedAt is set on flush, and closedAt is read from it
-        accountRepository.flush();
 
         idempotencyService.save(
                 IdempotencyRecord.createNew(

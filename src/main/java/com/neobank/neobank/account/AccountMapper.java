@@ -49,6 +49,7 @@ public class AccountMapper {
                 account.getBalance(),
                 account.getAvailableBalance(),
                 account.getCreatedAt(),
+                account.getClosedAt(),
                 account.getPayoutAccount() == null ? null : account.getPayoutAccount().getAccountNumber(),
                 savingsInterest
         );
@@ -57,7 +58,7 @@ public class AccountMapper {
     public static AccountClosingResponse toClosingResponse(Account account, BankTransaction payout) {
         return new AccountClosingResponse(
                 account.getAccountNumber(),
-                account.getUpdatedAt(),
+                account.getClosedAt(),
                 account.getPayoutAccount().getAccountNumber(),
                 payout == null ? null : toPayoutResponse(payout)
         );

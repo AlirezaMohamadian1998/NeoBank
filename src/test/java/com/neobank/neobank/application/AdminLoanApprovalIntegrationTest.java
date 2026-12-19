@@ -139,7 +139,7 @@ class AdminLoanApprovalIntegrationTest extends TransactionApiIntegrationTestSupp
         String reference = applyForLoan(repaymentAccount, IDEMPOTENCY_KEY);
         transactionTemplate.executeWithoutResult(status ->
                 accountRepository.findByAccountNumber(repaymentAccount.getAccountNumber()).orElseThrow()
-                        .close(accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow()));
+                        .close(accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow(), mutableClock.instant()));
 
         approve(reference)
                 .andExpect(status().isOk())

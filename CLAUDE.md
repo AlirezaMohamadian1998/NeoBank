@@ -1,8 +1,8 @@
 # NeoBank
 
-## Project exceptions to plugin conventions
+## Project conventions
 
-The spring-boot-template plugin's rules don't apply where they contradict this list. Follow the existing code instead, and don't flag these in reviews.
+The conventions this codebase follows. Where a general style guide or tool suggests otherwise, this list and the existing code win, and these choices aren't flagged in reviews.
 
 - **Lombok is allowed.** The codebase already uses it (entities, controllers, mappers). Keep using it in new code the way the surrounding code does.
 - **Transactions stay as they are.** Use `@Transactional` on methods, not `readOnly = true` on the class. `LedgerPostingService`, `IdempotencyService` and `CardDailySpendService` are `@Transactional(propagation = MANDATORY)` on the class so they always join the caller's transaction. Never change that.
@@ -13,7 +13,7 @@ The spring-boot-template plugin's rules don't apply where they contradict this l
 - **Jackson 3 `ObjectMapper` is fine** where it's already injected; don't switch to `JsonMapper` just for the rule.
 - **HTTP clients use `RestClient` directly**, like `OpenExchangeRatesClient`; no `@HttpExchange` interfaces.
 - **Check constraints are prefixed `chk_`**, not `ck_`.
-- **Request records are named by operation** (`DepositRequest`, `CreditCardRepaymentRequest`), not `<Resource>CreateRequest`.
+- **Request records are named by operation** (`DepositRequest`, `CreditAccountRepaymentRequest`), not `<Resource>CreateRequest`.
 - **Packages are by feature** (`account`, `card/credit`, `creditaccount`, ...), not by layer. A new feature gets its own package.
 - **Base path is `/api/...`**, not `/api/v1/...`.
 - **No framework-independent domain layer and no service interfaces.** JPA entities carry their own domain logic; services are plain classes.

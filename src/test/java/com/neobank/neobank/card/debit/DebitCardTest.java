@@ -13,6 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.time.Instant;
 import java.time.YearMonth;
 import java.util.stream.Stream;
 
@@ -79,7 +80,7 @@ class DebitCardTest {
         frozenAccount.getLedgerAccount().freeze();
 
         Account closedAccount = createAccount(AccountType.CURRENT);
-        closedAccount.getLedgerAccount().close();
+        closedAccount.getLedgerAccount().close(Instant.parse("2026-06-15T14:30:00Z"));
 
         assertThatThrownBy(() -> issueOn(frozenAccount)).isInstanceOf(AccountFrozenException.class);
         assertThatThrownBy(() -> issueOn(closedAccount)).isInstanceOf(AccountClosedException.class);

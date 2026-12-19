@@ -5,14 +5,14 @@
 | Endpoint | Lists | Filters |
 |---|---|---|
 | `GET /api/transactions` | The customer's current and savings accounts, or one of them: deposits, withdrawals, transfers, debit card purchases and refunds, credit card repayments and payouts, loan payouts, repayments, and payoffs, savings interest, and account closing payouts | `accountNumber`, `type`, `direction`, `requestedCurrency`, `dateFrom`/`dateTo`, `appliedMin`/`appliedMax` |
-| `GET /api/credit-cards/{cardReference}/transactions` | The whole credit account, for any period including the open cycle: purchases, refunds, repayments, payouts, interest, late fees, and the repayment or payout that closes the account | `type`, `dateFrom`/`dateTo` |
+| `GET /api/credit-accounts/{accountNumber}/transactions` | The whole credit account, for any period including the open cycle: purchases, refunds, repayments, payouts, interest, late fees, and the repayment or payout that closes the account | `type`, `dateFrom`/`dateTo` |
 | `GET /api/cards/{cardReference}/transactions` | Purchases and refunds made with one card, debit or credit. Other cards on the same account and other movements are left out | `dateFrom`/`dateTo` |
-| `GET /api/credit-cards/{cardReference}/statements/{statementReference}/lines` | One closed statement, see [Credit card statements](credit-cards.md#credit-card-statements) | none |
+| `GET /api/credit-statements/{statementReference}/lines` | One closed statement, see [Credit card statements](credit-cards.md#credit-card-statements) | none |
 
 - Results are paginated. They are newest first by default, except statement lines, which are oldest first.
 - They can be sorted by `createdAt` or `appliedAmount`, one field at a time. Rows with the same value are ordered by their ID in the same direction.
 - `dateFrom` is inclusive and `dateTo` exclusive.
-- A card that doesn't exist or belongs to another customer gives `404 Not Found`.
+- An account, card, or statement that doesn't exist or belongs to another customer gives `404 Not Found`.
 - `direction` is `DEBIT` (money out, or more owed on a credit card) or `CREDIT` (money in, or less owed). For example, `?type=CARD_PURCHASE&direction=CREDIT` lists a merchant's sales.
 
 ### Rows

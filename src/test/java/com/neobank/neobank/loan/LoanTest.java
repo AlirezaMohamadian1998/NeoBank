@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.List;
@@ -126,7 +127,7 @@ class LoanTest {
 
         assertThat(loan.getStatus()).isEqualTo(LoanStatus.ACTIVE);
 
-        loan.getLedgerAccount().close();
+        loan.getLedgerAccount().close(Instant.parse("2026-06-15T14:30:00Z"));
 
         assertThat(loan.getStatus()).isEqualTo(LoanStatus.PAID_OFF);
     }
@@ -307,7 +308,7 @@ class LoanTest {
     @Test
     void installmentsLeftUnpaidByAPayoffArePaidAndOweNothing() {
         Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
-        loan.getLedgerAccount().close();
+        loan.getLedgerAccount().close(Instant.parse("2026-06-15T14:30:00Z"));
         LocalDate muchLater = LocalDate.of(2026, 9, 1);
 
         assertThat(loan.getInstallments()).allSatisfy(installment -> {
@@ -355,7 +356,7 @@ class LoanTest {
     @Test
     void repaymentAccountOfAPaidOffLoanCannotBeChanged() {
         Loan loan = loan(new BigDecimal("10000.00"), new BigDecimal("0.12"), 12, LocalDate.of(2026, 1, 15));
-        loan.getLedgerAccount().close();
+        loan.getLedgerAccount().close(Instant.parse("2026-06-15T14:30:00Z"));
         Account newAccount = TestFixtures.currentAccount("12345678900988", "d".repeat(32), customer, CurrencyCode.USD);
 
         assertThatThrownBy(() -> loan.changeRepaymentAccount(newAccount))

@@ -98,8 +98,11 @@ class CreditCardReplacementIntegrationTest extends CardIntegrationTestSupport {
 
         for(String cardReference : List.of(blocked.cardReference(), replacement)) {
             mockMvc.perform(get("/api/credit-cards/{cardReference}", cardReference).with(user(customer.getEmail())))
-                    .andExpect(jsonPath("$.availableCredit").value(148500.00));
+                    .andExpect(jsonPath("$.creditAccountNumber").value(blocked.creditAccountNumber()));
         }
+
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}", blocked.creditAccountNumber()).with(user(customer.getEmail())))
+                .andExpect(jsonPath("$.availableCredit").value(148500.00));
     }
 
     @Test
@@ -180,7 +183,7 @@ class CreditCardReplacementIntegrationTest extends CardIntegrationTestSupport {
         block(blocked.cardReference());
         transactionTemplate.executeWithoutResult(status ->
                 creditCardRepository.findByCardReference(blocked.cardReference()).orElseThrow().getCreditAccount()
-                        .close(accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow()));
+                        .close(accountRepository.findByAccountNumber(account.getAccountNumber()).orElseThrow(), clock.instant()));
 
         replace(blocked.cardReference(), "2".repeat(32))
                 .andExpect(status().isConflict())

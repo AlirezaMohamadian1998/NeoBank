@@ -8,8 +8,8 @@ import com.neobank.neobank.application.dto.ApplicationResponse;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.audit.AuditTargetType;
-import com.neobank.neobank.card.credit.CreditCardService;
 import com.neobank.neobank.creditaccount.CreditAccountProperties;
+import com.neobank.neobank.creditaccount.CreditAccountService;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerNotFoundException;
 import com.neobank.neobank.customer.CustomerRepository;
@@ -49,7 +49,7 @@ public class ApplicationService {
 
     private final LoanService loanService;
 
-    private final CreditCardService creditCardService;
+    private final CreditAccountService creditAccountService;
 
     private final OutboxService outboxService;
 
@@ -201,14 +201,14 @@ public class ApplicationService {
                     throw new InvalidApplicationApprovalException("A Credit Card Application needs a credit limit to be approved");
                 }
 
-                creditCardService.approveCreditCardApplication(creditCardApplication, admin, creditLimit, now);
+                creditAccountService.approveCreditCardApplication(creditCardApplication, admin, creditLimit, now);
             }
             case CreditLimitIncrease creditLimitIncrease -> {
                 if(creditLimit == null) {
                     throw new InvalidApplicationApprovalException("A Credit Limit Increase needs a credit limit to be approved");
                 }
 
-                creditCardService.approveCreditLimitIncrease(creditLimitIncrease, admin, creditLimit, now);
+                creditAccountService.approveCreditLimitIncrease(creditLimitIncrease, admin, creditLimit, now);
             }
             default -> throw new IllegalStateException("Unknown Application kind " + application.getKind());
         }

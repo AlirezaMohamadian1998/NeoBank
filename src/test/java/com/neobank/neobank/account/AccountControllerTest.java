@@ -76,6 +76,7 @@ class AccountControllerTest {
                 BigDecimal.ZERO.setScale(2),
                 Instant.parse("2026-08-12T12:00:00Z"),
                 null,
+                null,
                 null
         );
 
@@ -96,6 +97,7 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.currency").value(CurrencyCode.TRY.name()))
                 .andExpect(jsonPath("$.balance").value(0.00))
                 .andExpect(jsonPath("$.createdAt").value("2026-08-12T12:00:00Z"))
+                .andExpect(jsonPath("$.closedAt").doesNotExist())
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist())
                 .andExpect(jsonPath("$.customer").doesNotExist())
@@ -159,6 +161,7 @@ class AccountControllerTest {
                 BigDecimal.ZERO.setScale(2),
                 Instant.parse("2026-08-12T12:00:00Z"),
                 null,
+                null,
                 null
         );
 
@@ -171,6 +174,7 @@ class AccountControllerTest {
                 BigDecimal.ZERO.setScale(2),
                 BigDecimal.ZERO.setScale(2),
                 Instant.parse("2026-08-12T12:00:00Z"),
+                null,
                 null,
                 null
         );
@@ -205,6 +209,7 @@ class AccountControllerTest {
                 BigDecimal.ZERO.setScale(2),
                 BigDecimal.ZERO.setScale(2),
                 Instant.parse("2026-08-12T12:00:00Z"),
+                null,
                 null,
                 null
         );

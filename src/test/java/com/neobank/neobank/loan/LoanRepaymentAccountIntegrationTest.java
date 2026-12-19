@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 
 import static com.neobank.neobank.support.TestFixtures.csrf;
@@ -138,7 +139,7 @@ class LoanRepaymentAccountIntegrationTest extends TransactionApiIntegrationTestS
 
     @Test
     void paidOffLoanIsRejected() throws Exception {
-        loan.getLedgerAccount().close();
+        loan.getLedgerAccount().close(Instant.now());
         ledgerAccountRepository.save(loan.getLedgerAccount());
 
         changeRepaymentAccount(loan.getLoanReference(), account.getAccountNumber(), customer.getEmail())

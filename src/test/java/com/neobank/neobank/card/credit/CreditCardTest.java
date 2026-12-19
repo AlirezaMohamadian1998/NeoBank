@@ -8,6 +8,7 @@ import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 
@@ -60,7 +61,7 @@ class CreditCardTest {
     @Test
     void creditAccountWithClosedLedgerIsRejected() {
         CreditAccount creditAccount = createCreditAccount();
-        creditAccount.getLedgerAccount().close();
+        creditAccount.getLedgerAccount().close(Instant.parse("2026-06-15T14:30:00Z"));
 
         assertThatThrownBy(() -> createCreditCard(creditAccount))
                 .isInstanceOf(IllegalArgumentException.class)

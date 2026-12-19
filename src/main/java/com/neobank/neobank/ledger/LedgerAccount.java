@@ -11,6 +11,8 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 
 @Entity
@@ -49,6 +51,9 @@ public class LedgerAccount extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private LedgerAccountStatus status;
+
+    @Column
+    private Instant closedAt;
 
     public static LedgerAccount createNew(
             String ledgerReference,
@@ -94,7 +99,8 @@ public class LedgerAccount extends BaseEntity {
                 minBalance == null ? null : minBalance.setScale(2, RoundingMode.UNNECESSARY),
                 maxBalance == null ? null : maxBalance.setScale(2, RoundingMode.UNNECESSARY),
                 BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY),
-                LedgerAccountStatus.ACTIVE
+                LedgerAccountStatus.ACTIVE,
+                null
         );
     }
 
@@ -214,7 +220,11 @@ public class LedgerAccount extends BaseEntity {
         maxBalance = newMaxBalance.setScale(2, RoundingMode.UNNECESSARY);
     }
 
-    public void close() {
+    public void close(Instant now) {
+        if (now == null) {
+            throw new IllegalArgumentException("Closing time cannot be null");
+        }
+
         ensureNotClosed();
         ensureNotFrozen();
 
@@ -227,6 +237,7 @@ public class LedgerAccount extends BaseEntity {
         }
 
         status = LedgerAccountStatus.CLOSED;
+        closedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
     private BigDecimal applyDebit(BigDecimal amount) {

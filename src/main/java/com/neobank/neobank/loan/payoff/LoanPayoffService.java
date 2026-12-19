@@ -177,7 +177,7 @@ public class LoanPayoffService {
         payoffTransaction.complete();
 
         loan.recordPayoff(bankTransactionRepository.save(payoffTransaction));
-        loan.getLedgerAccount().close();
+        loan.getLedgerAccount().close(Instant.now(clock));
 
         idempotencyService.save(IdempotencyRecord.createNew(
                 idempotencyKey,

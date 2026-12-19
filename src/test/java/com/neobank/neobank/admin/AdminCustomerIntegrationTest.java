@@ -4,9 +4,10 @@ import com.neobank.neobank.account.Account;
 import com.neobank.neobank.audit.AdminAuditEvent;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditTargetType;
+import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.limit.CardSpendingLimits;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
-import com.neobank.neobank.creditaccount.CreditStatementJob;
+import com.neobank.neobank.creditaccount.statement.CreditStatementJob;
 import com.neobank.neobank.loan.Loan;
 import com.neobank.neobank.shared.MutableClock;
 import com.neobank.neobank.shared.MutableClockConfiguration;
@@ -89,7 +90,7 @@ class AdminCustomerIntegrationTest extends CardIntegrationTestSupport {
     @Test
     void anAdminSeesTheCustomersRecordsAndEachListIsRecordedOnce() throws Exception {
         savedActiveDebitCard("2".repeat(32), CardSpendingLimits.createNew(new BigDecimal("100.00"), new BigDecimal("250.00")));
-        String creditCardReference = issueCreditCard(CurrencyCode.TRY, "3".repeat(32)).cardReference();
+        CreditCardRetrieveResponse creditCard = issueCreditCard(CurrencyCode.TRY, "3".repeat(32));
         String base = "/api/admin/customers/" + customer.getCustomerReference();
 
         mockMvc.perform(get(base + "/accounts").with(ADMIN))
@@ -100,8 +101,11 @@ class AdminCustomerIntegrationTest extends CardIntegrationTestSupport {
                 .andExpect(jsonPath("$.content[0].cardReference").value("2".repeat(32)));
         mockMvc.perform(get(base + "/credit-cards").with(ADMIN))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].cardReference").value(creditCardReference));
-        mockMvc.perform(get(base + "/credit-cards/{cardReference}/statements", creditCardReference).with(ADMIN))
+                .andExpect(jsonPath("$.content[0].cardReference").value(creditCard.cardReference()));
+        mockMvc.perform(get(base + "/credit-accounts").with(ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].accountNumber").value(creditCard.creditAccountNumber()));
+        mockMvc.perform(get(base + "/credit-accounts/{accountNumber}/statements", creditCard.creditAccountNumber()).with(ADMIN))
                 .andExpect(status().isOk());
         mockMvc.perform(get(base + "/loans").with(ADMIN))
                 .andExpect(status().isOk());
@@ -114,19 +118,20 @@ class AdminCustomerIntegrationTest extends CardIntegrationTestSupport {
                         tuple(AuditEventType.RECORDS_SEARCHED, AuditTargetType.ACCOUNT),
                         tuple(AuditEventType.RECORDS_SEARCHED, AuditTargetType.DEBIT_CARD),
                         tuple(AuditEventType.RECORDS_SEARCHED, AuditTargetType.CREDIT_CARD),
+                        tuple(AuditEventType.RECORDS_SEARCHED, AuditTargetType.CREDIT_ACCOUNT),
                         tuple(AuditEventType.RECORDS_SEARCHED, AuditTargetType.CREDIT_STATEMENT),
                         tuple(AuditEventType.RECORDS_SEARCHED, AuditTargetType.LOAN),
                         tuple(AuditEventType.RECORDS_SEARCHED, AuditTargetType.TRANSACTION)
                 );
         assertThat(events).allSatisfy(event -> assertThat(event.getSubjectCustomer().getId()).isEqualTo(customer.getId()));
-        assertThat(objectMapper.readTree(events.get(3).getDetails()).get("cardReference").asString()).isEqualTo(creditCardReference);
+        assertThat(objectMapper.readTree(events.get(4).getDetails()).get("accountNumber").asString()).isEqualTo(creditCard.creditAccountNumber());
         assertThat(objectMapper.readTree(events.getLast().getDetails()).get("accountNumber").asString()).isEqualTo(account.getAccountNumber());
     }
 
     @Test
     void openingOneRecordIsRecordedWithThatRecord() throws Exception {
         savedActiveDebitCard("2".repeat(32), CardSpendingLimits.createNew(new BigDecimal("100.00"), new BigDecimal("250.00")));
-        String creditCardReference = issueCreditCard(CurrencyCode.TRY, "3".repeat(32)).cardReference();
+        CreditCardRetrieveResponse creditCard = issueCreditCard(CurrencyCode.TRY, "3".repeat(32));
         Loan loan = loanRepository.save(Loan.createNew(
                 "a".repeat(32), "b".repeat(32), customer, account, account,
                 new BigDecimal("20000.00"), new BigDecimal("0.4499"), 12, LocalDate.of(2026, 1, 15)
@@ -139,9 +144,13 @@ class AdminCustomerIntegrationTest extends CardIntegrationTestSupport {
         mockMvc.perform(get(base + "/debit-cards/{cardReference}", "2".repeat(32)).with(ADMIN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cardReference").value("2".repeat(32)));
-        mockMvc.perform(get(base + "/credit-cards/{cardReference}", creditCardReference).with(ADMIN))
+        mockMvc.perform(get(base + "/credit-cards/{cardReference}", creditCard.cardReference()).with(ADMIN))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.cardReference").value(creditCardReference));
+                .andExpect(jsonPath("$.cardReference").value(creditCard.cardReference()));
+        mockMvc.perform(get(base + "/credit-accounts/{accountNumber}", creditCard.creditAccountNumber()).with(ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accountNumber").value(creditCard.creditAccountNumber()))
+                .andExpect(jsonPath("$.creditLimit").value(150000.00));
         mockMvc.perform(get(base + "/loans/{loanReference}", loan.getLoanReference()).with(ADMIN))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.loanReference").value(loan.getLoanReference()));
@@ -150,7 +159,8 @@ class AdminCustomerIntegrationTest extends CardIntegrationTestSupport {
                 .containsExactly(
                         tuple(AuditEventType.RECORD_VIEWED, AuditTargetType.ACCOUNT, account.getAccountNumber()),
                         tuple(AuditEventType.RECORD_VIEWED, AuditTargetType.DEBIT_CARD, "2".repeat(32)),
-                        tuple(AuditEventType.RECORD_VIEWED, AuditTargetType.CREDIT_CARD, creditCardReference),
+                        tuple(AuditEventType.RECORD_VIEWED, AuditTargetType.CREDIT_CARD, creditCard.cardReference()),
+                        tuple(AuditEventType.RECORD_VIEWED, AuditTargetType.CREDIT_ACCOUNT, creditCard.creditAccountNumber()),
                         tuple(AuditEventType.RECORD_VIEWED, AuditTargetType.LOAN, loan.getLoanReference())
                 );
     }
@@ -158,12 +168,11 @@ class AdminCustomerIntegrationTest extends CardIntegrationTestSupport {
     @Test
     void openingAStatementAndItsLinesIsRecordedWithTheStatement() throws Exception {
         mutableClock.setInstant(Instant.parse("2026-01-15T10:00:00Z"));
-        String cardReference = issueAndActivateCreditCard(CurrencyCode.TRY, "3".repeat(32)).cardReference();
+        issueAndActivateCreditCard(CurrencyCode.TRY, "3".repeat(32));
         mutableClock.setInstant(Instant.parse("2026-02-15T00:15:00Z"));
         creditStatementJob.generateDueStatementsAndChargeLateFees();
         String statementReference = creditStatementRepository.findAll().getFirst().getStatementReference();
-        String statement = "/api/admin/customers/" + customer.getCustomerReference() + "/credit-cards/" + cardReference
-                + "/statements/" + statementReference;
+        String statement = "/api/admin/customers/" + customer.getCustomerReference() + "/credit-statements/" + statementReference;
 
         mockMvc.perform(get(statement).with(ADMIN))
                 .andExpect(status().isOk())
@@ -177,7 +186,9 @@ class AdminCustomerIntegrationTest extends CardIntegrationTestSupport {
                         tuple(AuditEventType.RECORD_VIEWED, AuditTargetType.CREDIT_STATEMENT, statementReference),
                         tuple(AuditEventType.RECORDS_SEARCHED, AuditTargetType.TRANSACTION, null)
                 );
-        assertThat(objectMapper.readTree(events.getLast().getDetails()).get("statementReference").asString()).isEqualTo(statementReference);
+        assertThat(events.getFirst().getDetails()).isNull();
+        assertThat(objectMapper.readTree(events.getLast().getDetails()))
+                .isEqualTo(objectMapper.readTree("{\"statementReference\": \"" + statementReference + "\"}"));
     }
 
     @Test

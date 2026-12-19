@@ -1,51 +1,31 @@
 package com.neobank.neobank.card.credit;
 
+import com.neobank.neobank.auth.PasswordVersionService;
 import com.neobank.neobank.auth.SecurityConfig;
+import com.neobank.neobank.auth.SessionService;
 import com.neobank.neobank.card.CardStatus;
-import com.neobank.neobank.card.credit.dto.CreditAccountClosingRequest;
-import com.neobank.neobank.card.credit.dto.CreditAccountClosingResponse;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardPayoutRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardPayoutResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardRepaymentRequest;
-import com.neobank.neobank.card.credit.dto.CreditCardRepaymentResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardTransactionFilter;
-import com.neobank.neobank.card.credit.dto.CreditStatementResponse;
-import com.neobank.neobank.card.credit.dto.PayoffQuoteResponse;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsResponse;
 import com.neobank.neobank.card.limit.dto.CardSpendingLimitsUpdateRequest;
-import com.neobank.neobank.creditaccount.StatementPaymentOutcome;
 import com.neobank.neobank.shared.money.CurrencyCode;
-import com.neobank.neobank.transaction.EntryDirection;
-import com.neobank.neobank.transaction.TransactionType;
-import com.neobank.neobank.transaction.history.dto.TransactionHistoryResponse;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
-import com.neobank.neobank.auth.PasswordVersionService;
-import com.neobank.neobank.auth.SessionService;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 
 import static com.neobank.neobank.support.TestFixtures.csrf;
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -61,12 +41,6 @@ class CreditCardControllerTest {
 
     private static final String CARD_REFERENCE = "2".repeat(32);
 
-    private static final String IDEMPOTENCY_KEY = "1".repeat(32);
-
-    private static final String STATEMENT_REFERENCE = "3".repeat(32);
-
-    private static final String QUOTE_ID = "3f2b8c1e-7a4d-4e9b-9c2f-1d5e6a7b8c9d";
-
     @Autowired
     private ObjectMapper objectMapper;
 
@@ -75,12 +49,6 @@ class CreditCardControllerTest {
 
     @MockitoBean
     private CreditCardService creditCardService;
-
-    @MockitoBean
-    private CreditCardBalanceService creditCardBalanceService;
-
-    @MockitoBean
-    private CreditAccountClosingService creditAccountClosingService;
 
     @MockitoBean
     private PasswordVersionService passwordVersionService;
@@ -94,20 +62,24 @@ class CreditCardControllerTest {
     private JwtDecoder jwtDecoder;
 
     @Test
-    void getCreditCardReturnsCardWithCreditFigures() throws Exception {
+    void getCreditCardReturnsCardFieldsAndSpendingLimits() throws Exception {
         given(creditCardService.getCreditCard(CARD_REFERENCE, EMAIL)).willReturn(retrieveResponse(CardStatus.ACTIVE));
 
         mockMvc.perform(get("/api/credit-cards/{cardReference}", CARD_REFERENCE)
                         .with(user(EMAIL)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cardReference").value(CARD_REFERENCE))
+                .andExpect(jsonPath("$.lastFourDigits").value("5678"))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
-                .andExpect(jsonPath("$.creditLimit").value(5000.00))
-                .andExpect(jsonPath("$.balance").value(400.00))
-                .andExpect(jsonPath("$.availableCredit").value(4600.00))
-                .andExpect(jsonPath("$.annualInterestRate").value(0.2499))
-                .andExpect(jsonPath("$.nextStatementDate").value("2026-10-15"))
-                .andExpect(jsonPath("$.spendingLimits.dailyLimit").value(2500.00));
+                .andExpect(jsonPath("$.expirationYearMonth").value("2031-09"))
+                .andExpect(jsonPath("$.creditAccountNumber").value("55".repeat(7)))
+                .andExpect(jsonPath("$.spendingLimits.dailyLimit").value(2500.00))
+                .andExpect(jsonPath("$.creditLimit").doesNotExist())
+                .andExpect(jsonPath("$.balance").doesNotExist())
+                .andExpect(jsonPath("$.availableCredit").doesNotExist())
+                .andExpect(jsonPath("$.annualInterestRate").doesNotExist())
+                .andExpect(jsonPath("$.nextStatementDate").doesNotExist())
+                .andExpect(jsonPath("$.currency").doesNotExist());
     }
 
     @Test
@@ -158,287 +130,6 @@ class CreditCardControllerTest {
         verify(creditCardService).updateSpendingLimits(CARD_REFERENCE, EMAIL, request);
     }
 
-    @Test
-    void repayReturnsCreatedRepayment() throws Exception {
-        CreditCardRepaymentRequest request = new CreditCardRepaymentRequest("12345678900987", new BigDecimal("250.00"), null);
-
-        given(creditCardBalanceService.repay(CARD_REFERENCE, request, IDEMPOTENCY_KEY, EMAIL))
-                .willReturn(new CreditCardRepaymentResponse(
-                        "a".repeat(32),
-                        CARD_REFERENCE,
-                        "55".repeat(7),
-                        "12345678900987",
-                        new BigDecimal("250.00"),
-                        CurrencyCode.USD,
-                        new BigDecimal("250.00"),
-                        CurrencyCode.USD,
-                        new BigDecimal("750.00"),
-                        new BigDecimal("150.00"),
-                        Instant.parse("2026-09-23T12:00:00Z")
-                ));
-
-        authenticatedPost(objectMapper.writeValueAsString(request), "/api/credit-cards/{cardReference}/repayments", CARD_REFERENCE)
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.transactionReference").value("a".repeat(32)))
-                .andExpect(jsonPath("$.sourceAccountBalanceAfter").value(750.00))
-                .andExpect(jsonPath("$.creditCardBalanceAfter").value(150.00));
-    }
-
-    @Test
-    void repayReturnsValidationProblemWhenAmountIsMissing() throws Exception {
-        authenticatedPost("{\"sourceAccountNumber\":\"12345678900987\"}", "/api/credit-cards/{cardReference}/repayments", CARD_REFERENCE)
-                .andExpect(status().isBadRequest())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
-
-        verifyNoInteractions(creditCardBalanceService);
-    }
-
-    @Test
-    void repayRejectsAnAmountWithMoreThanTwoDecimals() throws Exception {
-        authenticatedPost("{\"sourceAccountNumber\":\"12345678900987\",\"amount\":250.001}", "/api/credit-cards/{cardReference}/repayments", CARD_REFERENCE)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.amount").value("Amount must be a valid decimal number"));
-
-        verifyNoInteractions(creditCardBalanceService);
-    }
-
-    @Test
-    void payOutReturnsCreatedPayout() throws Exception {
-        CreditCardPayoutRequest request = new CreditCardPayoutRequest("12345678900987", null);
-
-        given(creditCardBalanceService.payOut(CARD_REFERENCE, request, IDEMPOTENCY_KEY, EMAIL))
-                .willReturn(new CreditCardPayoutResponse(
-                        "a".repeat(32),
-                        CARD_REFERENCE,
-                        "55".repeat(7),
-                        "12345678900987",
-                        new BigDecimal("150.00"),
-                        CurrencyCode.USD,
-                        new BigDecimal("150.00"),
-                        CurrencyCode.USD,
-                        new BigDecimal("1150.00"),
-                        new BigDecimal("0.00"),
-                        Instant.parse("2026-09-23T12:00:00Z")
-                ));
-
-        authenticatedPost(objectMapper.writeValueAsString(request), "/api/credit-cards/{cardReference}/payouts", CARD_REFERENCE)
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.transactionReference").value("a".repeat(32)))
-                .andExpect(jsonPath("$.debitedAmount").value(150.00))
-                .andExpect(jsonPath("$.destinationAccountBalanceAfter").value(1150.00))
-                .andExpect(jsonPath("$.creditCardBalanceAfter").value(0.00));
-    }
-
-    @Test
-    void payOutReturnsValidationProblemWhenDestinationAccountIsMissing() throws Exception {
-        authenticatedPost("{}", "/api/credit-cards/{cardReference}/payouts", CARD_REFERENCE)
-                .andExpect(status().isBadRequest())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
-
-        verifyNoInteractions(creditCardBalanceService);
-    }
-
-    @Test
-    void quotePayoffReturnsCreatedQuote() throws Exception {
-        given(creditAccountClosingService.quotePayoff(CARD_REFERENCE, EMAIL))
-                .willReturn(new PayoffQuoteResponse(
-                        "3f2b8c1e-7a4d-4e9b-9c2f-1d5e6a7b8c9d",
-                        CARD_REFERENCE,
-                        CurrencyCode.TRY,
-                        new BigDecimal("600.00"),
-                        new BigDecimal("12.34"),
-                        new BigDecimal("612.34"),
-                        Instant.parse("2026-09-24T00:00:00Z")
-                ));
-
-        mockMvc.perform(post("/api/credit-cards/{cardReference}/payoff-quotes", CARD_REFERENCE)
-                        .with(user(EMAIL)).with(csrf()))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.quoteId").value("3f2b8c1e-7a4d-4e9b-9c2f-1d5e6a7b8c9d"))
-                .andExpect(jsonPath("$.accruedInterest").value(12.34))
-                .andExpect(jsonPath("$.payoffAmount").value(612.34))
-                .andExpect(jsonPath("$.expiresAt").value("2026-09-24T00:00:00Z"));
-    }
-
-    @Test
-    void closeReturnsTheClosing() throws Exception {
-        CreditAccountClosingRequest request = new CreditAccountClosingRequest(QUOTE_ID, "12345678900987", null);
-
-        given(creditAccountClosingService.close(CARD_REFERENCE, request, IDEMPOTENCY_KEY, EMAIL))
-                .willReturn(new CreditAccountClosingResponse(
-                        CARD_REFERENCE,
-                        "55".repeat(7),
-                        "12345678900987",
-                        STATEMENT_REFERENCE,
-                        new BigDecimal("12.34"),
-                        CurrencyCode.TRY,
-                        Instant.parse("2026-09-23T12:00:00Z")
-                ));
-
-        authenticatedPost(objectMapper.writeValueAsString(request), "/api/credit-cards/{cardReference}/close", CARD_REFERENCE)
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.closingStatementReference").value(STATEMENT_REFERENCE))
-                .andExpect(jsonPath("$.payoffAccountNumber").value("12345678900987"))
-                .andExpect(jsonPath("$.interestCharged").value(12.34));
-    }
-
-    @Test
-    void closeReturnsValidationProblemWhenQuoteIdIsMissing() throws Exception {
-        authenticatedPost("{\"payoffAccountNumber\":\"12345678900987\"}", "/api/credit-cards/{cardReference}/close", CARD_REFERENCE)
-                .andExpect(status().isBadRequest())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
-
-        verifyNoInteractions(creditAccountClosingService);
-    }
-
-    @Test
-    void getStatementsReturnsPagedStatements() throws Exception {
-        given(creditCardService.getStatements(any(String.class), any(String.class), any(Pageable.class)))
-                .willReturn(new PageImpl<>(List.of(statementResponse())));
-
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements", CARD_REFERENCE)
-                        .with(user(EMAIL)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].statementReference").value(STATEMENT_REFERENCE))
-                .andExpect(jsonPath("$.page.totalElements").value(1));
-    }
-
-    @Test
-    void getStatementReturnsStatement() throws Exception {
-        given(creditCardService.getStatement(CARD_REFERENCE, STATEMENT_REFERENCE, EMAIL)).willReturn(statementResponse());
-
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}", CARD_REFERENCE, STATEMENT_REFERENCE)
-                        .with(user(EMAIL)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.statementReference").value(STATEMENT_REFERENCE))
-                .andExpect(jsonPath("$.periodStart").value("2026-08-15"))
-                .andExpect(jsonPath("$.statementDate").value("2026-09-15"))
-                .andExpect(jsonPath("$.dueDate").value("2026-10-10"))
-                .andExpect(jsonPath("$.openingBalance").value(600.00))
-                .andExpect(jsonPath("$.closingBalance").value(510.27))
-                .andExpect(jsonPath("$.averageDailyBalance").value(535.71))
-                .andExpect(jsonPath("$.interestCharged").value(10.27))
-                .andExpect(jsonPath("$.minimumPayment").value(25.00))
-                .andExpect(jsonPath("$.lateFeeCharged").value(25.00))
-                .andExpect(jsonPath("$.currency").value("USD"));
-    }
-
-    @Test
-    void getStatementRejectsInvalidStatementReference() throws Exception {
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}", CARD_REFERENCE, "not-a-reference")
-                        .with(user(EMAIL)))
-                .andExpect(status().isBadRequest());
-
-        verifyNoInteractions(creditCardService);
-    }
-
-    @Test
-    void getTransactionsPassesFilterAndNewestFirstSortByDefault() throws Exception {
-        given(creditCardService.getTransactions(any(String.class), any(CreditCardTransactionFilter.class), any(String.class), any(Pageable.class)))
-                .willReturn(new PageImpl<>(List.of(statementLine())));
-
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/transactions", CARD_REFERENCE)
-                        .param("type", "CREDIT_CARD_REPAYMENT")
-                        .param("dateFrom", "2026-08-01T00:00:00Z")
-                        .param("dateTo", "2026-09-01T00:00:00Z")
-                        .with(user(EMAIL)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].transactionType").value("CREDIT_CARD_REPAYMENT"))
-                .andExpect(jsonPath("$.page.totalElements").value(1));
-
-        ArgumentCaptor<CreditCardTransactionFilter> filterCaptor = ArgumentCaptor.forClass(CreditCardTransactionFilter.class);
-        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-        verify(creditCardService).getTransactions(eq(CARD_REFERENCE), filterCaptor.capture(), eq(EMAIL), pageableCaptor.capture());
-        assertThat(filterCaptor.getValue()).isEqualTo(new CreditCardTransactionFilter(
-                TransactionType.CREDIT_CARD_REPAYMENT,
-                Instant.parse("2026-08-01T00:00:00Z"),
-                Instant.parse("2026-09-01T00:00:00Z")
-        ));
-        assertThat(pageableCaptor.getValue().getSort()).containsExactly(Sort.Order.desc("createdAt"));
-    }
-
-    @Test
-    void getTransactionsRejectsDateFromAfterDateTo() throws Exception {
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/transactions", CARD_REFERENCE)
-                        .param("dateFrom", "2026-09-01T00:00:00Z")
-                        .param("dateTo", "2026-08-01T00:00:00Z")
-                        .with(user(EMAIL)))
-                .andExpect(status().isBadRequest());
-
-        verifyNoInteractions(creditCardService);
-    }
-
-    @Test
-    void getTransactionsRejectsUnknownType() throws Exception {
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/transactions", CARD_REFERENCE)
-                        .param("type", "NOT_A_TYPE")
-                        .with(user(EMAIL)))
-                .andExpect(status().isBadRequest());
-
-        verifyNoInteractions(creditCardService);
-    }
-
-    @Test
-    void getStatementLinesReturnsPagedLinesOldestFirstByDefault() throws Exception {
-        given(creditCardService.getStatementLines(any(String.class), any(String.class), any(String.class), any(Pageable.class)))
-                .willReturn(new PageImpl<>(List.of(statementLine())));
-
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}/lines", CARD_REFERENCE, STATEMENT_REFERENCE)
-                        .with(user(EMAIL)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].transactionType").value("CREDIT_CARD_REPAYMENT"))
-                .andExpect(jsonPath("$.content[0].direction").value("CREDIT"))
-                .andExpect(jsonPath("$.content[0].appliedAmount").value(400.00))
-                .andExpect(jsonPath("$.page.totalElements").value(1));
-
-        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-        verify(creditCardService).getStatementLines(eq(CARD_REFERENCE), eq(STATEMENT_REFERENCE), eq(EMAIL), pageableCaptor.capture());
-        assertThat(pageableCaptor.getValue().getSort()).containsExactly(Sort.Order.asc("createdAt"));
-    }
-
-    @Test
-    void getStatementLinesRejectsInvalidStatementReference() throws Exception {
-        mockMvc.perform(get("/api/credit-cards/{cardReference}/statements/{statementReference}/lines", CARD_REFERENCE, "not-a-reference")
-                        .with(user(EMAIL)))
-                .andExpect(status().isBadRequest());
-
-        verifyNoInteractions(creditCardService);
-    }
-
-    private static TransactionHistoryResponse statementLine() {
-        return new TransactionHistoryResponse(
-                "55".repeat(7),
-                "6".repeat(32),
-                "7".repeat(32),
-                TransactionType.CREDIT_CARD_REPAYMENT,
-                EntryDirection.CREDIT,
-                new BigDecimal("400.00"),
-                CurrencyCode.USD,
-                new BigDecimal("400.00"),
-                CurrencyCode.USD,
-                new BigDecimal("600.00"),
-                Instant.parse("2026-09-01T10:00:00Z")
-        );
-    }
-
-    private static CreditStatementResponse statementResponse() {
-        return new CreditStatementResponse(
-                STATEMENT_REFERENCE,
-                LocalDate.of(2026, 8, 15),
-                LocalDate.of(2026, 9, 15),
-                LocalDate.of(2026, 10, 10),
-                new BigDecimal("600.00"),
-                new BigDecimal("510.27"),
-                new BigDecimal("535.71"),
-                new BigDecimal("10.27"),
-                new BigDecimal("25.00"),
-                new BigDecimal("25.00"),
-                CurrencyCode.USD,
-                new BigDecimal("0.00"),
-                StatementPaymentOutcome.OPEN
-        );
-    }
-
     private static CreditCardRetrieveResponse retrieveResponse(CardStatus status) {
         return new CreditCardRetrieveResponse(
                 CARD_REFERENCE,
@@ -446,12 +137,6 @@ class CreditCardControllerTest {
                 status,
                 YearMonth.of(2031, 9),
                 "55".repeat(7),
-                new BigDecimal("5000.00"),
-                new BigDecimal("400.00"),
-                new BigDecimal("4600.00"),
-                new BigDecimal("0.2499"),
-                LocalDate.of(2026, 10, 15),
-                CurrencyCode.USD,
                 new CardSpendingLimitsResponse(
                         new BigDecimal("1000.00"),
                         new BigDecimal("2500.00"),
@@ -459,13 +144,5 @@ class CreditCardControllerTest {
                         CurrencyCode.USD
                 )
         );
-    }
-
-    private ResultActions authenticatedPost(String json, String path, Object... uriVariables) throws Exception {
-        return mockMvc.perform(post(path, uriVariables)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(json)
-                .header("Idempotency-Key", IDEMPOTENCY_KEY)
-                .with(user(EMAIL)).with(csrf()));
     }
 }

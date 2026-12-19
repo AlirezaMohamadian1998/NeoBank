@@ -143,15 +143,15 @@ The interest-free time on a Credit Account: purchases charge no interest while i
 _Avoid_: Interest-free period, grace days (for Loans)
 
 **Repayment**:
-The customer paying money into a credit card to reduce what they owe; on a Loan, the customer paying an Installment themselves instead of waiting for Collection.
+The customer paying money into a Credit Account to reduce what they owe; on a Loan, the customer paying an Installment themselves instead of waiting for Collection.
 _Avoid_: Payment (alone), top-up
 
 **Payout**:
-The bank paying a credit card's whole credit balance, money the customer has overpaid, out to a Deposit Account.
+The bank paying a Credit Account's whole credit balance, money the customer has overpaid, out to a Deposit Account.
 _Avoid_: Refund, withdrawal, Payoff
 
 **Payoff**:
-The customer paying everything owed on a credit card or Loan at once, at the amount of a Payoff Quote.
+The customer paying everything owed on a Credit Account or Loan at once, at the amount of a Payoff Quote.
 _Avoid_: Settlement, early repayment, Payout
 
 **Payoff Quote**:
@@ -159,7 +159,7 @@ The amount needed for a Payoff, valid for a short time.
 _Avoid_: Settlement quote, payoff amount
 
 **Late Fee**:
-A one-off charge when a credit card statement's minimum payment, or a Loan Installment, is missed.
+A one-off charge when a Credit Statement's Minimum Payment, or a Loan Installment, is missed.
 _Avoid_: Penalty, overdue charge
 
 ### Deposit accounts

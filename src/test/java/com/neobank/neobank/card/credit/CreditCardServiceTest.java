@@ -1,8 +1,5 @@
 package com.neobank.neobank.card.credit;
 
-import com.neobank.neobank.account.AccountNumberGenerator;
-import com.neobank.neobank.application.ApplicationProperties;
-import com.neobank.neobank.application.ApplicationRepository;
 import com.neobank.neobank.audit.AuditLogService;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.issuing.CardIssuer;
@@ -14,33 +11,18 @@ import com.neobank.neobank.card.support.TestCardLimits;
 import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.creditaccount.CreditAccountProperties;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
-import com.neobank.neobank.creditaccount.CreditStatement;
-import com.neobank.neobank.creditaccount.CreditStatementRepository;
-import com.neobank.neobank.creditaccount.CreditStatementService;
 import com.neobank.neobank.customer.Customer;
-import com.neobank.neobank.customer.CustomerRepository;
 import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.idempotency.RequestHasher;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
-import com.neobank.neobank.transaction.BankTransaction;
-import com.neobank.neobank.transaction.LedgerEntry;
-import com.neobank.neobank.transaction.LedgerEntryRepository;
-import com.neobank.neobank.transaction.TransactionType;
-import com.neobank.neobank.transaction.history.TransactionHistoryItemAssembler;
-import com.neobank.neobank.transaction.history.dto.TransactionHistoryItem;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -59,8 +41,6 @@ class CreditCardServiceTest {
 
     private static final String EMAIL = "customer@example.com";
 
-    private static final String IDEMPOTENCY_KEY = "1".repeat(32);
-
     @Mock
     private AuditLogService auditLogService;
 
@@ -71,28 +51,10 @@ class CreditCardServiceTest {
     private CreditAccountRepository creditAccountRepository;
 
     @Mock
-    private CreditStatementRepository creditStatementRepository;
-
-    @Mock
-    private CreditStatementService creditStatementService;
-
-    @Mock
-    private LedgerEntryRepository ledgerEntryRepository;
-
-    @Mock
-    private TransactionHistoryItemAssembler transactionHistoryItemAssembler;
-
-    @Mock
-    private CustomerRepository customerRepository;
-
-    @Mock
     private IdempotencyService idempotencyService;
 
     @Mock
     private ReferenceGenerator referenceGenerator;
-
-    @Mock
-    private AccountNumberGenerator accountNumberGenerator;
 
     @Mock
     private CardIssuer cardIssuer;
@@ -135,9 +97,6 @@ class CreditCardServiceTest {
 
     private final Customer customer = Customer.createNew(EMAIL, "{bcrypt}encoded-password", "Ada Lovelace");
 
-    @Mock
-    private ApplicationRepository applicationRepository;
-
     private CreditCardService creditCardService;
 
     @BeforeEach
@@ -145,30 +104,21 @@ class CreditCardServiceTest {
         creditCardService = new CreditCardService(
                 creditCardRepository,
                 creditAccountRepository,
-                creditStatementRepository,
-                creditStatementService,
-                ledgerEntryRepository,
-                transactionHistoryItemAssembler,
-                customerRepository,
                 idempotencyService,
                 requestHasher,
                 referenceGenerator,
-                accountNumberGenerator,
                 cardIssuer,
                 TestCardLimitProperties.standard(),
                 creditAccountProperties,
                 cardDailySpendService,
                 clock,
-                auditLogService,
-                applicationRepository,
-                new ApplicationProperties(Duration.ofDays(30))
+                auditLogService
         );
     }
 
     @Test
-    void getCreditCardReturnsBalanceAvailableCreditAndSpentToday() {
+    void getCreditCardReturnsCardFieldsAndSpentToday() {
         CreditCard creditCard = createCreditCard();
-        creditCard.getCreditAccount().getLedgerAccount().debit(new BigDecimal("400.00"));
 
         given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(creditCard.getCardReference(), EMAIL))
                 .willReturn(Optional.of(creditCard));
@@ -176,14 +126,11 @@ class CreditCardServiceTest {
 
         CreditCardRetrieveResponse response = creditCardService.getCreditCard(creditCard.getCardReference(), EMAIL);
 
-        assertThat(response.creditLimit()).isEqualByComparingTo("1000.00");
-        assertThat(response.balance()).isEqualByComparingTo("400.00");
-        assertThat(response.availableCredit()).isEqualByComparingTo("600.00");
-        assertThat(response.annualInterestRate()).isEqualByComparingTo("0.2499");
-        assertThat(response.nextStatementDate()).isEqualTo(LocalDate.of(2026, 2, 15));
-        assertThat(response.currency()).isEqualTo(CurrencyCode.TRY);
+        assertThat(response.cardReference()).isEqualTo(creditCard.getCardReference());
+        assertThat(response.lastFourDigits()).isEqualTo("5678");
         assertThat(response.creditAccountNumber()).isEqualTo("55".repeat(7));
         assertThat(response.spendingLimits().spentToday()).isEqualByComparingTo("400.00");
+        assertThat(response.spendingLimits().currency()).isEqualTo(CurrencyCode.TRY);
     }
 
     @Test
@@ -218,57 +165,6 @@ class CreditCardServiceTest {
         assertThat(response.spendingLimits().perTransactionLimit()).isEqualByComparingTo("100.00");
         assertThat(response.spendingLimits().dailyLimit()).isEqualByComparingTo("300.00");
         assertThat(response.spendingLimits().currency()).isEqualTo(CurrencyCode.TRY);
-    }
-
-    @Test
-    void getStatementLinesQueriesTheStatementWindowAndItsOwnInterest() {
-        CreditCard creditCard = createCreditCard();
-        String statementReference = "3".repeat(32);
-        BankTransaction interestTransaction = BankTransaction.createNew(
-                new BigDecimal("10.27"),
-                CurrencyCode.TRY,
-                TransactionType.CREDIT_CARD_INTEREST,
-                "4".repeat(32),
-                null
-        );
-        ReflectionTestUtils.setField(interestTransaction, "id", 42L);
-        CreditStatement statement = CreditStatement.createNew(
-                statementReference,
-                creditCard.getCreditAccount(),
-                LocalDate.of(2026, 8, 15),
-                LocalDate.of(2026, 9, 15),
-                LocalDate.of(2026, 10, 10),
-                new BigDecimal("600.00"),
-                new BigDecimal("510.27"),
-                new BigDecimal("535.71"),
-                new BigDecimal("10.27"),
-                new BigDecimal("25.00"),
-                interestTransaction
-        );
-        Page<LedgerEntry> entries = Page.empty();
-        Page<TransactionHistoryItem> items = Page.empty();
-
-        given(creditCardRepository.findByCardReferenceAndCreditAccount_Customer_Email(creditCard.getCardReference(), EMAIL))
-                .willReturn(Optional.of(creditCard));
-        given(creditStatementRepository.findByStatementReferenceAndCreditAccount(statementReference, creditCard.getCreditAccount()))
-                .willReturn(Optional.of(statement));
-        given(ledgerEntryRepository.findStatementLines(
-                creditCard.getCreditAccount().getLedgerAccount(),
-                Instant.parse("2026-08-15T00:00:00Z"),
-                Instant.parse("2026-09-15T00:00:00Z"),
-                42L,
-                PageRequest.of(0, 20, Sort.by(Sort.Order.asc("createdAt"), Sort.Order.asc("id")))
-        )).willReturn(entries);
-        given(transactionHistoryItemAssembler.toItems(eq(entries), any())).willReturn(items);
-
-        Page<TransactionHistoryItem> result = creditCardService.getStatementLines(
-                creditCard.getCardReference(),
-                statementReference,
-                EMAIL,
-                PageRequest.of(0, 20, Sort.by(Sort.Order.asc("createdAt")))
-        );
-
-        assertThat(result).isSameAs(items);
     }
 
     private CreditCard createCreditCard() {

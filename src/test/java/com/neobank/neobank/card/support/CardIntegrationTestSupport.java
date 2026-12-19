@@ -11,7 +11,7 @@ import com.neobank.neobank.card.credit.CreditCardRepository;
 import com.neobank.neobank.card.credit.CreditCardService;
 import com.neobank.neobank.card.credit.dto.CreditCardApplicationRequest;
 import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
-import com.neobank.neobank.card.credit.dto.CreditCardRepaymentRequest;
+import com.neobank.neobank.creditaccount.dto.CreditAccountRepaymentRequest;
 import com.neobank.neobank.card.debit.DebitCard;
 import com.neobank.neobank.card.debit.DebitCardRepository;
 import com.neobank.neobank.card.limit.CardDailySpendRepository;
@@ -25,7 +25,7 @@ import com.neobank.neobank.card.payment.dto.CardCaptureResponse;
 import com.neobank.neobank.card.payment.dto.CardPurchaseRequest;
 import com.neobank.neobank.creditaccount.CreditAccountProperties;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
-import com.neobank.neobank.creditaccount.CreditStatementRepository;
+import com.neobank.neobank.creditaccount.statement.CreditStatementRepository;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerRepository;
 import com.neobank.neobank.fx.FxProviderRates;
@@ -339,11 +339,11 @@ public abstract class CardIntegrationTestSupport {
                 .with(user(email)).with(csrf()));
     }
 
-    protected ResultActions repay(String cardReference, String amount, String lockId, String idempotencyKey) throws Exception {
-        return mockMvc.perform(post("/api/credit-cards/{cardReference}/repayments", cardReference)
+    protected ResultActions repay(String creditAccountNumber, String amount, String lockId, String idempotencyKey) throws Exception {
+        return mockMvc.perform(post("/api/credit-accounts/{accountNumber}/repayments", creditAccountNumber)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(
-                        new CreditCardRepaymentRequest(account.getAccountNumber(), new BigDecimal(amount), lockId)
+                        new CreditAccountRepaymentRequest(account.getAccountNumber(), new BigDecimal(amount), lockId)
                 ))
                 .header("Idempotency-Key", idempotencyKey)
                 .with(user(customer.getEmail())).with(csrf()));
@@ -416,6 +416,6 @@ public abstract class CardIntegrationTestSupport {
     protected void closeAndSave(Account target, Account payoutAccount) {
         transactionTemplate.executeWithoutResult(status ->
                 accountRepository.findById(target.getId()).orElseThrow()
-                        .close(accountRepository.findById(payoutAccount.getId()).orElseThrow()));
+                        .close(accountRepository.findById(payoutAccount.getId()).orElseThrow(), clock.instant()));
     }
 }

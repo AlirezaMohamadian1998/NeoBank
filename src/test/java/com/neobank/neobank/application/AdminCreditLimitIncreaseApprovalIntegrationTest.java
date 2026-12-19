@@ -2,8 +2,9 @@ package com.neobank.neobank.application;
 
 import com.neobank.neobank.application.dto.ApplicationApprovalRequest;
 import com.neobank.neobank.audit.AuditEventType;
-import com.neobank.neobank.card.credit.dto.CreditLimitIncreaseRequest;
+import com.neobank.neobank.card.credit.dto.CreditCardRetrieveResponse;
 import com.neobank.neobank.card.support.CardIntegrationTestSupport;
+import com.neobank.neobank.creditaccount.dto.CreditLimitIncreaseRequest;
 import com.neobank.neobank.outbox.OutboxEvent;
 import com.neobank.neobank.outbox.OutboxEventRepository;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -35,15 +36,19 @@ class AdminCreditLimitIncreaseApprovalIntegrationTest extends CardIntegrationTes
 
     private String cardReference;
 
+    private String accountNumber;
+
     private String reference;
 
     @BeforeEach
     void applyForAnIncrease() throws Exception {
-        cardReference = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32)).cardReference();
+        CreditCardRetrieveResponse issued = issueAndActivateCreditCard(CurrencyCode.TRY, "1".repeat(32));
+        cardReference = issued.cardReference();
+        accountNumber = issued.creditAccountNumber();
         purchase(cardReference, account.getAccountNumber(), "1000.00", CurrencyCode.TRY, "2".repeat(32))
                 .andExpect(status().isCreated());
 
-        String body = mockMvc.perform(post("/api/credit-cards/{cardReference}/credit-limit-increases", cardReference)
+        String body = mockMvc.perform(post("/api/credit-accounts/{accountNumber}/credit-limit-increases", accountNumber)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreditLimitIncreaseRequest(new BigDecimal("200000.00"))))
                         .header("Idempotency-Key", "3".repeat(32))
@@ -61,7 +66,7 @@ class AdminCreditLimitIncreaseApprovalIntegrationTest extends CardIntegrationTes
                 .andExpect(jsonPath("$.creditLimitIncrease.requestedCreditLimit").value(200000.00))
                 .andExpect(jsonPath("$.creditLimitIncrease.approvedCreditLimit").value(180000.00));
 
-        mockMvc.perform(get("/api/credit-cards/{cardReference}", cardReference).with(user(customer.getEmail())))
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}", accountNumber).with(user(customer.getEmail())))
                 .andExpect(jsonPath("$.creditLimit").value(180000.00))
                 .andExpect(jsonPath("$.availableCredit").value(179000.00));
         assertThat(auditEventRepository.findAll())
@@ -117,7 +122,7 @@ class AdminCreditLimitIncreaseApprovalIntegrationTest extends CardIntegrationTes
     private void assertStillPendingAtTheOldLimit() throws Exception {
         mockMvc.perform(get("/api/admin/applications/{reference}", reference).with(ADMIN))
                 .andExpect(jsonPath("$.status").value("PENDING"));
-        mockMvc.perform(get("/api/credit-cards/{cardReference}", cardReference).with(user(customer.getEmail())))
+        mockMvc.perform(get("/api/credit-accounts/{accountNumber}", accountNumber).with(user(customer.getEmail())))
                 .andExpect(jsonPath("$.creditLimit").value(150000.00));
     }
 }

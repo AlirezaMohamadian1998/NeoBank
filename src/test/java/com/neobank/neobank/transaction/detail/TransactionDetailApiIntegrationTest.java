@@ -3,7 +3,7 @@ package com.neobank.neobank.transaction.detail;
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.creditaccount.CreditAccount;
-import com.neobank.neobank.creditaccount.CreditStatement;
+import com.neobank.neobank.creditaccount.statement.CreditStatement;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.FxProviderRates;
 import com.neobank.neobank.fx.dto.FxRateLockResponse;

@@ -13,11 +13,12 @@ import com.neobank.neobank.card.InvalidCardStatusTransitionException;
 import com.neobank.neobank.card.UnsupportedCardStatusException;
 import com.neobank.neobank.card.credit.CreditCardNotFoundException;
 import com.neobank.neobank.card.credit.CreditCardNotReplaceableException;
-import com.neobank.neobank.card.credit.InvalidCreditAccountClosingException;
-import com.neobank.neobank.card.credit.InvalidCreditCardPayoutException;
-import com.neobank.neobank.card.credit.InvalidCreditCardRepaymentException;
-import com.neobank.neobank.card.credit.InvalidCreditLimitIncreaseException;
-import com.neobank.neobank.card.credit.PayoffQuoteExpiredException;
+import com.neobank.neobank.creditaccount.CreditAccountNotFoundException;
+import com.neobank.neobank.creditaccount.InvalidCreditAccountPayoutException;
+import com.neobank.neobank.creditaccount.InvalidCreditAccountRepaymentException;
+import com.neobank.neobank.creditaccount.InvalidCreditLimitIncreaseException;
+import com.neobank.neobank.creditaccount.payoff.InvalidCreditAccountClosingException;
+import com.neobank.neobank.creditaccount.payoff.PayoffQuoteExpiredException;
 import com.neobank.neobank.card.debit.DebitCardNotFoundException;
 import com.neobank.neobank.card.limit.CardDailySpendRaceException;
 import com.neobank.neobank.card.limit.CardLimitExceededException;
@@ -34,7 +35,7 @@ import com.neobank.neobank.creditaccount.CreditAccountHasHoldsException;
 import com.neobank.neobank.card.payment.InvalidCardAuthorizationStatusException;
 import com.neobank.neobank.card.payment.InvalidCardCaptureException;
 import com.neobank.neobank.ledger.CreditLimitExceededException;
-import com.neobank.neobank.creditaccount.CreditStatementNotFoundException;
+import com.neobank.neobank.creditaccount.statement.CreditStatementNotFoundException;
 import com.neobank.neobank.creditaccount.NothingToPayOutException;
 import com.neobank.neobank.creditaccount.RepaymentExceedsBalanceException;
 import com.neobank.neobank.customer.CustomerNotFoundException;
@@ -125,9 +126,10 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new InvalidCardStatusTransitionException("detail"), HttpStatus.CONFLICT, "Invalid card status transition"),
                 Arguments.of(new UnsupportedCardStatusException("detail"), HttpStatus.BAD_REQUEST, "Unsupported card status"),
                 Arguments.of(new CreditCardNotFoundException("detail"), HttpStatus.NOT_FOUND, "Credit card not found"),
-                Arguments.of(new InvalidCreditAccountClosingException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit card closing"),
-                Arguments.of(new InvalidCreditCardPayoutException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit card payout"),
-                Arguments.of(new InvalidCreditCardRepaymentException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit card repayment"),
+                Arguments.of(new CreditAccountNotFoundException("detail"), HttpStatus.NOT_FOUND, "Credit account not found"),
+                Arguments.of(new InvalidCreditAccountClosingException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit account closing"),
+                Arguments.of(new InvalidCreditAccountPayoutException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit account payout"),
+                Arguments.of(new InvalidCreditAccountRepaymentException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit account repayment"),
                 Arguments.of(new InvalidCreditLimitIncreaseException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit limit increase"),
                 Arguments.of(new CreditCardNotReplaceableException("detail"), HttpStatus.CONFLICT, "Credit card not replaceable"),
                 Arguments.of(new InvalidCreditLimitReductionException("detail"), HttpStatus.BAD_REQUEST, "Invalid credit limit reduction"),

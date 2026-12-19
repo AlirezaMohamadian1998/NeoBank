@@ -112,6 +112,7 @@ class OpenApiIntegrationTest {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/loans'].get.tags[0]").value("Loans"))
+                .andExpect(jsonPath("$.tags[?(@.name == 'Credit Accounts')].description").isNotEmpty())
                 .andExpect(jsonPath("$.tags[?(@.name == 'Loans')].description").isNotEmpty());
     }
 
@@ -219,6 +220,7 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath(close + ".parameters[?(@.name == 'accountNumber')].description").isNotEmpty())
                 .andExpect(jsonPath("$.paths['/api/accounts/{accountNumber}/deposits'].post.responses['201']").exists())
                 .andExpect(jsonPath("$.components.schemas.AccountResponse.properties.availableBalance.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.AccountResponse.properties.closedAt.description").value(containsString("left out until")))
                 .andExpect(jsonPath("$.components.schemas.AccountType.description").value(containsString("`SAVINGS`")));
     }
 
@@ -237,19 +239,73 @@ class OpenApiIntegrationTest {
     }
 
     @Test
+    void creditAccountEndpointsAreDocumented() throws Exception {
+        String accounts = "$.paths['/api/credit-accounts/{accountNumber}";
+        String getAccount = accounts + "'].get";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/credit-accounts'].get.tags[0]").value("Credit Accounts"))
+                .andExpect(jsonPath("$.paths['/api/credit-accounts'].get.summary").value("List the customer's Credit Accounts"))
+                .andExpect(jsonPath("$.paths['/api/credit-accounts'].get.parameters[?(@.name == 'size')].schema.maximum").value(100))
+                .andExpect(jsonPath(getAccount + ".summary").value("Get a Credit Account"))
+                .andExpect(jsonPath(getAccount + ".responses['404']").exists())
+                .andExpect(jsonPath(getAccount + ".parameters[?(@.name == 'accountNumber')].schema.pattern").value("\\d{14}"))
+                .andExpect(jsonPath(accounts + "/credit-limit'].put.summary").value("Lower a Credit Account's Credit Limit"))
+                .andExpect(jsonPath(accounts + "/credit-limit'].put.parameters[?(@.name == 'accountNumber')].schema.pattern").value("\\d{14}"))
+                .andExpect(jsonPath(accounts + "/repayments'].post.responses['201']").exists())
+                .andExpect(jsonPath(accounts + "/payouts'].post.responses['201']").exists())
+                .andExpect(jsonPath(accounts + "/payoff-quotes'].post.description").value(containsString("end of the day")))
+                .andExpect(jsonPath(accounts + "/close'].post.summary").value("Pay off and close the Credit Account"))
+                .andExpect(jsonPath(accounts + "/close'].post.responses['409']").exists())
+                .andExpect(jsonPath(accounts + "/transactions'].get.parameters[?(@.name == 'dateFrom')].description").isNotEmpty())
+                .andExpect(jsonPath(accounts + "/transactions'].get.parameters[?(@.name == 'dateRangeValid')]").isEmpty())
+                .andExpect(jsonPath(accounts + "/statements'].get.summary").value("List a Credit Account's statements"))
+                .andExpect(jsonPath(accounts + "/statements/{statementReference}']").doesNotExist())
+                .andExpect(jsonPath(accounts + "/statements/{statementReference}/lines']").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/credit-statements/{statementReference}'].get.summary").value("Get a Credit Statement"))
+                .andExpect(jsonPath("$.paths['/api/credit-statements/{statementReference}'].get.responses['404']").exists())
+                .andExpect(jsonPath("$.paths['/api/credit-statements/{statementReference}'].get.parameters[?(@.name == 'statementReference')].schema.pattern").value("[a-f0-9]{32}"))
+                .andExpect(jsonPath("$.paths['/api/credit-statements/{statementReference}/lines'].get.summary").value("List a statement's lines"))
+                .andExpect(jsonPath("$.paths['/api/credit-statements/{statementReference}/lines'].get.responses['404']").exists())
+                .andExpect(jsonPath("$.paths['/api/credit-statements/{statementReference}/lines'].get.parameters[?(@.name == 'statementReference')].schema.pattern").value("[a-f0-9]{32}"))
+                .andExpect(jsonPath("$.components.schemas.CreditAccountResponse.properties.closedAt.description").value(containsString("left out until")))
+                .andExpect(jsonPath("$.components.schemas.CreditAccountResponse.properties.closed").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.CreditAccountResponse.properties.nextStatementDate.description").value(containsString("Left out")))
+                .andExpect(jsonPath("$.components.schemas.CreditAccountCardResponse.properties.cardReference.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.CreditLimitReductionRequest.properties.creditLimit.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.CreditAccountRepaymentResponse.properties.creditAccountNumber.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.CreditAccountPayoutResponse.properties.creditAccountNumber.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.PayoffQuoteResponse.properties.payoffAmount.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.PayoffQuoteResponse.properties.creditAccountNumber.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.CreditStatementResponse.properties.minimumPayment.description").isNotEmpty());
+    }
+
+    @Test
     void creditCardEndpointsAreDocumented() throws Exception {
         String cards = "$.paths['/api/credit-cards/{cardReference}";
 
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath(cards + "/close'].post.summary").value("Pay off and close the credit account"))
-                .andExpect(jsonPath(cards + "/close'].post.responses['409']").exists())
-                .andExpect(jsonPath(cards + "/payoff-quotes'].post.description").value(containsString("end of the day")))
+                .andExpect(jsonPath(cards + "/repayments']").doesNotExist())
+                .andExpect(jsonPath(cards + "/payouts']").doesNotExist())
+                .andExpect(jsonPath(cards + "/payoff-quotes']").doesNotExist())
+                .andExpect(jsonPath(cards + "/close']").doesNotExist())
+                .andExpect(jsonPath(cards + "/credit-limit']").doesNotExist())
+                .andExpect(jsonPath(cards + "/credit-limit-increases']").doesNotExist())
+                .andExpect(jsonPath(cards + "/transactions']").doesNotExist())
+                .andExpect(jsonPath(cards + "/statements']").doesNotExist())
+                .andExpect(jsonPath(cards + "/statements/{statementReference}']").doesNotExist())
+                .andExpect(jsonPath(cards + "/statements/{statementReference}/lines']").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/credit-cards/terms'].get.description").value(containsString("Admin approving the card may change")))
-                .andExpect(jsonPath(cards + "/transactions'].get.parameters[?(@.name == 'dateFrom')].description").isNotEmpty())
-                .andExpect(jsonPath(cards + "/transactions'].get.parameters[?(@.name == 'dateRangeValid')]").isEmpty())
-                .andExpect(jsonPath("$.components.schemas.CreditStatementResponse.properties.minimumPayment.description").isNotEmpty())
-                .andExpect(jsonPath("$.components.schemas.PayoffQuoteResponse.properties.payoffAmount.description").isNotEmpty());
+                .andExpect(jsonPath("$.components.schemas.CreditCardRetrieveResponse.properties.creditAccountNumber.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.CreditCardRetrieveResponse.properties.spendingLimits.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.CreditCardRetrieveResponse.properties.creditLimit").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.CreditCardRetrieveResponse.properties.balance").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.CreditCardRetrieveResponse.properties.availableCredit").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.CreditCardRetrieveResponse.properties.annualInterestRate").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.CreditCardRetrieveResponse.properties.nextStatementDate").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.CreditCardRetrieveResponse.properties.currency").doesNotExist());
     }
 
     @Test
@@ -302,8 +358,6 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/credit-cards'].post").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/credit-cards/{cardReference}/replacement'].post.summary").value("Replace a blocked or closed credit card"))
                 .andExpect(jsonPath("$.paths['/api/credit-cards/{cardReference}/replacement'].post.responses['409']").exists())
-                .andExpect(jsonPath("$.paths['/api/credit-cards/{cardReference}/credit-limit'].put.summary").value("Lower a credit card's Credit Limit"))
-                .andExpect(jsonPath("$.components.schemas.CreditLimitReductionRequest.properties.creditLimit.description").isNotEmpty())
                 .andExpect(jsonPath("$.components.schemas.ApplicationApprovalRequest.properties.creditLimit.description").isNotEmpty())
                 .andExpect(jsonPath("$.paths['/api/admin/customers/{customerReference}/credit-history'].get.summary").value("Show a customer's Credit History"))
                 .andExpect(jsonPath("$.paths['/api/admin/customers/{customerReference}/credit-history'].get.tags[0]").value("Admin customers"))
@@ -316,8 +370,9 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath("$.components.schemas.StatementPaymentOutcome.description").value(containsString("`MISSED`")))
                 .andExpect(jsonPath("$.paths['/api/loan-applications'].post.description").value(containsString("6 to 60 months")))
                 .andExpect(jsonPath("$.components.schemas.AdminApplicationResponse.properties.suggestedCreditLimit.description").isNotEmpty())
-                .andExpect(jsonPath("$.paths['/api/credit-cards/{cardReference}/credit-limit-increases'].post.summary").value("Apply for a higher Credit Limit"))
-                .andExpect(jsonPath("$.paths['/api/credit-cards/{cardReference}/credit-limit-increases'].post.responses['404']").exists())
+                .andExpect(jsonPath("$.paths['/api/credit-accounts/{accountNumber}/credit-limit-increases'].post.summary").value("Apply for a higher Credit Limit"))
+                .andExpect(jsonPath("$.paths['/api/credit-accounts/{accountNumber}/credit-limit-increases'].post.parameters[?(@.name == 'accountNumber')].schema.pattern").value("\\d{14}"))
+                .andExpect(jsonPath("$.paths['/api/credit-accounts/{accountNumber}/credit-limit-increases'].post.responses['404']").exists())
                 .andExpect(jsonPath("$.components.schemas.CreditCardApplicationDetails.properties.cardReference.description").value(containsString("left out")))
                 .andExpect(jsonPath("$.components.schemas.CreditLimitIncreaseDetails.properties.approvedCreditLimit.description").value(containsString("left out")));
     }
@@ -353,6 +408,35 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath("$.components.schemas.TransactionDetailResponse.oneOf.length()").value(11))
                 .andExpect(jsonPath("$.components.schemas.CardPurchaseDetail.properties.note.description").isNotEmpty())
                 .andExpect(jsonPath("$.components.schemas.TransactionType.description").value(containsString("LOAN_PENALTY_INTEREST")));
+    }
+
+    @Test
+    void adminCreditAccountEndpointsAreDocumented() throws Exception {
+        String base = "$.paths['/api/admin/customers/{customerReference}";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(base + "/credit-accounts'].get.tags[0]").value("Admin customers"))
+                .andExpect(jsonPath(base + "/credit-accounts'].get.summary").value("List a customer's Credit Accounts"))
+                .andExpect(jsonPath(base + "/credit-accounts/{accountNumber}'].get.summary").value("Get one of a customer's Credit Accounts"))
+                .andExpect(jsonPath(base + "/credit-accounts/{accountNumber}'].get.responses['404']").exists())
+                .andExpect(jsonPath(base + "/credit-accounts/{accountNumber}'].get.parameters[?(@.name == 'accountNumber')].schema.pattern").value("\\d{14}"))
+                .andExpect(jsonPath(base + "/credit-accounts/{accountNumber}/statements'].get.summary").value("List a Credit Account's statements"))
+                .andExpect(jsonPath(base + "/credit-accounts/{accountNumber}/statements'].get.parameters[?(@.name == 'accountNumber')].schema.pattern").value("\\d{14}"))
+                .andExpect(jsonPath(base + "/credit-statements/{statementReference}'].get.summary").value("Get a Credit Statement"))
+                .andExpect(jsonPath(base + "/credit-statements/{statementReference}'].get.responses['404']").exists())
+                .andExpect(jsonPath(base + "/credit-statements/{statementReference}/lines'].get.summary").value("List a statement's lines"))
+                .andExpect(jsonPath(base + "/credit-statements/{statementReference}/lines'].get.responses['404']").exists())
+                .andExpect(jsonPath(base + "/credit-cards/{cardReference}/statements']").doesNotExist())
+                .andExpect(jsonPath(base + "/credit-cards/{cardReference}/statements/{statementReference}']").doesNotExist())
+                .andExpect(jsonPath(base + "/credit-cards/{cardReference}/statements/{statementReference}/lines']").doesNotExist());
+    }
+
+    @Test
+    void auditTargetTypeDocumentsCreditAccount() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.schemas.AuditTargetType.description").value(containsString("`CREDIT_ACCOUNT`")));
     }
 
     @Test

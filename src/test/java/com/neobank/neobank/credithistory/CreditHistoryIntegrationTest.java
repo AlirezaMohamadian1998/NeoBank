@@ -5,7 +5,7 @@ import com.neobank.neobank.audit.AdminAuditEvent;
 import com.neobank.neobank.audit.AuditEventType;
 import com.neobank.neobank.audit.AuditTargetType;
 import com.neobank.neobank.creditaccount.CreditAccount;
-import com.neobank.neobank.creditaccount.CreditStatementService;
+import com.neobank.neobank.creditaccount.statement.CreditStatementService;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.ledger.LedgerAccount;
