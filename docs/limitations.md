@@ -10,6 +10,7 @@
 - Only purchases paid to a merchant account inside NeoBank can be refunded through the API. In real card networks, refunds of purchases at outside merchants reach the issuing bank through the network (for example Visa or Mastercard), not from the merchant; that path is not simulated.
 - Refunds are full refunds only.
 - An authorization is captured once, at most for the authorized amount. Incremental authorizations and several partial captures aren't supported.
+- A partial capture doesn't tell the cardholder the lower final amount; the cardholder is notified once at authorization for the held amount.
 - Payments to merchants outside NeoBank are captured at once, because there is no card network to capture them later.
 - A cross-currency payment keeps the rates of its authorization, even if it is captured days later.
 - Authorizations made before the hold period was changed keep their original `expiresAt`.
@@ -27,7 +28,8 @@
 - A loan can be paid one period ahead or paid off in full, but not partly paid off.
 - Penalty interest uses a 365-day year, also in leap years.
 - A loan's rate depends only on its currency and term, not on the customer.
-- Emails go out for signup, password resets and changes, transfers from other customers, failed loan collections, and Application decisions. There are no in-app notifications, and an email isn't marked as delivered anywhere.
+- Deposits and withdrawals stand in for cash at an ATM or branch; there is no cash-handling or external payment rail behind them.
+- Emails go out for signup, password resets and changes, transfers from other customers, failed loan collections, and Application decisions, and an email isn't marked as delivered anywhere. There are no push notifications or mute settings for the in-app inbox.
 - Emails are sent at least once: a crash between sending and recording the event as handled sends it again.
 - An event that keeps failing waits in its dead-letter topic for 14 days; there is no tool to replay it yet.
 - An internal account's projected balance can lag behind its entries for a moment, and while the consumer is down it falls behind until it is back.

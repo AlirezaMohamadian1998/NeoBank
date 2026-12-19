@@ -13,7 +13,7 @@ The companion React + TypeScript frontend lives in [NeoBank-Web](https://github.
 - Current and savings accounts in TRY, USD, EUR, and GBP
 - Savings accounts that earn tiered interest on each day's balance above a minimum, paid monthly by a daily scheduled job, with the accrued interest and its breakdown on the account and the bank's rates per currency
 - Freezing, unfreezing, and closing current and savings accounts. Closing pays the interest earned so far and the whole balance out to another of the customer's accounts
-- Deposits, withdrawals, and account-to-account transfers, including cross-currency operations
+- Deposits and withdrawals (simulated as cash at an ATM), and account-to-account transfers, including cross-currency operations
 - Short-lived, customer-scoped, single-use FX rate locks for cross-currency money movement
 - Debit card issuance, credit cards opened by an approved Application, retrieval, lifecycle management (activate, freeze, block, close), and a replacement for a blocked or closed credit card on the same credit account
 - Card payments in two steps, through one endpoint for both card types: an authorization holds the money, then a merchant account inside NeoBank captures all or part of it or releases it. Payments to external merchants, through settlement accounts, are captured at once. Holds that are never captured expire after 7 days
@@ -31,6 +31,7 @@ The companion React + TypeScript frontend lives in [NeoBank-Web](https://github.
 - Internal accounts that take postings without a shared balance row, so parallel deposits, withdrawals, and card payments in one currency don't conflict: their balances are projected from the entries through Kafka
 - A transactional outbox that publishes domain events to Kafka, idempotent consumers with retries and dead-letter topics, and a nightly reconciliation of every balance and transaction
 - Emails for a transfer received from another customer, a failed loan collection, and each Application decision, sent through the outbox like the signup and password emails
+- In-app Inbox: Notifications for money movements, card authorizations and reversals, Credit Statements, Payment Reminders, and Failed Collections, with unread counts, mark-as-read, and a 90-day cleanup job
 - Idempotent money-movement and card requests
 - Optimistic concurrency control with automatic retries and transactional rollback guarantees, plus pessimistic locks so a purchase can be refunded only once and an authorization captured, released, or expired only once
 - Database versioning with Flyway
@@ -49,7 +50,7 @@ A Spring Boot monolith organized by feature package. JPA entities carry their ow
 - **Card payments as holds.** An authorization reserves money without posting; a capture posts it, a release or expiry gives it back ([ADR 0007](docs/adr/0007-card-authorization-as-a-hold.md)).
 - **Idempotency.** Money-moving requests carry an `Idempotency-Key`, scoped to the customer, and a retry replays the first result ([ADR 0008](docs/adr/0008-idempotency-keys-per-customer.md)).
 - **Outbox and Kafka.** Domain events are written in the same transaction as the change and published to Kafka. Consumers are idempotent, with retries and dead-letter topics. The bank's own accounts are append-only, with balances projected from their entries ([ADR 0012](docs/adr/0012-append-only-internal-accounts.md)), and a nightly job reconciles every balance and transaction.
-- **Scheduled jobs.** Statements, loan collections, and savings interest run daily and hold expiry every 10 minutes, each locked with ShedLock across instances, and they catch up at startup after downtime.
+- **Scheduled jobs.** Statements, payment reminders, loan collections, and savings interest run daily and hold expiry every 10 minutes, each locked with ShedLock across instances, and they catch up at startup after downtime.
 - **Derived state over stored flags.** Installment statuses, expired Applications, and Statement Payment Outcomes are worked out from dates and the ledger, not kept in columns that could drift.
 - **Shared state in Redis.** Sessions, rate limits, FX rate locks, payoff quotes, and job locks ([ADR 0009](docs/adr/0009-redis-for-shared-state.md)). PostgreSQL and Flyway hold everything else ([ADR 0010](docs/adr/0010-postgresql.md)).
 - **Two sign-in chains.** Cookie sessions for the web app and bearer JWTs for API clients ([ADR 0002](docs/adr/0002-cookie-sessions-for-web-bearer-jwt-for-api.md)); Admins come from configuration ([ADR 0013](docs/adr/0013-admins-from-configuration.md)) and decide Applications by hand ([ADR 0014](docs/adr/0014-admins-decide-applications-without-credit-policy-checks.md)).
@@ -155,7 +156,7 @@ Requests that need an `Idempotency-Key` show it as a header field; any 32 lowerc
 | Credit cards | `GET /api/credit-cards/terms`, `GET /api/credit-cards`, `GET /api/credit-cards/{cardReference}`, `POST /api/credit-cards/{cardReference}/replacement` |
 | Card lifecycle | `PATCH /api/debit-cards/{cardReference}/status/{status}`, `PATCH /api/credit-cards/{cardReference}/status/{status}` |
 | Card spending limits | `PUT /api/debit-cards/{cardReference}/spending-limits`, `PUT /api/credit-cards/{cardReference}/spending-limits` |
-| Card payments | `POST /api/cards/{cardReference}/payments`, `GET /api/card-authorizations` |
+| Card payments | `POST /api/cards/{cardReference}/payments`, `GET /api/card-authorizations`, `GET /api/card-authorizations/{authorizationReference}` |
 | Card capture and release | `POST /api/accounts/{merchantAccountNumber}/card-authorizations/{authorizationReference}/capture`, `POST .../release` |
 | Card refunds | `POST /api/accounts/{merchantAccountNumber}/card-refunds/{purchaseReference}` |
 | Credit account repayments | `POST /api/credit-accounts/{accountNumber}/repayments` |
@@ -167,6 +168,7 @@ Requests that need an `Idempotency-Key` show it as a header field; any 32 lowerc
 | Loan repayments | `POST /api/loans/{loanReference}/repayments`, `PUT /api/loans/{loanReference}/repayment-account` |
 | Loan payoff | `POST /api/loans/{loanReference}/payoff-quotes`, `POST /api/loans/{loanReference}/payoff` |
 | Savings interest rates | `GET /api/savings/interest-rates` |
+| Inbox | `GET /api/customers/me/notifications`, `GET /api/customers/me/notifications/unread-count`, `POST /api/customers/me/notifications/{notificationReference}/read`, `POST /api/customers/me/notifications/read-all` |
 | Audit Log | `GET /api/customers/me/audit-events` |
 | Admin sign-in | `POST /api/admin/auth/login`, `POST /api/admin/auth/token` |
 | Admin customer views | `GET /api/admin/customers`, `GET /api/admin/customers/{customerReference}`, `.../accounts`, `.../accounts/{accountNumber}`, `.../transactions`, `.../debit-cards`, `.../credit-cards`, `.../credit-accounts`, `.../credit-accounts/{accountNumber}`, `.../credit-accounts/{accountNumber}/statements`, `.../credit-statements/{statementReference}`, `.../credit-statements/{statementReference}/lines`, `.../loans`, `.../loans/{loanReference}/installments`, `.../credit-history`, `.../cash-flow` |
@@ -194,6 +196,7 @@ Each area's rules, with worked examples:
 - [Loans](docs/loans.md): the repayment schedule, collection, late fees and penalty interest, early payoff
 - [Savings interest](docs/savings-interest.md): tiered rates, accrual, and payment
 - [Transaction history and detail](docs/transactions.md)
+- [Notifications and Inbox](docs/notifications.md): what notifies, what stays silent, reminder timing, and how each Notification opens
 - [Audit Log and admin area](docs/audit-and-admin.md)
 - [Glossary](GLOSSARY.md): the domain terms
 
@@ -205,7 +208,7 @@ Each area's rules, with worked examples:
 - Bearer tokens can't be revoked or refreshed; they expire after 15 minutes.
 - Refunds are full refunds only, and an authorization is captured once.
 - Kafka runs as a single node without replication, and dead-lettered events can't be replayed yet.
-- Emails only, with no in-app notifications; an email isn't tracked as delivered.
+- No push notifications or notification mute settings, and an email isn't tracked as delivered.
 
 The full list is in [docs/limitations.md](docs/limitations.md).
 
