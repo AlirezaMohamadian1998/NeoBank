@@ -20,6 +20,8 @@ import com.neobank.neobank.ledger.AccountClosedException;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.ledger.LedgerAccountStatus;
+import com.neobank.neobank.outbox.AggregateType;
+import com.neobank.neobank.outbox.OutboxService;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
@@ -71,6 +73,8 @@ public class CardPaymentService {
     private final CardDailySpendService cardDailySpendService;
 
     private final CardAuthorizationProperties cardAuthorizationProperties;
+
+    private final OutboxService outboxService;
 
     @Transactional
     @Retryable(
@@ -195,6 +199,22 @@ public class CardPaymentService {
         cardDailySpendService.recordSpend(card, LocalDate.now(clock), authorization.getHeldAmount());
 
         cardAuthorizationRepository.save(authorization);
+
+        // Held amount, in the card account's currency
+        outboxService.record(
+                AggregateType.CARD_AUTHORIZATION,
+                authorization.getReference(),
+                CardAuthorized.TYPE,
+                CardAuthorized.VERSION,
+                new CardAuthorized(
+                        authorization.getReference(),
+                        card.getOwner().getId(),
+                        authorization.getHeldAmount(),
+                        card.getLinkedLedgerAccount().getCurrency(),
+                        authorization.getMerchantName(),
+                        card.getLastFourDigits()
+                )
+        );
 
         // An outside merchant has no way to capture later, so its payment is captured at once.
         if(isExternalMerchant) {

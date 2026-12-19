@@ -310,18 +310,122 @@ class InboxConsumerIntegrationTest extends TransactionIntegrationTestSupport {
 
         outboxPublisher.publishPendingEvents();
 
+        // Cardholder gets CARD_AUTHORIZATION for each payment and Card Sale only for their own merchant;
+        // Bob gets Card Sale only at capture, never at authorization
         awaitNotificationsFor(bob.getEmail(), 1);
-        awaitNotificationsFor(customer.getEmail(), 1);
+        awaitNotificationsFor(customer.getEmail(), 3);
 
         assertThat(notificationsFor(bob.getEmail())).singleElement().satisfies(sale -> {
+            assertThat(sale.getKind()).isEqualTo(NotificationKind.TRANSACTION);
             assertThat(sale.getTargetReference()).isEqualTo(bobPurchaseRef);
             assertThat(sale.getTitle()).isEqualTo("Card Sale");
             assertThat(sale.getMessage()).isEqualTo("You received a Card Sale of 75.00 TRY in Bob's Account, ending in 2345.");
         });
-        assertThat(notificationsFor(customer.getEmail())).singleElement().satisfies(ownSale -> {
-            assertThat(ownSale.getTargetReference()).isEqualTo(ownPurchaseRef);
-            assertThat(ownSale.getTitle()).isEqualTo("Card Sale");
-            assertThat(ownSale.getMessage()).isEqualTo("You received a Card Sale of 30.00 TRY in Ada's Shop, ending in 4567.");
+        assertThat(notificationsFor(customer.getEmail())).satisfiesExactlyInAnyOrder(
+                bobAuth -> {
+                    assertThat(bobAuth.getKind()).isEqualTo(NotificationKind.CARD_AUTHORIZATION);
+                    assertThat(bobAuth.getTargetReference()).isEqualTo(bobAuthRef);
+                    assertThat(bobAuth.getTitle()).isEqualTo("Card Payment");
+                    assertThat(bobAuth.getMessage()).isEqualTo("Card payment: 75.00 TRY at Bob Shop with card ••4242.");
+                },
+                ownAuth -> {
+                    assertThat(ownAuth.getKind()).isEqualTo(NotificationKind.CARD_AUTHORIZATION);
+                    assertThat(ownAuth.getTargetReference()).isEqualTo(ownAuthRef);
+                    assertThat(ownAuth.getTitle()).isEqualTo("Card Payment");
+                    assertThat(ownAuth.getMessage()).isEqualTo("Card payment: 30.00 TRY at Ada Shop with card ••4242.");
+                },
+                ownSale -> {
+                    assertThat(ownSale.getKind()).isEqualTo(NotificationKind.TRANSACTION);
+                    assertThat(ownSale.getTargetReference()).isEqualTo(ownPurchaseRef);
+                    assertThat(ownSale.getTitle()).isEqualTo("Card Sale");
+                    assertThat(ownSale.getMessage()).isEqualTo("You received a Card Sale of 30.00 TRY in Ada's Shop, ending in 4567.");
+                }
+        );
+    }
+
+    @Test
+    void cardAuthorizationNotifiesTheCardholderAndNotTheMerchant() {
+        DebitCard card = saveActiveDebitCard("2".repeat(32), account);
+
+        String authRef = cardPaymentService.authorizePayment(
+                card.getCardReference(),
+                new CardPurchaseRequest(bobAccount.getAccountNumber(), CurrencyCode.TRY, new BigDecimal("75.00"), null, "Bob Shop"),
+                key(1),
+                customer.getEmail()
+        ).authorizationReference();
+
+        outboxPublisher.publishPendingEvents();
+
+        awaitNotificationsFor(customer.getEmail(), 1);
+        assertThat(notificationsFor(customer.getEmail())).singleElement().satisfies(auth -> {
+            assertThat(auth.getKind()).isEqualTo(NotificationKind.CARD_AUTHORIZATION);
+            assertThat(auth.getTargetReference()).isEqualTo(authRef);
+            assertThat(auth.getTitle()).isEqualTo("Card Payment");
+            assertThat(auth.getMessage()).isEqualTo("Card payment: 75.00 TRY at Bob Shop with card ••4242.");
+        });
+        assertThat(notificationsFor(bob.getEmail())).isEmpty();
+    }
+
+    @Test
+    void externalMerchantCardPaymentNotifiesCardholderOnceAtAuthorization() {
+        DebitCard card = saveActiveDebitCard("2".repeat(32), account);
+
+        String authRef = cardPaymentService.authorizePayment(
+                card.getCardReference(),
+                new CardPurchaseRequest(null, CurrencyCode.TRY, new BigDecimal("12.50"), null, "Corner Cafe"),
+                key(1),
+                customer.getEmail()
+        ).authorizationReference();
+        // Sentinel on TRANSACTION topic proves the immediate capture's TransactionCompleted event was already consumed and stayed silent
+        String sentinelRef = depositService.deposit(
+                new DepositRequest(new BigDecimal("5.00"), null, CurrencyCode.TRY, null),
+                account.getAccountNumber(), customer.getEmail(), key(2)
+        ).transactionReference();
+
+        outboxPublisher.publishPendingEvents();
+
+        awaitNotificationsFor(customer.getEmail(), 2);
+        assertThat(notificationsFor(customer.getEmail())).satisfiesExactlyInAnyOrder(
+                auth -> {
+                    assertThat(auth.getKind()).isEqualTo(NotificationKind.CARD_AUTHORIZATION);
+                    assertThat(auth.getTargetReference()).isEqualTo(authRef);
+                    assertThat(auth.getTitle()).isEqualTo("Card Payment");
+                    assertThat(auth.getMessage()).isEqualTo("Card payment: 12.50 TRY at Corner Cafe with card ••4242.");
+                },
+                sentinel -> assertThat(sentinel.getTargetReference()).isEqualTo(sentinelRef)
+        );
+    }
+
+    @Test
+    void crossCurrencyCardAuthorizationShowsTheAmountHeldOnTheCardAccount() {
+        DebitCard card = saveActiveDebitCard("2".repeat(32), account);
+        given(providerRateCache.getLatestRates()).willReturn(new FxProviderRates(
+                "test-provider",
+                CurrencyCode.USD,
+                Map.of(
+                        CurrencyCode.USD, BigDecimal.ONE,
+                        CurrencyCode.EUR, new BigDecimal("0.85"),
+                        CurrencyCode.GBP, new BigDecimal("0.75"),
+                        CurrencyCode.TRY, new BigDecimal("40.00")
+                ),
+                Instant.now(clock)
+        ));
+
+        String authRef = cardPaymentService.authorizePayment(
+                card.getCardReference(),
+                new CardPurchaseRequest(null, CurrencyCode.USD, new BigDecimal("10.00"), null, "NYC Bakery"),
+                key(1),
+                customer.getEmail()
+        ).authorizationReference();
+
+        outboxPublisher.publishPendingEvents();
+
+        awaitNotificationsFor(customer.getEmail(), 1);
+        assertThat(notificationsFor(customer.getEmail())).singleElement().satisfies(auth -> {
+            assertThat(auth.getKind()).isEqualTo(NotificationKind.CARD_AUTHORIZATION);
+            assertThat(auth.getTargetReference()).isEqualTo(authRef);
+            assertThat(auth.getTitle()).isEqualTo("Card Payment");
+            assertThat(auth.getMessage()).isEqualTo("Card payment: 400.00 TRY at NYC Bakery with card ••4242.");
         });
     }
 
@@ -343,14 +447,15 @@ class InboxConsumerIntegrationTest extends TransactionIntegrationTestSupport {
 
         outboxPublisher.publishPendingEvents();
 
-        awaitNotificationsFor(customer.getEmail(), 1);
+        awaitNotificationsFor(customer.getEmail(), 2);
         awaitNotificationsFor(bob.getEmail(), 2);
 
-        assertThat(notificationsFor(customer.getEmail())).singleElement().satisfies(refund -> {
-            assertThat(refund.getTargetReference()).isEqualTo(refundRef);
-            assertThat(refund.getTitle()).isEqualTo("Card Refund");
-            assertThat(refund.getMessage()).isEqualTo("Bob Coffee refunded 60.00 TRY to Private Account, ending in 0987.");
-        });
+        assertThat(notificationsFor(customer.getEmail()))
+                .filteredOn(n -> n.getTargetReference().equals(refundRef))
+                .singleElement().satisfies(refund -> {
+                    assertThat(refund.getTitle()).isEqualTo("Card Refund");
+                    assertThat(refund.getMessage()).isEqualTo("Bob Coffee refunded 60.00 TRY to Private Account, ending in 0987.");
+                });
         assertThat(notificationsFor(bob.getEmail()))
                 .filteredOn(n -> n.getTargetReference().equals(refundRef))
                 .singleElement().satisfies(saleRefund -> {

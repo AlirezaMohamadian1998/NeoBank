@@ -2,6 +2,7 @@ package com.neobank.neobank.inbox;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountRepository;
+import com.neobank.neobank.card.payment.CardAuthorized;
 import com.neobank.neobank.card.payment.CardPurchaseDetails;
 import com.neobank.neobank.card.payment.CardRefundDetails;
 import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
@@ -63,7 +64,8 @@ public class InboxConsumer {
     @KafkaListener(
             id = "inbox",
             topics = {
-                    "#{T(com.neobank.neobank.outbox.AggregateType).TRANSACTION.topic}"
+                    "#{T(com.neobank.neobank.outbox.AggregateType).TRANSACTION.topic}",
+                    "#{T(com.neobank.neobank.outbox.AggregateType).CARD_AUTHORIZATION.topic}"
             }
     )
     @Transactional
@@ -75,8 +77,29 @@ public class InboxConsumer {
                 TransactionCompleted event = objectMapper.readValue(record.value(), TransactionCompleted.class);
                 notifyTransaction(event.transactionReference());
             }
+            case CardAuthorized.TYPE -> {
+                EventHeaders.ensureVersion(record, type, CardAuthorized.VERSION);
+                CardAuthorized event = objectMapper.readValue(record.value(), CardAuthorized.class);
+                notifyCardAuthorized(event);
+            }
             default -> throw new UnknownEventTypeException(type);
         }
+    }
+
+    private void notifyCardAuthorized(CardAuthorized event) {
+        inboxService.add(
+                event.customerId(),
+                NotificationKind.CARD_AUTHORIZATION,
+                event.authorizationReference(),
+                null,
+                "Card Payment",
+                "Card payment: %s %s at %s with card ••%s.".formatted(
+                        event.heldAmount().toPlainString(),
+                        event.heldCurrency(),
+                        event.merchantName(),
+                        event.cardLastFour()
+                )
+        );
     }
 
     private void notifyTransaction(String transactionReference) {

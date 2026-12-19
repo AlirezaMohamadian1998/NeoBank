@@ -99,6 +99,9 @@ class CardPaymentServiceTest {
     @Mock
     private CardAuthorizationRepository cardAuthorizationRepository;
 
+    @Mock
+    private OutboxService outboxService;
+
     private final RequestHasher requestHasher = new RequestHasher();
 
     private final JsonMapper objectMapper = JsonMapper.builder().build();
@@ -149,7 +152,8 @@ class CardPaymentServiceTest {
                 referenceGenerator,
                 clock,
                 cardDailySpendService,
-                new CardAuthorizationProperties(Duration.ofDays(7))
+                new CardAuthorizationProperties(Duration.ofDays(7)),
+                outboxService
         );
     }
 

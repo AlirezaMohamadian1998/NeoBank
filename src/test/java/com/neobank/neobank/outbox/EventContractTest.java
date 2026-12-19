@@ -1,5 +1,6 @@
 package com.neobank.neobank.outbox;
 
+import com.neobank.neobank.card.payment.CardAuthorized;
 import com.neobank.neobank.customer.PasswordChanged;
 import com.neobank.neobank.customer.PasswordResetRequested;
 import com.neobank.neobank.customer.SignupRequested;
@@ -66,6 +67,13 @@ class EventContractTest {
     @Test
     void transactionCompletedV1KeepsItsShape() throws IOException {
         assertKeepsShape("TransactionCompleted.v1.json", new TransactionCompleted("2".repeat(32)));
+    }
+
+    @Test
+    void cardAuthorizedV1KeepsItsShape() throws IOException {
+        assertKeepsShape("CardAuthorized.v1.json", new CardAuthorized(
+                "3".repeat(32), 42L, new BigDecimal("12.50"), CurrencyCode.EUR, "Corner Cafe", "1234"
+        ));
     }
 
     private void assertKeepsShape(String fixture, Object event) throws IOException {
