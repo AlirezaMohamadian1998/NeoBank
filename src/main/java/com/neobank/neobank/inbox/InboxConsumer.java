@@ -8,6 +8,7 @@ import com.neobank.neobank.card.payment.CardPurchaseDetails;
 import com.neobank.neobank.card.payment.CardRefundDetails;
 import com.neobank.neobank.card.payment.CardRefundDetailsRepository;
 import com.neobank.neobank.creditaccount.CreditAccountRepository;
+import com.neobank.neobank.creditaccount.statement.StatementIssued;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.ledger.TransactionCompleted;
 import com.neobank.neobank.loan.Loan;
@@ -72,7 +73,8 @@ public class InboxConsumer {
             topics = {
                     "#{T(com.neobank.neobank.outbox.AggregateType).TRANSACTION.topic}",
                     "#{T(com.neobank.neobank.outbox.AggregateType).CARD_AUTHORIZATION.topic}",
-                    "#{T(com.neobank.neobank.outbox.AggregateType).LOAN.topic}"
+                    "#{T(com.neobank.neobank.outbox.AggregateType).LOAN.topic}",
+                    "#{T(com.neobank.neobank.outbox.AggregateType).CREDIT_ACCOUNT.topic}"
             }
     )
     @Transactional
@@ -98,6 +100,11 @@ public class InboxConsumer {
                 EventHeaders.ensureVersion(record, type, CollectionFailed.VERSION);
                 CollectionFailed event = objectMapper.readValue(record.value(), CollectionFailed.class);
                 notifyCollectionFailed(event);
+            }
+            case StatementIssued.TYPE -> {
+                EventHeaders.ensureVersion(record, type, StatementIssued.VERSION);
+                StatementIssued event = objectMapper.readValue(record.value(), StatementIssued.class);
+                notifyStatementIssued(event);
             }
             default -> throw new UnknownEventTypeException(type);
         }
@@ -159,6 +166,26 @@ public class InboxConsumer {
                 "Failed Collection",
                 "We couldn't collect your Loan installment due on %s because %s. %s %s is needed to catch up."
                         .formatted(event.dueDate(), cause, event.amountNeeded().toPlainString(), event.currency())
+        );
+    }
+
+    private void notifyStatementIssued(StatementIssued event) {
+        String message = switch (event.closingBalance().signum()) {
+            case 1 -> "Your statement is ready. Your balance is %s %s, with a minimum payment of %s %s due by %s.".formatted(
+                    event.closingBalance().toPlainString(), event.currency(),
+                    event.minimumPayment().toPlainString(), event.currency(), event.dueDate());
+            case -1 -> "Your statement is ready. You have a credit balance of %s %s. No payment is due.".formatted(
+                    event.closingBalance().abs().toPlainString(), event.currency());
+            default -> "Your statement is ready. No payment is due.";
+        };
+
+        inboxService.add(
+                event.customerId(),
+                NotificationKind.STATEMENT_ISSUED,
+                event.statementReference(),
+                null,
+                "Credit Statement Ready",
+                message
         );
     }
 

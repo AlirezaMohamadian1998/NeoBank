@@ -13,7 +13,8 @@ public enum AggregateType {
     CUSTOMER("neobank.customer", 1),
     APPLICATION("neobank.application", 1),
     TRANSACTION("neobank.transaction", 1),
-    CARD_AUTHORIZATION("neobank.card-authorization", 1);
+    CARD_AUTHORIZATION("neobank.card-authorization", 1),
+    CREDIT_ACCOUNT("neobank.credit-account", 1);
 
     private final String topic;
 

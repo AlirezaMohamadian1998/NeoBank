@@ -1,0 +1,8 @@
+{
+  "statementReference": "55555555555555555555555555555555",
+  "customerId": 42,
+  "closingBalance": 1000.00,
+  "minimumPayment": 50.00,
+  "dueDate": "2026-03-08",
+  "currency": "EUR"
+}

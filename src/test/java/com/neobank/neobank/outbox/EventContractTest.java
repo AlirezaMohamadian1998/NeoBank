@@ -3,6 +3,7 @@ package com.neobank.neobank.outbox;
 import com.neobank.neobank.card.payment.CardAuthorizationReversalReason;
 import com.neobank.neobank.card.payment.CardAuthorizationReversed;
 import com.neobank.neobank.card.payment.CardAuthorized;
+import com.neobank.neobank.creditaccount.statement.StatementIssued;
 import com.neobank.neobank.customer.PasswordChanged;
 import com.neobank.neobank.customer.PasswordResetRequested;
 import com.neobank.neobank.customer.SignupRequested;
@@ -83,6 +84,13 @@ class EventContractTest {
         assertKeepsShape("CardAuthorizationReversed.v1.json", new CardAuthorizationReversed(
                 "3".repeat(32), 42L, new BigDecimal("12.50"), CurrencyCode.EUR, "Corner Cafe", "1234",
                 CardAuthorizationReversalReason.RELEASED
+        ));
+    }
+
+    @Test
+    void statementIssuedV1KeepsItsShape() throws IOException {
+        assertKeepsShape("StatementIssued.v1.json", new StatementIssued(
+                "5".repeat(32), 42L, new BigDecimal("1000.00"), new BigDecimal("50.00"), LocalDate.of(2026, 3, 8), CurrencyCode.EUR
         ));
     }
 

@@ -15,6 +15,12 @@ import com.neobank.neobank.creditaccount.CreditAccount;
 import com.neobank.neobank.creditaccount.CreditAccountPaymentService;
 import com.neobank.neobank.creditaccount.dto.CreditAccountPayoutRequest;
 import com.neobank.neobank.creditaccount.dto.CreditAccountRepaymentRequest;
+import com.neobank.neobank.creditaccount.payoff.CreditAccountClosingService;
+import com.neobank.neobank.creditaccount.payoff.dto.CreditAccountClosingRequest;
+import com.neobank.neobank.creditaccount.payoff.dto.PayoffQuoteResponse;
+import com.neobank.neobank.creditaccount.statement.CreditStatement;
+import com.neobank.neobank.creditaccount.statement.CreditStatementService;
+import com.neobank.neobank.creditaccount.statement.StatementIssued;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.fx.FxProviderRates;
 import com.neobank.neobank.fx.FxRateService;
@@ -111,6 +117,12 @@ class InboxConsumerIntegrationTest extends TransactionIntegrationTestSupport {
 
     @Autowired
     private CreditAccountPaymentService creditAccountPaymentService;
+
+    @Autowired
+    private CreditStatementService creditStatementService;
+
+    @Autowired
+    private CreditAccountClosingService creditAccountClosingService;
 
     @Autowired
     private LoanCollectionService loanCollectionService;
@@ -630,6 +642,111 @@ class InboxConsumerIntegrationTest extends TransactionIntegrationTestSupport {
     }
 
     @Test
+    void cycleStatementWithBalanceOwedNotifiesTheCustomer() {
+        CreditAccount creditAccount = saveCreditAccount("55556666777701", "a2".repeat(16));
+        postCreditActivity(creditAccount, TransactionType.CARD_PURCHASE, EntryDirection.DEBIT, "1000.00");
+        outboxEventRepository.deleteAll();
+
+        creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), creditAccount.getNextStatementDate());
+        CreditStatement statement = creditStatementRepository
+                .findFirstByCreditAccountOrderByStatementDateDesc(creditAccount).orElseThrow();
+
+        outboxPublisher.publishPendingEvents();
+
+        awaitNotificationsFor(customer.getEmail(), 1);
+        assertThat(notificationsFor(customer.getEmail())).singleElement().satisfies(issued -> {
+            assertThat(issued.getKind()).isEqualTo(NotificationKind.STATEMENT_ISSUED);
+            assertThat(issued.getTargetReference()).isEqualTo(statement.getStatementReference());
+            assertThat(issued.getDueDate()).isNull();
+            assertThat(issued.getTitle()).isEqualTo("Credit Statement Ready");
+            assertThat(issued.getMessage()).isEqualTo(
+                    "Your statement is ready. Your balance is 1000.00 TRY, with a minimum payment of %s TRY due by %s."
+                            .formatted(statement.getMinimumPayment().toPlainString(), statement.getDueDate())
+            );
+        });
+    }
+
+    @Test
+    void cycleStatementWithCreditBalanceNotifiesTheCustomer() {
+        CreditAccount creditAccount = saveCreditAccount("55556666777702", "a3".repeat(16));
+        postCreditActivity(creditAccount, TransactionType.CARD_REFUND, EntryDirection.CREDIT, "200.00");
+        outboxEventRepository.deleteAll();
+
+        creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), creditAccount.getNextStatementDate());
+        CreditStatement statement = creditStatementRepository
+                .findFirstByCreditAccountOrderByStatementDateDesc(creditAccount).orElseThrow();
+
+        outboxPublisher.publishPendingEvents();
+
+        awaitNotificationsFor(customer.getEmail(), 1);
+        assertThat(notificationsFor(customer.getEmail())).singleElement().satisfies(issued -> {
+            assertThat(issued.getKind()).isEqualTo(NotificationKind.STATEMENT_ISSUED);
+            assertThat(issued.getTargetReference()).isEqualTo(statement.getStatementReference());
+            assertThat(issued.getTitle()).isEqualTo("Credit Statement Ready");
+            assertThat(issued.getMessage()).isEqualTo("Your statement is ready. You have a credit balance of 200.00 TRY. No payment is due.");
+        });
+    }
+
+    @Test
+    void cycleStatementAtZeroWithActivityNotifiesTheCustomer() {
+        CreditAccount creditAccount = saveCreditAccount("55556666777703", "a4".repeat(16));
+        postCreditActivity(creditAccount, TransactionType.CARD_PURCHASE, EntryDirection.DEBIT, "300.00");
+        creditAccountPaymentService.repay(
+                creditAccount.getAccountNumber(),
+                new CreditAccountRepaymentRequest(account.getAccountNumber(), new BigDecimal("300.00"), null),
+                key(1),
+                customer.getEmail()
+        );
+        outboxEventRepository.deleteAll();
+
+        creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), creditAccount.getNextStatementDate());
+        CreditStatement statement = creditStatementRepository
+                .findFirstByCreditAccountOrderByStatementDateDesc(creditAccount).orElseThrow();
+
+        outboxPublisher.publishPendingEvents();
+
+        awaitNotificationsFor(customer.getEmail(), 1);
+        assertThat(notificationsFor(customer.getEmail())).singleElement().satisfies(issued -> {
+            assertThat(issued.getKind()).isEqualTo(NotificationKind.STATEMENT_ISSUED);
+            assertThat(issued.getTargetReference()).isEqualTo(statement.getStatementReference());
+            assertThat(issued.getTitle()).isEqualTo("Credit Statement Ready");
+            assertThat(issued.getMessage()).isEqualTo("Your statement is ready. No payment is due.");
+        });
+    }
+
+    @Test
+    void dormantZeroCycleStatementRecordsNoEvent() {
+        CreditAccount creditAccount = saveCreditAccount("55556666777704", "a5".repeat(16));
+
+        creditStatementService.closeCyclesAndChargeLateFeesUpTo(creditAccount.getId(), creditAccount.getNextStatementDate());
+
+        assertThat(creditStatementRepository.findFirstByCreditAccountOrderByStatementDateDesc(creditAccount)).isPresent();
+        assertThat(outboxEventRepository.findAll())
+                .filteredOn(event -> StatementIssued.TYPE.equals(event.getType()))
+                .isEmpty();
+    }
+
+    @Test
+    void closingStatementOnAccountCloseRecordsNoStatementEvent() {
+        CreditAccount creditAccount = saveCreditAccount("55556666777705", "a6".repeat(16));
+        postCreditActivity(creditAccount, TransactionType.CARD_PURCHASE, EntryDirection.DEBIT, "300.00");
+        outboxEventRepository.deleteAll();
+
+        PayoffQuoteResponse quote = creditAccountClosingService.quotePayoff(creditAccount.getAccountNumber(), customer.getEmail());
+        creditAccountClosingService.close(
+                creditAccount.getAccountNumber(),
+                new CreditAccountClosingRequest(quote.quoteId(), account.getAccountNumber(), null),
+                key(1),
+                customer.getEmail()
+        );
+
+        assertThat(creditStatementRepository.findFirstByCreditAccountOrderByStatementDateDesc(creditAccount)).isPresent();
+        assertThat(outboxEventRepository.findAll())
+                .filteredOn(event -> StatementIssued.TYPE.equals(event.getType()))
+                .isEmpty();
+    }
+
+    @Test
     void loanDisbursementCollectionAndPayoffNotifyOnceWhileInternalLoanChargesStaySilent() {
         String loanRef = takeLoan(
                 new LoanApplicationRequest(
@@ -891,6 +1008,29 @@ class InboxConsumerIntegrationTest extends TransactionIntegrationTestSupport {
     private void saveInternalAccount(InternalAccountPurpose purpose, String ledgerRef, LedgerAccountType type) {
         LedgerAccount ledger = LedgerAccount.createNew(ledgerRef, type, CurrencyCode.TRY, null, null);
         internalAccountRepository.save(InternalAccount.createNew(purpose, ledger));
+    }
+
+    private CreditAccount saveCreditAccount(String accountNumber, String ledgerRef) {
+        return creditAccountRepository.save(CreditAccount.createNew(
+                accountNumber, ledgerRef, customer, CurrencyCode.TRY,
+                new BigDecimal("5000.00"), new BigDecimal("0.2400"), LocalDate.now(clock)
+        ));
+    }
+
+    private void postCreditActivity(CreditAccount creditAccount, TransactionType type, EntryDirection cardDirection, String amount) {
+        transactionTemplate.executeWithoutResult(status -> {
+            CreditAccount managed = creditAccountRepository.findById(creditAccount.getId()).orElseThrow();
+            InternalAccount settlement = internalAccountRepository
+                    .findByPurposeAndCurrency(InternalAccountPurpose.SETTLEMENT, CurrencyCode.TRY).orElseThrow();
+            BankTransaction tx = BankTransaction.createNew(
+                    new BigDecimal(amount), CurrencyCode.TRY, type, UUID.randomUUID().toString().replace("-", ""), null
+            );
+            EntryDirection settlementDirection = cardDirection == EntryDirection.DEBIT ? EntryDirection.CREDIT : EntryDirection.DEBIT;
+            ledgerPostingService.post(tx, managed.getLedgerAccount(), cardDirection, new BigDecimal(amount));
+            ledgerPostingService.postInternal(tx, settlement, settlementDirection, new BigDecimal(amount));
+            ledgerPostingService.complete(tx);
+            bankTransactionRepository.save(tx);
+        });
     }
 
     private String postCreditCharge(CreditAccount creditAccount, TransactionType type, InternalAccountPurpose purpose, String amount) {
