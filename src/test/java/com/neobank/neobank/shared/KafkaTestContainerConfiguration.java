@@ -8,6 +8,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.kafka.KafkaContainer;
 
+import java.time.Duration;
+
 // Only the tests that need a broker import this, so most cached contexts start no Kafka
 @TestConfiguration(proxyBeanMethods = false)
 public class KafkaTestContainerConfiguration {
@@ -15,7 +17,8 @@ public class KafkaTestContainerConfiguration {
     @Bean
     @ServiceConnection
     public KafkaContainer kafka() {
-        return new KafkaContainer("apache/kafka-native:4.2.1");
+        // Several contexts start a broker each, so on a busy CI runner one can take longer than the default wait
+        return new KafkaContainer("apache/kafka-native:4.2.1").withStartupTimeout(Duration.ofMinutes(3));
     }
 
     @Bean
