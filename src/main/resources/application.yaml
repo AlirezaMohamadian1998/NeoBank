@@ -107,6 +107,9 @@ outbox:
   publish-batch-size: 100
   retention: 7d
 
+inbox:
+  retention: 90d
+
 card:
   limits:
     currencies:

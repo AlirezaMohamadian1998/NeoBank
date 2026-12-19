@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
@@ -53,4 +54,11 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
               AND n.readAt IS NULL
             """)
     void markAllRead(@Param("email") String email, @Param("now") Instant now);
+
+    @Query("""
+            select n.id from Notification n
+            where n.createdAt < :cutoff
+            order by n.createdAt
+            """)
+    List<Long> findIdsCreatedBefore(@Param("cutoff") Instant cutoff, Pageable pageable);
 }

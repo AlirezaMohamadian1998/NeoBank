@@ -8,8 +8,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -28,6 +33,18 @@ class InboxServiceIntegrationTest {
 
     @Autowired
     private CustomerRepository customerRepository;
+
+    @Autowired
+    private NotificationCleanupJob notificationCleanupJob;
+
+    @Autowired
+    private InboxProperties inboxProperties;
+
+    @Autowired
+    private Clock clock;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private Customer alice;
 
@@ -140,5 +157,26 @@ class InboxServiceIntegrationTest {
         )).isTrue();
 
         assertThat(notificationRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    void cleanupDeletesOldNotificationsAndKeepsRecentOnes() {
+        String expiredTarget = "4".repeat(32);
+        String recentTarget = "5".repeat(32);
+
+        inboxService.add(alice.getId(), NotificationKind.TRANSACTION, expiredTarget, null, "Deposit", "Old deposit.");
+        inboxService.add(alice.getId(), NotificationKind.TRANSACTION, recentTarget, null, "Deposit", "Recent deposit.");
+
+        Instant expiredCreatedAt = Instant.now(clock).minus(inboxProperties.retention()).minus(Duration.ofMinutes(1));
+        jdbcTemplate.update(
+                "UPDATE notifications SET created_at = ? WHERE target_reference = ?",
+                Timestamp.from(expiredCreatedAt), expiredTarget
+        );
+
+        notificationCleanupJob.deleteExpiredNotifications();
+
+        assertThat(notificationRepository.findAll())
+                .extracting(Notification::getTargetReference)
+                .containsExactly(recentTarget);
     }
 }
