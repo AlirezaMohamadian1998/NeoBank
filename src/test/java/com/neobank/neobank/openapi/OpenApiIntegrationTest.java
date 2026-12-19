@@ -112,6 +112,7 @@ class OpenApiIntegrationTest {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/loans'].get.tags[0]").value("Loans"))
+                .andExpect(jsonPath("$.tags[?(@.name == 'Credit Accounts')].description").isNotEmpty())
                 .andExpect(jsonPath("$.tags[?(@.name == 'Loans')].description").isNotEmpty());
     }
 

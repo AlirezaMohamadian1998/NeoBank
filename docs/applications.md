@@ -2,7 +2,7 @@
 
 Loans, credit cards, and higher credit limits aren't given out instantly: the customer applies, and an Admin approves or declines. See [GLOSSARY.md](../GLOSSARY.md) for the terms.
 
-- **Applying.** `POST /api/loan-applications` (see [Loans](loans.md#loans)), `POST /api/credit-card-applications` with a `currency`, and `POST /api/credit-cards/{cardReference}/credit-limit-increases` with a `requestedCreditLimit` above the current one each return `201 Created` with a `PENDING` Application. They need an `Idempotency-Key`. The accounts are checked when applying, and the loan or card rate is fixed then.
+- **Applying.** `POST /api/loan-applications` (see [Loans](loans.md#loans)), `POST /api/credit-card-applications` with a `currency`, and `POST /api/credit-accounts/{accountNumber}/credit-limit-increases` with a `requestedCreditLimit` above the current one each return `201 Created` with a `PENDING` Application. They need an `Idempotency-Key`. The accounts are checked when applying, and the loan or card rate is fixed then.
 - **One at a time.** A customer can have one pending Loan Application and one pending Credit Card Application, and each credit account one pending Credit Limit Increase. Another is rejected with `409 Conflict` until the first is decided, cancelled, or has expired.
 - **Expiry.** An Application not decided within 30 days (`application.validity`) is `EXPIRED`; nobody can decide or cancel it any more, and the customer can apply again. The date is fixed when applying.
 - **Cancel.** `POST /api/applications/{applicationReference}/cancel` takes back a pending Application and returns `200 OK`. It stays in the list as `CANCELLED`. One that is no longer pending is `409 Conflict`.

@@ -25,7 +25,7 @@ The companion React + TypeScript frontend lives in [NeoBank-Web](https://github.
 - Installment loans: approved by an Admin, payout to a current account, a fixed repayment schedule of equal monthly installments, daily automatic collection, a pay button for due, overdue, and the next installment, late fees and penalty interest on late installments, and early payoff with a quote
 - Full refunds of card purchases by the merchant account's owner, at current FX rates for cross-currency purchases
 - Per-transaction and daily card spending limits, with bank defaults and maximums per currency that customers can adjust
-- Paginated and filterable transaction history for current accounts, credit cards, and single cards, plus the lines of each credit card statement and the repayment schedule of each loan, with when each installment was paid and how many days late, and each statement's payments and Statement Payment Outcome
+- Paginated and filterable transaction history for current accounts, credit accounts, and single cards, plus the lines of each Credit Statement and the repayment schedule of each loan, with when each installment was paid and how many days late, and each statement's payments and Statement Payment Outcome
 - A detail view of every transaction from the viewer's side: the counterparty of a transfer, the card behind a purchase, the installment behind a loan repayment, the breakdown of a loan payoff, and the statement behind a credit card charge, and the period and per-tier breakdown of a savings interest payment
 - Double-entry ledger postings with internal settlement accounts, where every currency balances on its own: cross-currency movements go through a per-currency FX clearing account
 - Internal accounts that take postings without a shared balance row, so parallel deposits, withdrawals, and card payments in one currency don't conflict: their balances are projected from the entries through Kafka
@@ -37,7 +37,7 @@ The companion React + TypeScript frontend lives in [NeoBank-Web](https://github.
 - Open Exchange Rates integration behind a provider abstraction, with cached and normalized rates
 - An OpenAPI description of every endpoint, with Swagger UI: each request and response field, every error the endpoint can return, and both ways to sign in
 - An Audit Log, kept forever, of sign-ins and failed sign-ins, password changes and resets, ended sessions, and changes to accounts, cards and loans, with the IP address and user agent. Customers read their own events
-- An admin area for Admins, who are set in configuration and sign in separately from customers: deciding Applications with each customer's Credit History (how they repaid every loan and credit card) and monthly cash flow in front of them, read-only views of every customer's profile, accounts, cards, statements, loans and transactions, every transaction in the bank with all its postings, the bank's own accounts, a money summary per currency, and a search over the whole Audit Log. Every view and search an Admin makes is itself recorded
+- An admin area for Admins, who are set in configuration and sign in separately from customers: deciding Applications with each customer's Credit History (how they repaid every loan and credit card) and monthly cash flow in front of them, read-only views of every customer's profile, accounts, credit accounts, cards, statements, loans and transactions, every transaction in the bank with all its postings, the bank's own accounts, a money summary per currency, and a search over the whole Audit Log. Every view and search an Admin makes is itself recorded
 
 ## Architecture
 
@@ -148,27 +148,28 @@ Requests that need an `Idempotency-Key` show it as a header field; any 32 lowerc
 | Deposits | `POST /api/accounts/{accountNumber}/deposits` |
 | Withdrawals | `POST /api/accounts/{accountNumber}/withdrawals` |
 | Transfers | `POST /api/accounts/{accountNumber}/transfers` |
-| Transaction history | `GET /api/transactions`, `GET /api/transactions/{transactionReference}`, `GET /api/credit-cards/{cardReference}/transactions`, `GET /api/cards/{cardReference}/transactions` |
+| Transaction history | `GET /api/transactions`, `GET /api/transactions/{transactionReference}`, `GET /api/credit-accounts/{accountNumber}/transactions`, `GET /api/cards/{cardReference}/transactions` |
 | FX rate locks | `POST /api/fx/rate-locks?base=USD` |
 | Debit cards | `POST /api/debit-cards/{accountNumber}`, `GET /api/debit-cards`, `GET /api/debit-cards/{cardReference}` |
-| Credit cards | `GET /api/credit-cards/terms`, `GET /api/credit-cards`, `GET /api/credit-cards/{cardReference}`, `POST /api/credit-cards/{cardReference}/replacement`, `PUT /api/credit-cards/{cardReference}/credit-limit` |
+| Credit accounts | `GET /api/credit-accounts`, `GET /api/credit-accounts/{accountNumber}`, `PUT /api/credit-accounts/{accountNumber}/credit-limit` |
+| Credit cards | `GET /api/credit-cards/terms`, `GET /api/credit-cards`, `GET /api/credit-cards/{cardReference}`, `POST /api/credit-cards/{cardReference}/replacement` |
 | Card lifecycle | `PATCH /api/debit-cards/{cardReference}/status/{status}`, `PATCH /api/credit-cards/{cardReference}/status/{status}` |
 | Card spending limits | `PUT /api/debit-cards/{cardReference}/spending-limits`, `PUT /api/credit-cards/{cardReference}/spending-limits` |
 | Card payments | `POST /api/cards/{cardReference}/payments`, `GET /api/card-authorizations` |
 | Card capture and release | `POST /api/accounts/{merchantAccountNumber}/card-authorizations/{authorizationReference}/capture`, `POST .../release` |
 | Card refunds | `POST /api/accounts/{merchantAccountNumber}/card-refunds/{purchaseReference}` |
-| Credit card repayments | `POST /api/credit-cards/{cardReference}/repayments` |
-| Credit card payouts | `POST /api/credit-cards/{cardReference}/payouts` |
-| Credit account closing | `POST /api/credit-cards/{cardReference}/payoff-quotes`, `POST /api/credit-cards/{cardReference}/close` |
-| Credit card statements | `GET /api/credit-cards/{cardReference}/statements`, `GET /api/credit-cards/{cardReference}/statements/{statementReference}`, `GET /api/credit-cards/{cardReference}/statements/{statementReference}/lines` |
-| Applications | `POST /api/loan-applications`, `POST /api/credit-card-applications`, `POST /api/credit-cards/{cardReference}/credit-limit-increases`, `GET /api/applications`, `GET /api/applications/{applicationReference}`, `POST /api/applications/{applicationReference}/cancel` |
+| Credit account repayments | `POST /api/credit-accounts/{accountNumber}/repayments` |
+| Credit account payouts | `POST /api/credit-accounts/{accountNumber}/payouts` |
+| Credit account closing | `POST /api/credit-accounts/{accountNumber}/payoff-quotes`, `POST /api/credit-accounts/{accountNumber}/close` |
+| Credit statements | `GET /api/credit-accounts/{accountNumber}/statements`, `GET /api/credit-statements/{statementReference}`, `GET /api/credit-statements/{statementReference}/lines` |
+| Applications | `POST /api/loan-applications`, `POST /api/credit-card-applications`, `POST /api/credit-accounts/{accountNumber}/credit-limit-increases`, `GET /api/applications`, `GET /api/applications/{applicationReference}`, `POST /api/applications/{applicationReference}/cancel` |
 | Loans | `GET /api/loans/terms`, `GET /api/loans/preview`, `GET /api/loans`, `GET /api/loans/{loanReference}`, `GET /api/loans/{loanReference}/installments` |
 | Loan repayments | `POST /api/loans/{loanReference}/repayments`, `PUT /api/loans/{loanReference}/repayment-account` |
 | Loan payoff | `POST /api/loans/{loanReference}/payoff-quotes`, `POST /api/loans/{loanReference}/payoff` |
 | Savings interest rates | `GET /api/savings/interest-rates` |
 | Audit Log | `GET /api/customers/me/audit-events` |
 | Admin sign-in | `POST /api/admin/auth/login`, `POST /api/admin/auth/token` |
-| Admin customer views | `GET /api/admin/customers`, `GET /api/admin/customers/{customerReference}`, `.../accounts`, `.../accounts/{accountNumber}`, `.../transactions`, `.../debit-cards`, `.../credit-cards`, `.../credit-cards/{cardReference}/statements`, `.../loans`, `.../loans/{loanReference}/installments`, `.../credit-history`, `.../cash-flow` |
+| Admin customer views | `GET /api/admin/customers`, `GET /api/admin/customers/{customerReference}`, `.../accounts`, `.../accounts/{accountNumber}`, `.../transactions`, `.../debit-cards`, `.../credit-cards`, `.../credit-accounts`, `.../credit-accounts/{accountNumber}`, `.../credit-accounts/{accountNumber}/statements`, `.../credit-statements/{statementReference}`, `.../credit-statements/{statementReference}/lines`, `.../loans`, `.../loans/{loanReference}/installments`, `.../credit-history`, `.../cash-flow` |
 | Admin applications | `GET /api/admin/applications`, `GET /api/admin/applications/{applicationReference}`, `POST .../approve`, `POST .../decline` |
 | Admin finance | `GET /api/admin/transactions`, `GET /api/admin/transactions/{transactionReference}`, `GET /api/admin/internal-accounts`, `GET /api/admin/internal-accounts/{purpose}/{currency}/entries`, `GET /api/admin/money-summary` |
 | Admin Audit Log | `GET /api/admin/audit-events` |

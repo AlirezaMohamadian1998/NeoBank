@@ -13,7 +13,7 @@ The conventions this codebase follows. Where a general style guide or tool sugge
 - **Jackson 3 `ObjectMapper` is fine** where it's already injected; don't switch to `JsonMapper` just for the rule.
 - **HTTP clients use `RestClient` directly**, like `OpenExchangeRatesClient`; no `@HttpExchange` interfaces.
 - **Check constraints are prefixed `chk_`**, not `ck_`.
-- **Request records are named by operation** (`DepositRequest`, `CreditCardRepaymentRequest`), not `<Resource>CreateRequest`.
+- **Request records are named by operation** (`DepositRequest`, `CreditAccountRepaymentRequest`), not `<Resource>CreateRequest`.
 - **Packages are by feature** (`account`, `card/credit`, `creditaccount`, ...), not by layer. A new feature gets its own package.
 - **Base path is `/api/...`**, not `/api/v1/...`.
 - **No framework-independent domain layer and no service interfaces.** JPA entities carry their own domain logic; services are plain classes.
