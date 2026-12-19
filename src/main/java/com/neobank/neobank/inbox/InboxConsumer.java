@@ -2,6 +2,7 @@ package com.neobank.neobank.inbox;
 
 import com.neobank.neobank.account.Account;
 import com.neobank.neobank.account.AccountRepository;
+import com.neobank.neobank.card.payment.CardAuthorizationReversed;
 import com.neobank.neobank.card.payment.CardAuthorized;
 import com.neobank.neobank.card.payment.CardPurchaseDetails;
 import com.neobank.neobank.card.payment.CardRefundDetails;
@@ -82,6 +83,11 @@ public class InboxConsumer {
                 CardAuthorized event = objectMapper.readValue(record.value(), CardAuthorized.class);
                 notifyCardAuthorized(event);
             }
+            case CardAuthorizationReversed.TYPE -> {
+                EventHeaders.ensureVersion(record, type, CardAuthorizationReversed.VERSION);
+                CardAuthorizationReversed event = objectMapper.readValue(record.value(), CardAuthorizationReversed.class);
+                notifyCardAuthorizationReversed(event);
+            }
             default -> throw new UnknownEventTypeException(type);
         }
     }
@@ -94,6 +100,26 @@ public class InboxConsumer {
                 null,
                 "Card Payment",
                 "Card payment: %s %s at %s with card ••%s.".formatted(
+                        event.heldAmount().toPlainString(),
+                        event.heldCurrency(),
+                        event.merchantName(),
+                        event.cardLastFour()
+                )
+        );
+    }
+
+    private void notifyCardAuthorizationReversed(CardAuthorizationReversed event) {
+        String message = switch (event.reason()) {
+            case RELEASED -> "Your %s %s payment at %s with card ••%s was released. The held money is available again.";
+            case EXPIRED -> "Your %s %s payment at %s with card ••%s expired without being captured. The held money is available again.";
+        };
+        inboxService.add(
+                event.customerId(),
+                NotificationKind.CARD_AUTHORIZATION_REVERSED,
+                event.authorizationReference(),
+                null,
+                "Card Payment Reverted",
+                message.formatted(
                         event.heldAmount().toPlainString(),
                         event.heldCurrency(),
                         event.merchantName(),

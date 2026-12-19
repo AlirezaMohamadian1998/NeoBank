@@ -175,6 +175,7 @@ public abstract class CardIntegrationTestSupport {
         cardRepository.deleteAll();
         loanRepository.deleteAll();
         interestPeriodRepository.deleteAll();
+        jdbcTemplate.update("DELETE FROM notifications");
         ledgerEntryRepository.deleteAll();
         bankTransactionRepository.deleteAll();
         creditAccountRepository.deleteAll();

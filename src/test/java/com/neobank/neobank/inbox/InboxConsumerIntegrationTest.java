@@ -5,6 +5,7 @@ import com.neobank.neobank.account.AccountClosingService;
 import com.neobank.neobank.account.AccountType;
 import com.neobank.neobank.account.dto.AccountClosingRequest;
 import com.neobank.neobank.card.debit.DebitCard;
+import com.neobank.neobank.card.payment.CardAuthorizationReversed;
 import com.neobank.neobank.card.payment.CardAuthorizationService;
 import com.neobank.neobank.card.payment.CardPaymentService;
 import com.neobank.neobank.card.payment.CardRefundService;
@@ -427,6 +428,75 @@ class InboxConsumerIntegrationTest extends TransactionIntegrationTestSupport {
             assertThat(auth.getTitle()).isEqualTo("Card Payment");
             assertThat(auth.getMessage()).isEqualTo("Card payment: 400.00 TRY at NYC Bakery with card ••4242.");
         });
+    }
+
+    @Test
+    void releasingACardAuthorizationNotifiesOnlyTheCardholder() {
+        DebitCard card = saveActiveDebitCard("2".repeat(32), account);
+
+        String authRef = cardPaymentService.authorizePayment(
+                card.getCardReference(),
+                new CardPurchaseRequest(bobAccount.getAccountNumber(), CurrencyCode.TRY, new BigDecimal("75.00"), null, "Bob Shop"),
+                key(1),
+                customer.getEmail()
+        ).authorizationReference();
+        cardAuthorizationService.releaseForMerchant(bobAccount.getAccountNumber(), authRef, bob.getEmail());
+        // Repeat release is idempotent and must not record a second event
+        cardAuthorizationService.releaseForMerchant(bobAccount.getAccountNumber(), authRef, bob.getEmail());
+        assertThat(outboxEventRepository.findAll())
+                .filteredOn(event -> event.getType().equals(CardAuthorizationReversed.TYPE))
+                .hasSize(1);
+
+        outboxPublisher.publishPendingEvents();
+
+        awaitNotificationsFor(customer.getEmail(), 2);
+        assertThat(notificationsFor(customer.getEmail())).satisfiesExactlyInAnyOrder(
+                auth -> {
+                    assertThat(auth.getKind()).isEqualTo(NotificationKind.CARD_AUTHORIZATION);
+                    assertThat(auth.getTargetReference()).isEqualTo(authRef);
+                },
+                reversed -> {
+                    assertThat(reversed.getKind()).isEqualTo(NotificationKind.CARD_AUTHORIZATION_REVERSED);
+                    assertThat(reversed.getTargetReference()).isEqualTo(authRef);
+                    assertThat(reversed.getTitle()).isEqualTo("Card Payment Reverted");
+                    assertThat(reversed.getMessage()).isEqualTo(
+                            "Your 75.00 TRY payment at Bob Shop with card ••4242 was released. The held money is available again."
+                    );
+                }
+        );
+        assertThat(notificationsFor(bob.getEmail())).isEmpty();
+    }
+
+    @Test
+    void expiringACardAuthorizationNotifiesOnlyTheCardholder() {
+        DebitCard card = saveActiveDebitCard("2".repeat(32), account);
+
+        String authRef = cardPaymentService.authorizePayment(
+                card.getCardReference(),
+                new CardPurchaseRequest(bobAccount.getAccountNumber(), CurrencyCode.TRY, new BigDecimal("75.00"), null, "Bob Shop"),
+                key(1),
+                customer.getEmail()
+        ).authorizationReference();
+        cardAuthorizationService.expire(authRef, Instant.now(clock).plus(Duration.ofDays(8)));
+
+        outboxPublisher.publishPendingEvents();
+
+        awaitNotificationsFor(customer.getEmail(), 2);
+        assertThat(notificationsFor(customer.getEmail())).satisfiesExactlyInAnyOrder(
+                auth -> {
+                    assertThat(auth.getKind()).isEqualTo(NotificationKind.CARD_AUTHORIZATION);
+                    assertThat(auth.getTargetReference()).isEqualTo(authRef);
+                },
+                reversed -> {
+                    assertThat(reversed.getKind()).isEqualTo(NotificationKind.CARD_AUTHORIZATION_REVERSED);
+                    assertThat(reversed.getTargetReference()).isEqualTo(authRef);
+                    assertThat(reversed.getTitle()).isEqualTo("Card Payment Reverted");
+                    assertThat(reversed.getMessage()).isEqualTo(
+                            "Your 75.00 TRY payment at Bob Shop with card ••4242 expired without being captured. The held money is available again."
+                    );
+                }
+        );
+        assertThat(notificationsFor(bob.getEmail())).isEmpty();
     }
 
     @Test

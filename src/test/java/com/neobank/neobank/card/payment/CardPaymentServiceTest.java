@@ -136,7 +136,8 @@ class CardPaymentServiceTest {
                 requestHasher,
                 objectMapper,
                 referenceGenerator,
-                clock
+                clock,
+                outboxService
         );
         cardPaymentService = new CardPaymentService(
                 fxRateService,
