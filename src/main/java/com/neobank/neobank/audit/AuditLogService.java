@@ -190,8 +190,6 @@ public class AuditLogService {
                 ? Optional.of(attributes.getRequest())
                 : Optional.empty();
 
-        // shortcut: getRemoteAddr is the proxy's address behind a load balancer, like the IP rate limit.
-        // Read X-Forwarded-For from a trusted proxy once there is one
         String ip = request.map(HttpServletRequest::getRemoteAddr).orElse(null);
         String userAgent = request.map(r -> r.getHeader(HttpHeaders.USER_AGENT))
                 .map(agent -> agent.length() <= MAX_USER_AGENT_LENGTH ? agent : agent.substring(0, MAX_USER_AGENT_LENGTH))

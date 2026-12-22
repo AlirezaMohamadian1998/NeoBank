@@ -39,6 +39,8 @@ spring:
       auto-offset-reset: earliest
 
 server:
+  # Tomcat takes the client IP from X-Forwarded-For, skipping only trusted (private-range) proxies from the right
+  forward-headers-strategy: native
   servlet:
     session:
       timeout: 15m

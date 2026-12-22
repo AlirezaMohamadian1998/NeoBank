@@ -17,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -27,6 +28,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.web.client.RestClient;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -87,6 +89,9 @@ class AuditLogIntegrationTest {
     @Autowired
     private CustomerRepository customerRepository;
 
+    @LocalServerPort
+    private int port;
+
     private String email;
 
     @BeforeEach
@@ -110,6 +115,23 @@ class AuditLogIntegrationTest {
         assertThat(jdbcTemplate.queryForMap(
                 "SELECT e.ip, e.user_agent FROM audit_events e JOIN customers c ON c.id = e.customer_id WHERE c.email = ? LIMIT 1", email
         )).containsEntry("ip", "127.0.0.1").containsEntry("user_agent", USER_AGENT);
+    }
+
+    @Test
+    void theIpIsTheClientAddressTheTrustedProxyForwarded() {
+        // Through a real connection, since Tomcat reads X-Forwarded-For before MockMvc would see the request;
+        // the leftmost address is client-supplied and must be ignored
+        RestClient.create("http://localhost:" + port).post()
+                .uri("/api/auth/token")
+                .header("X-Forwarded-For", "198.51.100.1, 203.0.113.7")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new LoginRequest(email, PASSWORD))
+                .retrieve()
+                .toBodilessEntity();
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT e.ip FROM audit_events e JOIN customers c ON c.id = e.customer_id WHERE c.email = ?", String.class, email
+        )).isEqualTo("203.0.113.7");
     }
 
     @Test
