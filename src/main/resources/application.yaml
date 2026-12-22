@@ -5,6 +5,9 @@ spring:
     url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      # Milliseconds to wait for a free connection
+      connection-timeout: 5000
   jpa:
     open-in-view: false
     hibernate:
@@ -20,6 +23,8 @@ spring:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD}
+      connect-timeout: 2s
+      timeout: 2s
       repositories:
         enabled: false
   session:
@@ -34,9 +39,21 @@ spring:
       mail.mime.allowutf8: true
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    producer:
+      properties:
+        # How long a send may wait for an unreachable broker; the outbox publisher holds a database connection meanwhile
+        "[max.block.ms]": 5000
     consumer:
       # a new consumer group starts from the oldest kept event, so nothing recorded before its first run is skipped
       auto-offset-reset: earliest
+  # Render kills the app 30s after asking it to stop: running requests get 10s, then running jobs 15s
+  lifecycle:
+    timeout-per-shutdown-phase: 10s
+  task:
+    scheduling:
+      shutdown:
+        await-termination: true
+        await-termination-period: 15s
 
 server:
   # Tomcat takes the client IP from X-Forwarded-For, skipping only trusted (private-range) proxies from the right
