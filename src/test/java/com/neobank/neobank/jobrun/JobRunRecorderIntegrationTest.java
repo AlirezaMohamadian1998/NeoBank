@@ -23,6 +23,12 @@ class JobRunRecorderIntegrationTest {
     @Autowired
     private JobRunRepository jobRunRepository;
 
+    @Autowired
+    private JobRunCleanupJob jobRunCleanupJob;
+
+    @Autowired
+    private JobRunProperties jobRunProperties;
+
     @BeforeEach
     void setUp() {
         jobRunRepository.deleteAll();
@@ -55,5 +61,17 @@ class JobRunRecorderIntegrationTest {
             assertThat(run.getError()).isEqualTo("java.lang.IllegalStateException: boom");
             assertThat(run.getFailedItems()).isNull();
         });
+    }
+
+    @Test
+    void cleanupDeletesRunsPastTheRetentionAndRecordsItsOwnRun() {
+        Instant cutoff = Instant.now().minus(jobRunProperties.retention());
+        jobRunRepository.save(JobRun.start(ScheduledJob.RECONCILIATION, cutoff.minusSeconds(60)));
+        jobRunRepository.save(JobRun.start(ScheduledJob.LOAN_COLLECTIONS, cutoff.plusSeconds(60)));
+
+        jobRunCleanupJob.runScheduled();
+
+        assertThat(jobRunRepository.findAll()).extracting(JobRun::getJob)
+                .containsExactlyInAnyOrder(ScheduledJob.LOAN_COLLECTIONS, ScheduledJob.JOB_RUN_CLEANUP);
     }
 }

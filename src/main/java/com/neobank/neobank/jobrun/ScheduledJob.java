@@ -16,7 +16,8 @@ public enum ScheduledJob {
     IDEMPOTENCY_CLEANUP("idempotency.cleanup-cron"),
     OUTBOX_CLEANUP("outbox.cleanup-cron"),
     NOTIFICATION_CLEANUP("inbox.cleanup-cron"),
-    PROCESSED_NOTIFICATION_EVENT_CLEANUP("notification.cleanup-cron");
+    PROCESSED_NOTIFICATION_EVENT_CLEANUP("notification.cleanup-cron"),
+    JOB_RUN_CLEANUP("job-runs.cleanup-cron");
 
     private final String cronProperty;
 }
