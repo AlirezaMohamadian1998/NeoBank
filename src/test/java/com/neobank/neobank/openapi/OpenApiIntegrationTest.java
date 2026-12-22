@@ -442,6 +442,22 @@ class OpenApiIntegrationTest {
     }
 
     @Test
+    void adminJobEndpointsAreDocumented() throws Exception {
+        String runs = "$.paths['/api/admin/jobs/{job}/runs'].get";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/admin/jobs'].get.summary").value("List the scheduled jobs"))
+                .andExpect(jsonPath("$.paths['/api/admin/jobs'].get.tags[0]").value("Admin operations"))
+                .andExpect(jsonPath(runs + ".description").value(containsString("Runs are kept for 90d")))
+                .andExpect(jsonPath(runs + ".responses['400'].description").value("An unknown job."))
+                .andExpect(jsonPath("$.components.schemas.ScheduledJob.description").value(containsString("LOAN_COLLECTIONS")))
+                .andExpect(jsonPath("$.components.schemas.JobRunOutcome.description").value(containsString("INTERRUPTED")))
+                .andExpect(jsonPath("$.components.schemas.JobRunResponse.properties.failedItems.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.ScheduledJobResponse.properties.overdue.description").isNotEmpty());
+    }
+
+    @Test
     void inboxEndpointsAreDocumented() throws Exception {
         String notifications = "$.paths['/api/customers/me/notifications']";
 
