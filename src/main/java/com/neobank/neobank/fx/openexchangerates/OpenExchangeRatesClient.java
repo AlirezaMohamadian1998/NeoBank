@@ -4,6 +4,8 @@ import com.neobank.neobank.fx.FxProviderRates;
 import com.neobank.neobank.fx.FxProviderUnavailableException;
 import com.neobank.neobank.fx.FxRateProvider;
 import com.neobank.neobank.shared.money.CurrencyCode;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
@@ -33,6 +35,8 @@ public class OpenExchangeRatesClient implements FxRateProvider {
 
     private final ObjectMapper objectMapper;
 
+    private final CircuitBreaker circuitBreaker;
+
     private static final String SUPPORTED_SYMBOLS = Arrays.stream(CurrencyCode.values())
             .map(currency -> currency.name())
             .collect(Collectors.joining(","));
@@ -40,6 +44,14 @@ public class OpenExchangeRatesClient implements FxRateProvider {
 
     @Override
     public FxProviderRates fetchLatestRates() {
+        try {
+            return circuitBreaker.executeSupplier(this::requestLatestRates);
+        } catch (CallNotPermittedException e) {
+            throw new FxProviderUnavailableException("Open Exchange Rates is not being called after repeated failures", e);
+        }
+    }
+
+    private FxProviderRates requestLatestRates() {
         try {
             var response = restClient.get()
                     .uri(uriBuilder -> uriBuilder

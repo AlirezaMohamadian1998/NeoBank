@@ -39,6 +39,7 @@ The companion React + TypeScript frontend lives in [NeoBank-Web](https://github.
 - An OpenAPI description of every endpoint, with Swagger UI: each request and response field, every error the endpoint can return, and both ways to sign in
 - An Audit Log, kept forever, of sign-ins and failed sign-ins, password changes and resets, ended sessions, and changes to accounts, cards and loans, with the IP address and user agent. Customers read their own events
 - An admin area for Admins, who are set in configuration and sign in separately from customers: deciding Applications with each customer's Credit History (how they repaid every loan and credit card) and monthly cash flow in front of them, read-only views of every customer's profile, accounts, credit accounts, cards, statements, loans and transactions, every transaction in the bank with all its postings, the bank's own accounts, a money summary per currency, and a search over the whole Audit Log. Every view and search an Admin makes is itself recorded
+- Health probes for the hosting platform, with each dependency's status and the running build shown only to Admins, and a request id and one log line for every request
 
 ## Architecture
 
@@ -54,6 +55,7 @@ A Spring Boot monolith organized by feature package. JPA entities carry their ow
 - **Derived state over stored flags.** Installment statuses, expired Applications, and Statement Payment Outcomes are worked out from dates and the ledger, not kept in columns that could drift.
 - **Shared state in Redis.** Sessions, rate limits, FX rate locks, payoff quotes, and job locks ([ADR 0009](docs/adr/0009-redis-for-shared-state.md)). PostgreSQL and Flyway hold everything else ([ADR 0010](docs/adr/0010-postgresql.md)).
 - **Two sign-in chains.** Cookie sessions for the web app and bearer JWTs for API clients ([ADR 0002](docs/adr/0002-cookie-sessions-for-web-bearer-jwt-for-api.md)); Admins come from configuration ([ADR 0013](docs/adr/0013-admins-from-configuration.md)) and decide Applications by hand ([ADR 0014](docs/adr/0014-admins-decide-applications-without-credit-policy-checks.md)).
+- **Failing fast.** Calls to Redis, the database, Kafka, and the FX provider have time limits, and the FX provider isn't called for a while after repeated failures.
 
 The full implementation notes, locks and job details included, are in [docs/architecture.md](docs/architecture.md), and every decision record is in [docs/adr](docs/adr).
 
@@ -67,7 +69,8 @@ The full implementation notes, locks and job details included, are in [docs/arch
 - Spring Data JPA and Hibernate
 - PostgreSQL and Flyway
 - Spring `RestClient` and Open Exchange Rates
-- Caffeine cache
+- Caffeine cache and Resilience4j
+- Spring Boot Actuator
 - ShedLock
 - springdoc-openapi and Swagger UI
 - Maven and Docker Compose
@@ -175,6 +178,7 @@ Requests that need an `Idempotency-Key` show it as a header field; any 32 lowerc
 | Admin applications | `GET /api/admin/applications`, `GET /api/admin/applications/{applicationReference}`, `POST .../approve`, `POST .../decline` |
 | Admin finance | `GET /api/admin/transactions`, `GET /api/admin/transactions/{transactionReference}`, `GET /api/admin/internal-accounts`, `GET /api/admin/internal-accounts/{purpose}/{currency}/entries`, `GET /api/admin/money-summary` |
 | Admin Audit Log | `GET /api/admin/audit-events` |
+| Health and build | `GET /actuator/health`, `GET /actuator/health/liveness`, `GET /actuator/health/readiness`, `GET /actuator/info` (Admins only) |
 
 Protected endpoints require a session cookie or a bearer token; see [Authentication](docs/authentication.md#authentication). Money-movement, debit card issuance, credit card replacement, card payment, card capture, card refund, credit card repayment, payout, and closing requests, Applications, loan repayments, and loan payoffs require an `Idempotency-Key` header. Keys are kept for at least 24 hours (`idempotency.retention`) and cleaned up daily; replaying a key after it has been deleted runs as a new request. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which can be used once and expires after five minutes. An amount that converts to less than 0.01 in the other currency, in any of these or in a card payment, capture or refund, is rejected with `400 Bad Request` (`Amount too small`); an account closing reports it as an invalid closing.
 

@@ -49,6 +49,9 @@ import java.util.List;
                         **Retries.** Requests that take an `Idempotency-Key` header are applied once, however often \
                         they are sent with the same key.
 
+                        **Request ids.** Every response has an `X-Request-Id` header that identifies the request in the \
+                        server's logs. A request can send its own (up to 64 letters, digits and dashes); any other value is replaced.
+
                         **Lists** are paged with `page` (from 0), `size` and `sort` (`property,ASC|DESC`).
                         """
         ),

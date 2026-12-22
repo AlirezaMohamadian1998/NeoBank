@@ -5,6 +5,9 @@ spring:
     url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      # Milliseconds to wait for a free connection
+      connection-timeout: 5000
   jpa:
     open-in-view: false
     hibernate:
@@ -20,6 +23,8 @@ spring:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD}
+      connect-timeout: 2s
+      timeout: 2s
       repositories:
         enabled: false
   session:
@@ -34,11 +39,28 @@ spring:
       mail.mime.allowutf8: true
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    producer:
+      properties:
+        # How long a send may wait for an unreachable broker; the outbox publisher holds a database connection meanwhile
+        "[max.block.ms]": 5000
+        # The same for a broker that stops answering after the app has connected
+        "[request.timeout.ms]": 10000
+        "[delivery.timeout.ms]": 30000
     consumer:
       # a new consumer group starts from the oldest kept event, so nothing recorded before its first run is skipped
       auto-offset-reset: earliest
+  # Render kills the app 30s after asking it to stop: running requests get 10s, then running jobs 15s
+  lifecycle:
+    timeout-per-shutdown-phase: 10s
+  task:
+    scheduling:
+      shutdown:
+        await-termination: true
+        await-termination-period: 15s
 
 server:
+  # Tomcat takes the client IP from X-Forwarded-For, skipping only trusted (private-range) proxies from the right
+  forward-headers-strategy: native
   servlet:
     session:
       timeout: 15m
@@ -47,6 +69,44 @@ server:
         same-site: lax
         secure: true
         http-only: true
+
+logging:
+  level:
+    # Logs a stack trace per failed send; OutboxPublisher and the dead-letter handler log the failure themselves
+    org.springframework.kafka.support.LoggingProducerListener: "off"
+  pattern:
+    level: "%5p [%X{requestId:-}]"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include:
+          - health
+          - info
+  info:
+    env:
+      enabled: true
+  endpoint:
+    health:
+      show-details: when-authorized
+      roles:
+        - ADMIN
+      group:
+        readiness:
+          # Kafka is left out: the outbox keeps events while it's down, so requests still work
+          include:
+            - readinessState
+            - db
+            - redis
+  health:
+    mail:
+      # Production sends over Brevo's HTTP API, so there's no SMTP server to check
+      enabled: false
+
+info:
+  # Set by Render; the Docker build has no .git folder to read the commit from
+  git-commit: ${RENDER_GIT_COMMIT:unknown}
 
 springdoc:
   default-flat-param-object: true
@@ -94,6 +154,9 @@ fx:
     base-url: https://openexchangerates.org
     connect-timeout: 2s
     read-timeout: 5s
+    circuit-breaker:
+      failures-before-pause: 3
+      pause-duration: 30s
   rate-lock:
     duration: 5m
 
