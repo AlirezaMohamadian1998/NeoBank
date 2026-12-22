@@ -37,7 +37,7 @@ public class PaymentReminderJob {
 
     private final Clock clock;
 
-    @Scheduled(cron = "${payment-reminders.cron:0 20 0 * * *}", zone = "UTC")
+    @Scheduled(cron = "${payment-reminders.cron}", zone = "UTC")
     @SchedulerLock(name = "payment-reminders")
     public void sendPaymentReminders() {
         LocalDate today = LocalDate.now(clock);

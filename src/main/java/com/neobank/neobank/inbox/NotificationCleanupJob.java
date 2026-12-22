@@ -27,7 +27,7 @@ public class NotificationCleanupJob {
 
     private final Clock clock;
 
-    @Scheduled(cron = "${inbox.cleanup-cron:0 30 2 * * *}", zone = "UTC")
+    @Scheduled(cron = "${inbox.cleanup-cron}", zone = "UTC")
     @SchedulerLock(name = "notification-cleanup")
     public void deleteExpiredNotifications() {
         Instant cutoff = Instant.now(clock).minus(inboxProperties.retention());

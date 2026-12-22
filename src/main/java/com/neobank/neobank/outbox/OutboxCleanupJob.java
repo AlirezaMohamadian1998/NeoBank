@@ -28,7 +28,7 @@ public class OutboxCleanupJob {
 
     private final Clock clock;
 
-    @Scheduled(cron = "${outbox.cleanup-cron:0 15 2 * * *}", zone = "UTC")
+    @Scheduled(cron = "${outbox.cleanup-cron}", zone = "UTC")
     @SchedulerLock(name = "outbox-cleanup")
     public void deletePublishedEvents() {
         Instant cutoff = Instant.now(clock).minus(outboxProperties.retention());

@@ -35,7 +35,7 @@ public class SavingsInterestJob {
             .includes(ConcurrencyFailureException.class)
             .build());
 
-    @Scheduled(cron = "${savings-interest.cron:0 0 1 * * *}", zone = "UTC")
+    @Scheduled(cron = "${savings-interest.cron}", zone = "UTC")
     @SchedulerLock(name = "savings-interest")
     public void payDueInterest() {
         LocalDate today = LocalDate.now(clock);

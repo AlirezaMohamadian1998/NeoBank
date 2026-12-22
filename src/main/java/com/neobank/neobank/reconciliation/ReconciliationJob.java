@@ -20,7 +20,7 @@ public class ReconciliationJob {
     private final BankTransactionRepository bankTransactionRepository;
 
     // Checks every account and every transaction in full each night, so a missed night leaves nothing unchecked
-    @Scheduled(cron = "${reconciliation.cron:0 30 3 * * *}", zone = "UTC")
+    @Scheduled(cron = "${reconciliation.cron}", zone = "UTC")
     @SchedulerLock(name = "reconciliation")
     public ReconciliationResult reconcile() {
         ReconciliationResult result = new ReconciliationResult(

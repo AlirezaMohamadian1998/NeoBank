@@ -35,7 +35,7 @@ public class CardAuthorizationExpiryJob {
             .includes(ConcurrencyFailureException.class)
             .build());
 
-    @Scheduled(cron = "${card-authorizations.cron:0 */10 * * * *}", zone = "UTC")
+    @Scheduled(cron = "${card-authorizations.cron}", zone = "UTC")
     @SchedulerLock(name = "card-authorization-expiry")
     public void expireDueAuthorizations() {
         Instant now = Instant.now(clock);

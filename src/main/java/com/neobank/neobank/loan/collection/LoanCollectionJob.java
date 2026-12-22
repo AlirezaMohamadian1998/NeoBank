@@ -23,7 +23,7 @@ public class LoanCollectionJob {
 
     private final Clock clock;
 
-    @Scheduled(cron = "${loan-collections.cron:0 30 0 * * *}", zone = "UTC")
+    @Scheduled(cron = "${loan-collections.cron}", zone = "UTC")
     @SchedulerLock(name = "loan-collections")
     public void collectDueInstallments() {
         LocalDate today = LocalDate.now(clock);

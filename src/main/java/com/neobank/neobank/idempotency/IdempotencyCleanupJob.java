@@ -27,7 +27,7 @@ public class IdempotencyCleanupJob {
 
     private final Clock clock;
 
-    @Scheduled(cron = "${idempotency.cleanup-cron:0 0 2 * * *}", zone = "UTC")
+    @Scheduled(cron = "${idempotency.cleanup-cron}", zone = "UTC")
     @SchedulerLock(name = "idempotency-cleanup")
     public void deleteExpiredRecords() {
         Instant cutoff = Instant.now(clock).minus(idempotencyProperties.retention());

@@ -36,7 +36,7 @@ public class CreditStatementJob {
             .includes(ConcurrencyFailureException.class)
             .build());
 
-    @Scheduled(cron = "${credit-statements.cron:0 15 0 * * *}", zone = "UTC")
+    @Scheduled(cron = "${credit-statements.cron}", zone = "UTC")
     @SchedulerLock(name = "credit-statements")
     public void generateDueStatementsAndChargeLateFees() {
         LocalDate today = LocalDate.now(clock);

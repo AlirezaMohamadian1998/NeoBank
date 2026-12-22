@@ -30,7 +30,7 @@ public class ProcessedNotificationEventCleanupJob {
 
     private final Clock clock;
 
-    @Scheduled(cron = "${notification.cleanup-cron:0 45 2 * * *}", zone = "UTC")
+    @Scheduled(cron = "${notification.cleanup-cron}", zone = "UTC")
     @SchedulerLock(name = "processed-notification-event-cleanup")
     public void deleteExpiredEvents() {
         Instant cutoff = Instant.now(clock).minus(RETENTION);
