@@ -1,10 +1,14 @@
 package com.neobank.neobank.jobrun;
 
+import com.neobank.neobank.admin.AdminProperties;
+import com.neobank.neobank.admin.AdminProperties.ConfiguredAdmin;
+import com.neobank.neobank.mail.MailService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.function.IntSupplier;
 
@@ -13,7 +17,14 @@ import java.util.function.IntSupplier;
 @RequiredArgsConstructor
 public class JobRunRecorder {
 
+    // Keeps a job that runs every 10 minutes from sending a mail each time
+    private static final Duration QUIET_PERIOD = Duration.ofHours(12);
+
     private final JobRunRepository jobRunRepository;
+
+    private final AdminProperties adminProperties;
+
+    private final MailService mailService;
 
     private final Clock clock;
 
@@ -31,5 +42,21 @@ public class JobRunRecorder {
         }
 
         jobRunRepository.save(run);
+
+        if (run.getOutcome(run.getFinishedAt()) != JobRunOutcome.SUCCEEDED
+                && !jobRunRepository.hasFailedRunBefore(job, run.getId(), run.getStartedAt().minus(QUIET_PERIOD))) {
+            emailAdmins(run);
+        }
+    }
+
+    // Sent directly, not through the outbox, so it still goes out while Kafka is down
+    private void emailAdmins(JobRun run) {
+        for (ConfiguredAdmin admin : adminProperties.admins()) {
+            try {
+                mailService.sendJobRunFailed(admin.email(), run.getJob(), run.getStartedAt(), run.getFailedItems());
+            } catch (RuntimeException e) {
+                log.error("Could not email an Admin about the failed run of job {}", run.getJob(), e);
+            }
+        }
     }
 }

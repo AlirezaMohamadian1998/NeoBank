@@ -24,4 +24,14 @@ public interface JobRunRepository extends JpaRepository<JobRun, Long> {
             order by r.startedAt
             """)
     List<Long> findIdsStartedBefore(@Param("cutoff") Instant cutoff, Pageable pageable);
+
+    // Only earlier runs count: when two instances fail at once, a second mail is better than none
+    @Query("""
+            select count(r) > 0 from JobRun r
+            where r.job = :job
+              and r.id < :runId
+              and r.startedAt > :since
+              and (r.error is not null or r.failedItems > 0)
+            """)
+    boolean hasFailedRunBefore(@Param("job") ScheduledJob job, @Param("runId") Long runId, @Param("since") Instant since);
 }
