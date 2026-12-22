@@ -465,6 +465,9 @@ class OpenApiIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/admin/outbox'].get.tags[0]").value("Admin operations"))
                 .andExpect(jsonPath("$.paths['/api/admin/dead-letters'].get.summary").value("Count the Dead Letters"))
                 .andExpect(jsonPath("$.paths['/api/admin/dead-letters'].get.responses['503'].description").value("Kafka didn't answer."))
+                .andExpect(jsonPath("$.paths['/api/admin/dead-letters/retry'].post.summary").value("Retry the Dead Letters"))
+                .andExpect(jsonPath("$.paths['/api/admin/dead-letters/retry'].post.responses['503'].description").value(containsString("The Dead Letters are kept")))
+                .andExpect(jsonPath("$.components.schemas.DeadLettersRetryResponse.properties.retriedEvents.description").isNotEmpty())
                 .andExpect(jsonPath("$.components.schemas.OutboxStatusResponse.properties.oldestPendingAt.description").isNotEmpty())
                 .andExpect(jsonPath("$.components.schemas.DeadLettersResponse.properties.topics.description").isNotEmpty())
                 .andExpect(jsonPath("$.tags[?(@.name == 'Admin operations')].description").isNotEmpty());

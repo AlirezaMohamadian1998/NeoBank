@@ -1,6 +1,7 @@
 package com.neobank.neobank.outbox;
 
 import com.neobank.neobank.outbox.dto.DeadLettersResponse;
+import com.neobank.neobank.outbox.dto.DeadLettersRetryResponse;
 import com.neobank.neobank.outbox.dto.OutboxStatusResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -8,8 +9,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.security.Principal;
 
 @Tag(name = "Admin operations")
 @RestController
@@ -18,6 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminOutboxController {
 
     private final AdminOutboxService adminOutboxService;
+
+    private final DeadLetterService deadLetterService;
 
     @Operation(
             summary = "Show the events waiting to be sent",
@@ -38,6 +44,19 @@ public class AdminOutboxController {
     @ApiResponse(responseCode = "503", description = "Kafka didn't answer.")
     @GetMapping("/dead-letters")
     public ResponseEntity<DeadLettersResponse> getDeadLetters() {
-        return ResponseEntity.ok(adminOutboxService.getDeadLetters());
+        return ResponseEntity.ok(deadLetterService.getDeadLetters());
+    }
+
+    @Operation(
+            summary = "Retry the Dead Letters",
+            description = "Sends every Dead Letter back to its consumers and removes it from the Dead Letters. "
+                    + "Fix the cause first: an event that fails again becomes a Dead Letter again, after up to 7 seconds of retries. "
+                    + "Consumers skip what they have already handled, so nothing is done twice. Recorded in the Audit Log."
+    )
+    @ApiResponse(responseCode = "200", description = "The events were sent again; also when there were none.")
+    @ApiResponse(responseCode = "503", description = "Kafka didn't answer or didn't take every event. The Dead Letters are kept, so retry later.")
+    @PostMapping("/dead-letters/retry")
+    public ResponseEntity<DeadLettersRetryResponse> retryDeadLetters(Principal principal) {
+        return ResponseEntity.ok(deadLetterService.retryDeadLetters(principal.getName()));
     }
 }

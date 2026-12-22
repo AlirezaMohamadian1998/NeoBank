@@ -2,7 +2,6 @@ package com.neobank.neobank.outbox;
 
 import com.neobank.neobank.shared.KafkaTestContainerConfiguration;
 import com.neobank.neobank.shared.TestContainerConfiguration;
-import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,7 +9,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -18,7 +16,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Map;
 
-import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -42,16 +39,10 @@ class AdminOutboxIntegrationTest {
     private OutboxEventRepository outboxEventRepository;
 
     @Autowired
-    private AdminOutboxService adminOutboxService;
-
-    @Autowired
     private TransactionTemplate transactionTemplate;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
-
-    @Autowired
-    private KafkaTemplate<String, String> kafkaTemplate;
 
     @BeforeEach
     void setUp() {
@@ -81,26 +72,8 @@ class AdminOutboxIntegrationTest {
     }
 
     @Test
-    void deadLettersAreCountedPerTopicOverAllItsPartitions() throws Exception {
-        long before = adminOutboxService.getDeadLetters().totalWaiting();
-        for (int partition = 0; partition < AggregateType.INTERNAL_ACCOUNT.getPartitions(); partition++) {
-            kafkaTemplate.send(new ProducerRecord<>(AggregateType.INTERNAL_ACCOUNT.getDeadLetterTopic(), partition, "key", "{}")).join();
-        }
-        kafkaTemplate.send(AggregateType.LOAN.getDeadLetterTopic(), "key", "{}").join();
-
-        mockMvc.perform(get("/api/admin/dead-letters").with(ADMIN))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalWaiting").value(before + 4))
-                .andExpect(jsonPath("$.topics", hasSize(AggregateType.values().length)))
-                .andExpect(jsonPath("$.topics[?(@.topic == 'neobank.internal-account')].waiting").value(3))
-                .andExpect(jsonPath("$.topics[?(@.topic == 'neobank.loan')].waiting").value(1))
-                .andExpect(jsonPath("$.topics[?(@.topic == 'neobank.customer')].waiting").value(0));
-    }
-
-    @Test
     void customersAreRefused() throws Exception {
         mockMvc.perform(get("/api/admin/outbox").with(user("customer@example.com"))).andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/admin/dead-letters").with(user("customer@example.com"))).andExpect(status().isForbidden());
     }
 
     private void recordEvent(String aggregateId) {

@@ -25,8 +25,9 @@ public class ProcessedNotificationEventCleanupJob {
 
     static final int BATCH_SIZE = 1000;
 
-    // the topics keep events 7 days, so an older event can no longer be redelivered
-    static final Duration RETENTION = Duration.ofDays(7);
+    // A Dead Letter can be retried for 14 days or a bit longer, because Kafka deletes in whole segments.
+    // The ids must outlive it, or a retry could send a mail twice.
+    static final Duration RETENTION = Duration.ofDays(30);
 
     private final ProcessedNotificationEventRepository processedNotificationEventRepository;
 

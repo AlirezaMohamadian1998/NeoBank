@@ -19,7 +19,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
         + "- `LOAN_REPAYMENT_ACCOUNT_CHANGED`: a Loan's repayment account changed.\n"
         + "- `APPLICATION_SUBMITTED`, `APPLICATION_CANCELLED`: a customer applied for credit, or cancelled a pending Application.\n"
         + "- `APPLICATION_APPROVED`, `APPLICATION_DECLINED`: an Admin approved or declined an Application.\n"
-        + "- `RECORD_VIEWED`, `RECORDS_SEARCHED`: an Admin looked at one record, or at a list or search of them.")
+        + "- `RECORD_VIEWED`, `RECORDS_SEARCHED`: an Admin looked at one record, or at a list or search of them.\n"
+        + "- `DEAD_LETTERS_RETRIED`: an Admin sent the Dead Letters back to their consumers.")
 public enum AuditEventType {
     SIGN_IN,
     SIGN_OUT,
@@ -42,5 +43,6 @@ public enum AuditEventType {
     APPLICATION_APPROVED,
     APPLICATION_DECLINED,
     RECORD_VIEWED,
-    RECORDS_SEARCHED
+    RECORDS_SEARCHED,
+    DEAD_LETTERS_RETRIED
 }
