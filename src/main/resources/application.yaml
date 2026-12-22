@@ -50,6 +50,37 @@ server:
         secure: true
         http-only: true
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include:
+          - health
+          - info
+  info:
+    env:
+      enabled: true
+  endpoint:
+    health:
+      show-details: when-authorized
+      roles:
+        - ADMIN
+      group:
+        readiness:
+          # Kafka is left out: the outbox keeps events while it's down, so requests still work
+          include:
+            - readinessState
+            - db
+            - redis
+  health:
+    mail:
+      # Production sends over Brevo's HTTP API, so there's no SMTP server to check
+      enabled: false
+
+info:
+  # Set by Render; the Docker build has no .git folder to read the commit from
+  git-commit: ${RENDER_GIT_COMMIT:unknown}
+
 springdoc:
   default-flat-param-object: true
   default-produces-media-type: application/json
