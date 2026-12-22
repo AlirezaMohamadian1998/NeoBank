@@ -64,6 +64,7 @@ import com.neobank.neobank.ledger.AccountClosedException;
 import com.neobank.neobank.ledger.AccountFrozenException;
 import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.InvalidAccountStatusTransitionException;
+import com.neobank.neobank.outbox.KafkaUnavailableException;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.loan.InvalidLoanApplicationException;
 import com.neobank.neobank.loan.LoanNotFoundException;
@@ -163,6 +164,7 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new TooManyRequestsException(30), HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),
                 Arguments.of(new EmailAlreadyRegisteredException("detail"), HttpStatus.CONFLICT, "Email already registered"),
                 Arguments.of(new FxProviderUnavailableException("detail"), HttpStatus.SERVICE_UNAVAILABLE, "Fx provider unavailable"),
+                Arguments.of(new KafkaUnavailableException("detail", null), HttpStatus.SERVICE_UNAVAILABLE, "Kafka unavailable"),
                 Arguments.of(new FxRateLockUnavailableException("detail"), HttpStatus.CONFLICT, "Fx rate lock unavailable"),
                 Arguments.of(new IdempotencyConflictException("detail"), HttpStatus.CONFLICT, "Idempotency Conflict"),
                 Arguments.of(new IdempotencyResultNotFoundException("detail"), HttpStatus.INTERNAL_SERVER_ERROR, "Idempotency result not found"),

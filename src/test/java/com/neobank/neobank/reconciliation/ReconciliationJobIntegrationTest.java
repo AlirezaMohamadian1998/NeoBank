@@ -13,6 +13,7 @@ import com.neobank.neobank.transaction.TransactionIntegrationTestSupport;
 import com.neobank.neobank.transaction.deposit.DepositService;
 import com.neobank.neobank.transaction.deposit.dto.DepositRequest;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -82,6 +83,20 @@ class ReconciliationJobIntegrationTest extends TransactionIntegrationTestSupport
         assertThat(ledgerAccountRepository.findById(internalAccountTRY.getLedgerAccount().getId()).orElseThrow().getBalance())
                 .isEqualByComparingTo("100.00");
         assertNothingReported(reconciliationJob.reconcile());
+    }
+
+    // The fixtures replace the seeded accounts, so the migrations run once more in an empty schema
+    @Test
+    void aNewBankStartsWithoutBalancesThatHaveNoEntries() {
+        try {
+            Flyway.configure().dataSource(jdbcTemplate.getDataSource()).schemas("new_bank").load().migrate();
+
+            assertThat(jdbcTemplate.queryForList("SELECT balance FROM new_bank.ledger_accounts", BigDecimal.class))
+                    .isNotEmpty()
+                    .allSatisfy(balance -> assertThat(balance).isZero());
+        } finally {
+            jdbcTemplate.execute("DROP SCHEMA IF EXISTS new_bank CASCADE");
+        }
     }
 
     @Test
