@@ -1,6 +1,6 @@
 # Known limitations
 
-- Apart from deciding Applications, Admins can only read. They can't change anything else for a customer through the API.
+- Apart from deciding Applications and retrying dead letters, Admins can only read. They can't change anything else for a customer through the API.
 - There is no automatic credit policy, such as a maximum number of loans or a score: an Admin decides every Application (see [ADR 0014](adr/0014-admins-decide-applications-without-credit-policy-checks.md)). An Application can't be edited or counter-offered; the customer cancels it and applies again.
 - A Statement Payment Outcome is worked out from the ledger when it's read, not stored, so statements can't be filtered by it.
 - Debit cards can't be replaced; a new one is issued instead.
@@ -31,9 +31,10 @@
 - Deposits and withdrawals stand in for cash at an ATM or branch; there is no cash-handling or external payment rail behind them.
 - Emails go out for signup, password resets and changes, transfers from other customers, failed loan collections, and Application decisions, and an email isn't marked as delivered anywhere. There are no push notifications or mute settings for the in-app inbox.
 - Emails are sent at least once: a crash between sending and recording the event as handled sends it again.
-- An event that keeps failing waits in its dead-letter topic for 14 days; there is no tool to replay it yet.
+- An event that keeps failing waits in its dead-letter topic for about 14 days and is then lost. Dead letters can only be counted and retried all together, not opened or retried one by one.
 - An internal account's projected balance can lag behind its entries for a moment, and while the consumer is down it falls behind until it is back.
-- Reconciliation only logs what it finds; nothing alerts on it.
+- The Admins' email about a reconciliation gives only the number of mismatches; which accounts or transactions they are is only in the log. The same goes for the items other jobs skip.
+- Nothing alerts on dead letters, a stuck outbox, an overdue job, or an interrupted run; an Admin has to look. Nothing in the app can alert when the app itself is down, which needs an uptime monitor outside it.
 - Kafka runs as one node without replication, so losing its disk loses events not yet consumed. The outbox keeps published events for 7 days, but nothing republishes them automatically.
 - Full names from before the name rule aren't checked or cleaned.
 - Two reset links for one customer used at the same instant can both pass the password-version check, and the later reset wins. The mail cooldown keeps such links at least two minutes apart. A link gets the password version when it is sent, not when it was asked for, so a password change in between doesn't end it.
