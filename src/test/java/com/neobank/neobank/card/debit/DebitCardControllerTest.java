@@ -80,7 +80,7 @@ class DebitCardControllerTest {
         given(debitCardService.issueDebitCard(email, accountNumber, idempotencyKey))
                 .willReturn(response);
 
-        mockMvc.perform(post("/api/debit-cards/{accountNumber}", accountNumber)
+        mockMvc.perform(post("/api/accounts/{accountNumber}/debit-cards", accountNumber)
                         .header("Idempotency-Key", idempotencyKey)
                         .with(user(email)).with(csrf()))
                 .andExpect(status().isCreated())
@@ -99,14 +99,14 @@ class DebitCardControllerTest {
         String email = "customer@example.com";
         String accountNumber = "a12345678900987a";
 
-        mockMvc.perform(post("/api/debit-cards/{accountNumber}", accountNumber)
+        mockMvc.perform(post("/api/accounts/{accountNumber}/debit-cards", accountNumber)
                         .header("Idempotency-Key", idempotencyKey)
                         .with(user(email)).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Validation failed"))
                 .andExpect(jsonPath("$.detail").value("Validation failed for one or more parameters"))
-                .andExpect(jsonPath("$.instance").value("/api/debit-cards/%s".formatted(accountNumber)))
+                .andExpect(jsonPath("$.instance").value("/api/accounts/%s/debit-cards".formatted(accountNumber)))
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.errors.accountNumber").value("Account number must be exactly 14 digits"));
 
@@ -118,7 +118,7 @@ class DebitCardControllerTest {
         String idempotencyKey = "11111111111111111111111111111111";
         String accountNumber = "12345678900987";
 
-        mockMvc.perform(post("/api/debit-cards/{accountNumber}", accountNumber)
+        mockMvc.perform(post("/api/accounts/{accountNumber}/debit-cards", accountNumber)
                         .header("Idempotency-Key", idempotencyKey).with(csrf()))
                 .andExpect(status().isUnauthorized());
 
@@ -130,7 +130,7 @@ class DebitCardControllerTest {
         String email = "customer@example.com";
         String accountNumber = "12345678900987";
 
-        mockMvc.perform(post("/api/debit-cards/{accountNumber}", accountNumber)
+        mockMvc.perform(post("/api/accounts/{accountNumber}/debit-cards", accountNumber)
                         .with(user(email)).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));

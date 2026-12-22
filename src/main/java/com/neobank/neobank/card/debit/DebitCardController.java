@@ -23,7 +23,7 @@ import java.util.Set;
 
 @Tag(name = "Debit Cards")
 @RestController
-@RequestMapping("/api/debit-cards")
+@RequestMapping("/api")
 @RequiredArgsConstructor
 public class DebitCardController {
 
@@ -39,7 +39,7 @@ public class DebitCardController {
     @ApiResponse(responseCode = "400", description = "Invalid account number or `Idempotency-Key`, or the account is a Savings Account.")
     @ApiResponse(responseCode = "404", description = "The customer has no account with this number.")
     @ApiResponse(responseCode = "409", description = "The account is frozen or closed, or the `Idempotency-Key` was used for another account.")
-    @PostMapping("/{accountNumber}")
+    @PostMapping("/accounts/{accountNumber}/debit-cards")
     public ResponseEntity<DebitCardIssueResponse> issueDebitCard(
             Principal principal,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
@@ -55,7 +55,7 @@ public class DebitCardController {
     @ApiResponse(responseCode = "200", description = "The card.")
     @ApiResponse(responseCode = "400", description = "The card reference isn't 32 hexadecimal characters.")
     @ApiResponse(responseCode = "404", description = "The customer has no debit card with this reference.")
-    @GetMapping("/{cardReference}")
+    @GetMapping("/debit-cards/{cardReference}")
     public ResponseEntity<DebitCardRetrieveResponse> getDebitCard(
             @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
             @PathVariable
@@ -70,7 +70,7 @@ public class DebitCardController {
 
     @Operation(summary = "List the customer's debit cards", description = "A page of the customer's debit cards, of every status or only the given ones.")
     @ApiResponse(responseCode = "200", description = "A page of cards.")
-    @GetMapping
+    @GetMapping("/debit-cards")
     public ResponseEntity<PagedModel<DebitCardRetrieveResponse>> getDebitCards(
             Principal principal,
             @Parameter(description = "Only cards in these statuses; repeat it for several, as in `?status=FROZEN&status=INACTIVE`. Left out, cards of every status are listed.")
@@ -100,7 +100,7 @@ public class DebitCardController {
     @ApiResponse(responseCode = "400", description = "The card reference isn't 32 hexadecimal characters, or `status` is `INACTIVE` or unknown.")
     @ApiResponse(responseCode = "404", description = "The customer has no debit card with this reference.")
     @ApiResponse(responseCode = "409", description = "The card can't move from its current status to `status`, or it has expired.")
-    @PatchMapping("/{cardReference}/status/{status}")
+    @PatchMapping("/debit-cards/{cardReference}/status/{status}")
     public ResponseEntity<DebitCardRetrieveResponse> changeCardStatus(
             @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
             @PathVariable
@@ -124,7 +124,7 @@ public class DebitCardController {
     @ApiResponse(responseCode = "400", description = "Invalid body, a limit is over the bank's maximum, or the per-transaction limit is over the daily limit.")
     @ApiResponse(responseCode = "404", description = "The customer has no debit card with this reference.")
     @ApiResponse(responseCode = "409", description = "The card is blocked or closed.")
-    @PutMapping("/{cardReference}/spending-limits")
+    @PutMapping("/debit-cards/{cardReference}/spending-limits")
     public ResponseEntity<DebitCardRetrieveResponse> updateSpendingLimits(
             @Parameter(description = "The card's 32-character reference.", example = "7c4e2a9b1d3f5e6a8b0c2d4e6f8a0b1c")
             @PathVariable
