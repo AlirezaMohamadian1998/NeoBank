@@ -16,7 +16,7 @@
 - Authorizations made before the hold period was changed keep their original `expiresAt`.
 - Bearer tokens can't be revoked or refreshed; they are valid until they expire after 15 minutes.
 - Anyone who knows a customer's email can lock their login for 15 minutes with five wrong passwords. Existing sessions keep working. The per-IP limit doesn't stop this for one customer (five tries fit easily in it); it only slows locking many customers from one address.
-- The client IP is the connection's address. `X-Forwarded-For` isn't trusted, so behind a proxy or load balancer every request would share the proxy's limit until the trusted proxy is configured.
+- Only proxies with a private address are trusted to forward the client IP. Behind one with a public address, such as a CDN, every client would appear with that proxy's address until it is added to `server.tomcat.remoteip.internal-proxies`.
 - Customers behind one shared address, such as an office network or a mobile carrier, share its limits.
 - The daily card limit resets at midnight UTC for every customer; there is no per-customer time zone.
 - A payment already in progress uses the limits it read. A limit change made at the same moment applies from the next payment.
@@ -40,6 +40,8 @@
 - Signup and reset links live only in Redis. If Redis loses its data, unused links stop working and the customer asks for a new one.
 - The SMTP connection has no username, password, or TLS settings yet; a real mail provider needs them.
 - Savings interest is paid gross: no withholding tax.
+- Cross-currency operations that need new rates stop while the FX provider is down and the cached rates have expired (rates are cached for about an hour). An FX rate lock taken earlier still works.
+- A database query that hangs has no time limit; only waiting for a free connection does.
 - The FX clearing balances are not revalued and no FX profit or loss is booked: rounding and rate changes, such as a refund at a worse rate than its purchase, simply stay in the clearing balances. Cross-currency transactions from before the clearing accounts existed keep their two entries.
 - Savings rates are per currency, not per customer or account, and time deposits aren't supported.
 - Cents lost when a savings interest line is rounded down aren't carried over.
