@@ -458,6 +458,19 @@ class OpenApiIntegrationTest {
     }
 
     @Test
+    void adminOutboxEndpointsAreDocumented() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/admin/outbox'].get.summary").value("Show the events waiting to be sent"))
+                .andExpect(jsonPath("$.paths['/api/admin/outbox'].get.tags[0]").value("Admin operations"))
+                .andExpect(jsonPath("$.paths['/api/admin/dead-letters'].get.summary").value("Count the Dead Letters"))
+                .andExpect(jsonPath("$.paths['/api/admin/dead-letters'].get.responses['503'].description").value("Kafka didn't answer."))
+                .andExpect(jsonPath("$.components.schemas.OutboxStatusResponse.properties.oldestPendingAt.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.DeadLettersResponse.properties.topics.description").isNotEmpty())
+                .andExpect(jsonPath("$.tags[?(@.name == 'Admin operations')].description").isNotEmpty());
+    }
+
+    @Test
     void inboxEndpointsAreDocumented() throws Exception {
         String notifications = "$.paths['/api/customers/me/notifications']";
 

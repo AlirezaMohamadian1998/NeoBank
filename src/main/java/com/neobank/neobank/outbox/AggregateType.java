@@ -19,4 +19,9 @@ public enum AggregateType {
     private final String topic;
 
     private final int partitions;
+
+    // Spring Kafka's default name for the topic a failed event is moved to
+    public String getDeadLetterTopic() {
+        return topic + "-dlt";
+    }
 }

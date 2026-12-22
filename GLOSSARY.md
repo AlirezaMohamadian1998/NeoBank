@@ -360,3 +360,7 @@ _Avoid_: Job execution, batch run
 **Overdue Job**:
 A scheduled job whose next run after its last Job Run should have started by now but hasn't.
 _Avoid_: Missed job, late job
+
+**Dead Letter**:
+An event a consumer gave up on after its retries, kept aside so that it can be handled later.
+_Avoid_: Failed message, poison message
