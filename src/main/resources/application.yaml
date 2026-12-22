@@ -43,6 +43,9 @@ spring:
       properties:
         # How long a send may wait for an unreachable broker; the outbox publisher holds a database connection meanwhile
         "[max.block.ms]": 5000
+        # The same for a broker that stops answering after the app has connected
+        "[request.timeout.ms]": 10000
+        "[delivery.timeout.ms]": 30000
     consumer:
       # a new consumer group starts from the oldest kept event, so nothing recorded before its first run is skipped
       auto-offset-reset: earliest
@@ -68,6 +71,9 @@ server:
         http-only: true
 
 logging:
+  level:
+    # Logs a stack trace per failed send; OutboxPublisher and the dead-letter handler log the failure themselves
+    org.springframework.kafka.support.LoggingProducerListener: "off"
   pattern:
     level: "%5p [%X{requestId:-}]"
 

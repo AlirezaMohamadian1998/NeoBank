@@ -8,11 +8,13 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.kafka.KafkaException;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.test.context.ActiveProfiles;
@@ -36,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest
 @ActiveProfiles("integration")
 @Import({TestContainerConfiguration.class, KafkaTestContainerConfiguration.class})
+@ExtendWith(OutputCaptureExtension.class)
 class OutboxPublisherIntegrationTest {
 
     @Autowired
@@ -112,14 +115,16 @@ class OutboxPublisherIntegrationTest {
     }
 
     @Test
-    void aFailedSendLeavesTheBatchUnpublishedAndTheNextRunSendsIt() {
+    void aFailedSendLeavesTheBatchUnpublishedAndTheNextRunSendsIt(CapturedOutput output) {
         recordTransferEvent(1);
         // Over Kafka's 1 MB record limit, so this send fails
         transactionTemplate.executeWithoutResult(status ->
                 outboxService.record(AggregateType.TRANSFER, aggregateId, "TestEvent", 1, Map.of("n", 2, "pad", "x".repeat(1_100_000))));
         recordTransferEvent(3);
 
-        assertThatThrownBy(outboxPublisher::publishPendingEvents).isInstanceOf(KafkaException.class);
+        outboxPublisher.publishPendingEvents();
+        assertThat(output).containsOnlyOnce("Could not publish 3 outbox events")
+                .doesNotContain("RecordTooLargeException", "LoggingProducerListener");
         assertThat(outboxEventRepository.findAll()).allSatisfy(event -> assertThat(event.getPublishedAt()).isNull());
 
         jdbcTemplate.update("UPDATE outbox_events SET payload = '{\"n\": 2}'::jsonb WHERE payload ? 'pad'");
