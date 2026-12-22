@@ -59,6 +59,14 @@ class HealthProbesIntegrationTest {
     }
 
     @Test
+    void adminsSeeKafkasStatus() throws Exception {
+        mockMvc.perform(get("/actuator/health").with(user("admin:admin@neobank.test").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.kafka.status").value("UP"))
+                .andExpect(jsonPath("$.components.kafka.details.brokers").value(1));
+    }
+
+    @Test
     void readinessChecksWhatRequestsNeedAndLivenessChecksNoDependency() {
         assertThat(componentsOf("readiness")).containsExactlyInAnyOrder("readinessState", "db", "redis");
         // A database or Redis outage must not look like a broken app that needs a restart
