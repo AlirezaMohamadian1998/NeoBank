@@ -36,6 +36,17 @@ The customer pays 549.37 interest in total.
 
 - A job runs every day at 00:30 UTC (`loan-collections.cron`) and takes every installment that is due today or earlier from the repayment account, oldest first, each together with its late fee and penalty interest. It takes whole installments only and stops at the first one the account can't cover. A frozen repayment account pays nothing, so its installments are missed. If the job missed days, it catches up in one run. It also runs once when the application starts, so installments missed while the application was down are collected as soon as it is back.
 - An installment is `SCHEDULED` before its due date, `DUE` on its due date while unpaid, `OVERDUE` from the next day while unpaid, and `PAID` once collected. The status comes from the date, so an installment shows `DUE` from midnight until the job runs.
+
+  ```mermaid
+  stateDiagram-v2
+      [*] --> SCHEDULED: loan paid out
+      SCHEDULED --> DUE: due date comes
+      DUE --> OVERDUE: still unpaid the next day
+      SCHEDULED --> PAID: paid ahead or loan paid off
+      DUE --> PAID: collected
+      OVERDUE --> PAID: collected with penalty interest, plus a late fee after 5 days
+  ```
+
 - After the last installment is collected, the loan is `PAID_OFF`.
 - A failed collection gives no error, since there's no request to answer: the installment simply stays unpaid and becomes overdue. Customers see it in the loan's `overdue` flag and the schedule, and get one "Collection failed" email per installment, at its first failed collection, with the reason (not enough money or a frozen account) and the total now needed. An installment the run stops before counts as failed too.
 

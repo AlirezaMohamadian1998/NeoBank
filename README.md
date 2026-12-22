@@ -46,6 +46,18 @@ The companion React + TypeScript frontend lives in [NeoBank-Web](https://github.
 
 A Spring Boot monolith organized by feature package. JPA entities carry their own domain rules; services coordinate them.
 
+```mermaid
+flowchart LR
+    web[Web app] -->|session cookie| app
+    api[API clients] -->|bearer token| app
+    app[NeoBank<br/>Spring Boot monolith]
+    app <--> pg[(PostgreSQL<br/>accounts, ledger, customers, outbox)]
+    app <--> redis[(Redis<br/>sessions, rate limits, FX locks, quotes, job locks)]
+    app <-->|events| kafka[[Kafka]]
+    app -->|exchange rates| fx[FX provider]
+    app -->|emails| mail[Email provider]
+```
+
 - **Double-entry ledger.** Every balance change goes through `LedgerPostingService`, and a `BankTransaction` completes only when its debits equal its credits in every currency. Each ledger account has optional minimum and maximum balances: overdraft and credit limits are the same check ([ADR 0004](docs/adr/0004-double-entry-ledger-with-balance-bounds.md)).
 - **Cross-currency through FX clearing accounts.** A cross-currency movement posts four entries, so every currency balances on its own ([ADR 0005](docs/adr/0005-fx-through-clearing-accounts.md)).
 - **Concurrency.** Optimistic locking with automatic retries on ledger rows, and pessimistic row locks where an operation must happen once, such as a capture, a refund, or a decision on an Application ([ADR 0006](docs/adr/0006-optimistic-locking-with-retries.md)).

@@ -22,6 +22,14 @@ A debit card is funded by a current account; a savings account is rejected with 
 
 A card payment has two steps. An **authorization** holds the money on the card's linked account; nothing is posted yet. A **capture** then posts the purchase, or a **release** or **expiry** gives the hold back. See [GLOSSARY.md](../GLOSSARY.md) for the terms.
 
+```mermaid
+stateDiagram-v2
+    [*] --> AUTHORIZED: payment accepted, money held
+    AUTHORIZED --> CAPTURED: merchant captures, purchase posted
+    AUTHORIZED --> RELEASED: merchant releases, hold given back
+    AUTHORIZED --> EXPIRED: 7 days pass, hold given back
+```
+
 - `POST /api/cards/{cardReference}/payments` authorizes a payment with debit and credit cards alike and returns `201 Created` with the authorization: its `authorizationReference`, `status`, the `amount` and `currency`, the `heldAmount` in the linked account's currency, `authorizedAt`, `expiresAt`, and once captured the `capturedAmount` and `purchaseReference`. The response's `linkedAccountNumber` is the account that holds the money.
 - Only active, unexpired cards can pay. Other cards are rejected with `409 Conflict`.
 - With a `merchantAccountNumber`, the payment goes to that NeoBank account and stays `AUTHORIZED` until the merchant captures or releases it. Without one, the merchant is outside NeoBank: the payment is captured at once and the money goes to the settlement account in the payment currency.
