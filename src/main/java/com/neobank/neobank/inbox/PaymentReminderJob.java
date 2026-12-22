@@ -49,23 +49,8 @@ public class PaymentReminderJob {
 
     public int sendPaymentReminders() {
         LocalDate today = LocalDate.now(clock);
-        int failedItems = 0;
 
-        try {
-            transactionTemplate.executeWithoutResult(status -> recordStatementReminders(today));
-        } catch(RuntimeException e) {
-            log.error("Recording Credit Statement payment reminders failed", e);
-            failedItems++;
-        }
-
-        try {
-            transactionTemplate.executeWithoutResult(status -> recordInstallmentReminders(today));
-        } catch(RuntimeException e) {
-            log.error("Recording Loan Installment payment reminders failed", e);
-            failedItems++;
-        }
-
-        return failedItems;
+        return recordStatementReminders(today) + recordInstallmentReminders(today);
     }
 
     // the startup run catches up a night missed while the app was down; the self-call skips the lock, so every instance catches up
@@ -74,33 +59,51 @@ public class PaymentReminderJob {
         runScheduled();
     }
 
-    private void recordStatementReminders(LocalDate today) {
+    private int recordStatementReminders(LocalDate today) {
         LocalDate windowEnd = today.plusDays(REMINDER_WINDOW_DAYS);
+        int failedItems = 0;
 
         for(CreditStatement statement : creditStatementRepository.findUnclosedPositiveDueBetween(today, windowEnd)) {
-            outboxService.record(
-                    AggregateType.CREDIT_ACCOUNT,
-                    statement.getCreditAccount().getAccountNumber(),
-                    StatementPaymentReminder.TYPE,
-                    StatementPaymentReminder.VERSION,
-                    new StatementPaymentReminder(statement.getStatementReference())
-            );
+            String statementReference = statement.getStatementReference();
+            try {
+                transactionTemplate.executeWithoutResult(status -> outboxService.record(
+                        AggregateType.CREDIT_ACCOUNT,
+                        statement.getCreditAccount().getAccountNumber(),
+                        StatementPaymentReminder.TYPE,
+                        StatementPaymentReminder.VERSION,
+                        new StatementPaymentReminder(statementReference)
+                ));
+            } catch(RuntimeException e) {
+                log.error("Recording the payment reminder failed for Credit Statement {}", statementReference, e);
+                failedItems++;
+            }
         }
+
+        return failedItems;
     }
 
-    private void recordInstallmentReminders(LocalDate today) {
+    private int recordInstallmentReminders(LocalDate today) {
         LocalDate windowStart = today.plusDays(1);
         LocalDate windowEnd = today.plusDays(REMINDER_WINDOW_DAYS);
+        int failedItems = 0;
 
         for(LoanInstallment installment : loanInstallmentRepository.findUnpaidDueBetween(windowStart, windowEnd)) {
             String loanReference = installment.getLoan().getLoanReference();
-            outboxService.record(
-                    AggregateType.LOAN,
-                    loanReference,
-                    InstallmentDueSoon.TYPE,
-                    InstallmentDueSoon.VERSION,
-                    new InstallmentDueSoon(loanReference, installment.getDueDate())
-            );
+            try {
+                transactionTemplate.executeWithoutResult(status -> outboxService.record(
+                        AggregateType.LOAN,
+                        loanReference,
+                        InstallmentDueSoon.TYPE,
+                        InstallmentDueSoon.VERSION,
+                        new InstallmentDueSoon(loanReference, installment.getDueDate())
+                ));
+            } catch(RuntimeException e) {
+                log.error("Recording the payment reminder failed for the Installment of loan {} due on {}",
+                        loanReference, installment.getDueDate(), e);
+                failedItems++;
+            }
         }
+
+        return failedItems;
     }
 }
