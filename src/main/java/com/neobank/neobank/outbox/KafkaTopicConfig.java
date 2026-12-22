@@ -24,7 +24,7 @@ public class KafkaTopicConfig {
         return new KafkaAdmin.NewTopics(Arrays.stream(AggregateType.values())
                 .flatMap(type -> Stream.of(
                         topic(type.getTopic(), type.getPartitions(), RETENTION),
-                        topic(type.getTopic() + "-dlt", type.getPartitions(), DEAD_LETTER_RETENTION)
+                        topic(type.getDeadLetterTopic(), type.getPartitions(), DEAD_LETTER_RETENTION)
                 ))
                 .toArray(NewTopic[]::new));
     }

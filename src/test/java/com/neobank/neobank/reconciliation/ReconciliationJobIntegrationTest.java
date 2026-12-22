@@ -1,6 +1,8 @@
 package com.neobank.neobank.reconciliation;
 
 import com.neobank.neobank.internalaccount.InternalAccountProjection;
+import com.neobank.neobank.jobrun.JobRunRepository;
+import com.neobank.neobank.jobrun.ScheduledJob;
 import com.neobank.neobank.ledger.InternalEntryPosted;
 import com.neobank.neobank.outbox.EventHeaders;
 import com.neobank.neobank.outbox.OutboxEvent;
@@ -11,6 +13,7 @@ import com.neobank.neobank.transaction.TransactionIntegrationTestSupport;
 import com.neobank.neobank.transaction.deposit.DepositService;
 import com.neobank.neobank.transaction.deposit.dto.DepositRequest;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +45,9 @@ class ReconciliationJobIntegrationTest extends TransactionIntegrationTestSupport
 
     @Autowired
     private OutboxEventRepository outboxEventRepository;
+
+    @Autowired
+    private JobRunRepository jobRunRepository;
 
     private String transactionReference;
 
@@ -77,6 +83,20 @@ class ReconciliationJobIntegrationTest extends TransactionIntegrationTestSupport
         assertThat(ledgerAccountRepository.findById(internalAccountTRY.getLedgerAccount().getId()).orElseThrow().getBalance())
                 .isEqualByComparingTo("100.00");
         assertNothingReported(reconciliationJob.reconcile());
+    }
+
+    // The fixtures replace the seeded accounts, so the migrations run once more in an empty schema
+    @Test
+    void aNewBankStartsWithoutBalancesThatHaveNoEntries() {
+        try {
+            Flyway.configure().dataSource(jdbcTemplate.getDataSource()).schemas("new_bank").load().migrate();
+
+            assertThat(jdbcTemplate.queryForList("SELECT balance FROM new_bank.ledger_accounts", BigDecimal.class))
+                    .isNotEmpty()
+                    .allSatisfy(balance -> assertThat(balance).isZero());
+        } finally {
+            jdbcTemplate.execute("DROP SCHEMA IF EXISTS new_bank CASCADE");
+        }
     }
 
     @Test
@@ -116,6 +136,20 @@ class ReconciliationJobIntegrationTest extends TransactionIntegrationTestSupport
         assertThat(reconciliationJob.reconcile().unbalancedTransactions())
                 .singleElement()
                 .satisfies(transaction -> assertThat(transaction.getReference()).isEqualTo(transactionReference));
+    }
+
+    @Test
+    void everyMismatchCountsAsAFailedItemOfTheJobRun() {
+        unbalanceTheNotYetProjectedSettlementEntry();
+        jdbcTemplate.update("UPDATE ledger_accounts SET balance = balance + 1 WHERE id = ?", account.getLedgerAccount().getId());
+        jobRunRepository.deleteAll();
+
+        reconciliationJob.runScheduled();
+
+        assertThat(jobRunRepository.findAll()).singleElement().satisfies(run -> {
+            assertThat(run.getJob()).isEqualTo(ScheduledJob.RECONCILIATION);
+            assertThat(run.getFailedItems()).isEqualTo(2);
+        });
     }
 
     private void unbalanceTheNotYetProjectedSettlementEntry() {

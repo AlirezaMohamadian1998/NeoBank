@@ -2,6 +2,15 @@
 
 There are two ways to log in, each with its own Spring Security filter chain (see [ADR 0002](adr/0002-cookie-sessions-for-web-bearer-jwt-for-api.md)).
 
+```mermaid
+flowchart LR
+    request[Request] -->|bearer header,<br/>or asking for a token| token[Token chain<br/>stateless, no CSRF token]
+    request -->|anything else| session[Session chain<br/>session in Redis,<br/>CSRF token for every change]
+    token & session --> path([Which path?])
+    path -->|/api/admin/...<br/>/actuator/info| admin[Admins only]
+    path -->|other protected paths| customer[Customers only]
+```
+
 - **Web app: cookie session.** `POST /api/auth/login` with `email` and `password` returns `204 No Content` and a `NEOBANK_SESSION` cookie (HttpOnly, Secure, SameSite=Lax). The session lives in Redis and ends after 15 minutes without a request, 12 hours after sign-in however active it is (`security.session.max-lifetime`), or at `POST /api/auth/logout`, which returns `204`. A session from before the 12-hour limit existed counts its 12 hours from its next request. Logging in replaces any earlier session and CSRF token. A customer can have up to five sessions at once (see [Sessions](#sessions)).
 - **API clients (Postman, scripts): bearer token.** `POST /api/auth/token` with the same body returns a JWT (`accessToken`, `tokenType`, `expiresIn`). Send it as `Authorization: Bearer <token>`. It expires after 15 minutes. Only a password change ends it earlier.
 - A request with an `Authorization: Bearer` header goes to the token chain, which is stateless and needs no CSRF token. `POST /api/auth/token` goes to the token chain too, so it needs no CSRF token. Every other request, including signup, password resets, and session login, goes to the session chain.
@@ -14,6 +23,27 @@ With Postman: call `GET /api/auth/csrf` once and sign up with the `X-XSRF-TOKEN`
 ## Signing up
 
 Signup is email first (see [ADR 0003](adr/0003-email-first-signup.md)):
+
+```mermaid
+sequenceDiagram
+    actor customer as Customer
+    participant web as Web app
+    participant bank as NeoBank
+    participant kafka as Kafka
+    customer->>web: enters email
+    web->>bank: POST /api/customers
+    Note over bank: stores an event, no customer yet
+    bank-->>web: 202, the same for every email
+    bank->>kafka: publishes the event
+    kafka->>bank: email consumer reads it
+    bank->>customer: "Finish signing up" email with a link
+    customer->>web: opens the link, enters name and password
+    web->>bank: POST /api/customers/signup-completion
+    Note over bank: checks the link, creates the customer
+    bank-->>web: 201, the customer can log in
+```
+
+The diagram shows a new email address. A password reset works the same way, with its own two endpoints.
 
 1. `POST /api/customers` with `email` returns `202 Accepted` with no body, whatever the email. A new address gets a "Finish signing up" email with a link to `{FRONTEND_BASE_URL}/signup/complete?token=...`. An address that is already a customer gets a "Someone tried to sign up with your email" notice instead, so the answer never reveals who is a customer.
 2. The web app posts the token from the link to `POST /api/customers/signup-completion` with `token`, `password` (12 to 128 characters), and `fullName` (letters in any script, spaces, apostrophes, hyphens, and dots, where a dot must be followed by a space or end the name; up to 120 characters). It returns `201 Created` with the customer. The customer then logs in as usual; completing signup doesn't log in.

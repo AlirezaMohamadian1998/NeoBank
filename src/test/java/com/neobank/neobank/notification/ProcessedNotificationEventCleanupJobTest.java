@@ -1,5 +1,6 @@
 package com.neobank.neobank.notification;
 
+import com.neobank.neobank.jobrun.JobRunRecorder;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -28,7 +29,7 @@ class ProcessedNotificationEventCleanupJobTest {
     private final ProcessedNotificationEventRepository repository = mock(ProcessedNotificationEventRepository.class);
 
     private final ProcessedNotificationEventCleanupJob cleanupJob =
-            new ProcessedNotificationEventCleanupJob(repository, Clock.fixed(NOW, ZoneOffset.UTC));
+            new ProcessedNotificationEventCleanupJob(repository, mock(JobRunRecorder.class), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void deletesInBatchesUntilABatchComesBackShort() {

@@ -442,6 +442,38 @@ class OpenApiIntegrationTest {
     }
 
     @Test
+    void adminJobEndpointsAreDocumented() throws Exception {
+        String runs = "$.paths['/api/admin/jobs/{job}/runs'].get";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/admin/jobs'].get.summary").value("List the scheduled jobs"))
+                .andExpect(jsonPath("$.paths['/api/admin/jobs'].get.tags[0]").value("Admin operations"))
+                .andExpect(jsonPath(runs + ".description").value(containsString("Runs are kept for 90d")))
+                .andExpect(jsonPath(runs + ".responses['400'].description").value("An unknown job."))
+                .andExpect(jsonPath("$.components.schemas.ScheduledJob.description").value(containsString("LOAN_COLLECTIONS")))
+                .andExpect(jsonPath("$.components.schemas.JobRunOutcome.description").value(containsString("INTERRUPTED")))
+                .andExpect(jsonPath("$.components.schemas.JobRunResponse.properties.failedItems.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.ScheduledJobResponse.properties.overdue.description").isNotEmpty());
+    }
+
+    @Test
+    void adminOutboxEndpointsAreDocumented() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/admin/outbox'].get.summary").value("Show the events waiting to be sent"))
+                .andExpect(jsonPath("$.paths['/api/admin/outbox'].get.tags[0]").value("Admin operations"))
+                .andExpect(jsonPath("$.paths['/api/admin/dead-letters'].get.summary").value("Count the Dead Letters"))
+                .andExpect(jsonPath("$.paths['/api/admin/dead-letters'].get.responses['503'].description").value("Kafka didn't answer."))
+                .andExpect(jsonPath("$.paths['/api/admin/dead-letters/retry'].post.summary").value("Retry the Dead Letters"))
+                .andExpect(jsonPath("$.paths['/api/admin/dead-letters/retry'].post.responses['503'].description").value(containsString("The Dead Letters are kept")))
+                .andExpect(jsonPath("$.components.schemas.DeadLettersRetryResponse.properties.retriedEvents.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.OutboxStatusResponse.properties.oldestPendingAt.description").isNotEmpty())
+                .andExpect(jsonPath("$.components.schemas.DeadLettersResponse.properties.topics.description").isNotEmpty())
+                .andExpect(jsonPath("$.tags[?(@.name == 'Admin operations')].description").isNotEmpty());
+    }
+
+    @Test
     void inboxEndpointsAreDocumented() throws Exception {
         String notifications = "$.paths['/api/customers/me/notifications']";
 

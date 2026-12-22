@@ -38,12 +38,25 @@ The companion React + TypeScript frontend lives in [NeoBank-Web](https://github.
 - Open Exchange Rates integration behind a provider abstraction, with cached and normalized rates
 - An OpenAPI description of every endpoint, with Swagger UI: each request and response field, every error the endpoint can return, and both ways to sign in
 - An Audit Log, kept forever, of sign-ins and failed sign-ins, password changes and resets, ended sessions, and changes to accounts, cards and loans, with the IP address and user agent. Customers read their own events
-- An admin area for Admins, who are set in configuration and sign in separately from customers: deciding Applications with each customer's Credit History (how they repaid every loan and credit card) and monthly cash flow in front of them, read-only views of every customer's profile, accounts, credit accounts, cards, statements, loans and transactions, every transaction in the bank with all its postings, the bank's own accounts, a money summary per currency, and a search over the whole Audit Log. Every view and search an Admin makes is itself recorded
+- An admin area for Admins, who are set in configuration and sign in separately from customers: deciding Applications with each customer's Credit History (how they repaid every loan and credit card) and monthly cash flow in front of them, read-only views of every customer's profile, accounts, credit accounts, cards, statements, loans and transactions, every transaction in the bank with all its postings, the bank's own accounts, a money summary per currency, and a search over the whole Audit Log. Every view and search of this data is itself recorded
+- An operations view for Admins: every run of each scheduled job and whether a job is overdue, events waiting to be sent to Kafka, and dead letters with a retry. A job run that fails or skips items is emailed to the Admins
 - Health probes for the hosting platform, with each dependency's status and the running build shown only to Admins, and a request id and one log line for every request
 
 ## Architecture
 
 A Spring Boot monolith organized by feature package. JPA entities carry their own domain rules; services coordinate them.
+
+```mermaid
+flowchart LR
+    web[Web app] -->|session cookie| app
+    api[API clients] -->|bearer token| app
+    app[NeoBank<br/>Spring Boot monolith]
+    app <--> pg[(PostgreSQL<br/>accounts, ledger, customers, outbox)]
+    app <--> redis[(Redis<br/>sessions, rate limits, FX locks, quotes, job locks)]
+    app <-->|events| kafka[[Kafka]]
+    app -->|exchange rates| fx[FX provider]
+    app -->|emails| mail[Email provider]
+```
 
 - **Double-entry ledger.** Every balance change goes through `LedgerPostingService`, and a `BankTransaction` completes only when its debits equal its credits in every currency. Each ledger account has optional minimum and maximum balances: overdraft and credit limits are the same check ([ADR 0004](docs/adr/0004-double-entry-ledger-with-balance-bounds.md)).
 - **Cross-currency through FX clearing accounts.** A cross-currency movement posts four entries, so every currency balances on its own ([ADR 0005](docs/adr/0005-fx-through-clearing-accounts.md)).
@@ -51,7 +64,7 @@ A Spring Boot monolith organized by feature package. JPA entities carry their ow
 - **Card payments as holds.** An authorization reserves money without posting; a capture posts it, a release or expiry gives it back ([ADR 0007](docs/adr/0007-card-authorization-as-a-hold.md)).
 - **Idempotency.** Money-moving requests carry an `Idempotency-Key`, scoped to the customer, and a retry replays the first result ([ADR 0008](docs/adr/0008-idempotency-keys-per-customer.md)).
 - **Outbox and Kafka.** Domain events are written in the same transaction as the change and published to Kafka. Consumers are idempotent, with retries and dead-letter topics. The bank's own accounts are append-only, with balances projected from their entries ([ADR 0012](docs/adr/0012-append-only-internal-accounts.md)), and a nightly job reconciles every balance and transaction.
-- **Scheduled jobs.** Statements, payment reminders, loan collections, and savings interest run daily and hold expiry every 10 minutes, each locked with ShedLock across instances, and they catch up at startup after downtime.
+- **Scheduled jobs.** Statements, payment reminders, loan collections, and savings interest run daily and hold expiry every 10 minutes, each locked with ShedLock across instances, and they catch up at startup after downtime. Every run is stored with its outcome.
 - **Derived state over stored flags.** Installment statuses, expired Applications, and Statement Payment Outcomes are worked out from dates and the ledger, not kept in columns that could drift.
 - **Shared state in Redis.** Sessions, rate limits, FX rate locks, payoff quotes, and job locks ([ADR 0009](docs/adr/0009-redis-for-shared-state.md)). PostgreSQL and Flyway hold everything else ([ADR 0010](docs/adr/0010-postgresql.md)).
 - **Two sign-in chains.** Cookie sessions for the web app and bearer JWTs for API clients ([ADR 0002](docs/adr/0002-cookie-sessions-for-web-bearer-jwt-for-api.md)); Admins come from configuration ([ADR 0013](docs/adr/0013-admins-from-configuration.md)) and decide Applications by hand ([ADR 0014](docs/adr/0014-admins-decide-applications-without-credit-policy-checks.md)).
@@ -154,7 +167,7 @@ Requests that need an `Idempotency-Key` show it as a header field; any 32 lowerc
 | Transfers | `POST /api/accounts/{accountNumber}/transfers` |
 | Transaction history | `GET /api/transactions`, `GET /api/transactions/{transactionReference}`, `GET /api/credit-accounts/{accountNumber}/transactions`, `GET /api/cards/{cardReference}/transactions` |
 | FX rate locks | `POST /api/fx/rate-locks?base=USD` |
-| Debit cards | `POST /api/debit-cards/{accountNumber}`, `GET /api/debit-cards`, `GET /api/debit-cards/{cardReference}` |
+| Debit cards | `POST /api/accounts/{accountNumber}/debit-cards`, `GET /api/debit-cards`, `GET /api/debit-cards/{cardReference}` |
 | Credit accounts | `GET /api/credit-accounts`, `GET /api/credit-accounts/{accountNumber}`, `PUT /api/credit-accounts/{accountNumber}/credit-limit` |
 | Credit cards | `GET /api/credit-cards/terms`, `GET /api/credit-cards`, `GET /api/credit-cards/{cardReference}`, `POST /api/credit-cards/{cardReference}/replacement` |
 | Card lifecycle | `PATCH /api/debit-cards/{cardReference}/status/{status}`, `PATCH /api/credit-cards/{cardReference}/status/{status}` |
@@ -178,6 +191,7 @@ Requests that need an `Idempotency-Key` show it as a header field; any 32 lowerc
 | Admin applications | `GET /api/admin/applications`, `GET /api/admin/applications/{applicationReference}`, `POST .../approve`, `POST .../decline` |
 | Admin finance | `GET /api/admin/transactions`, `GET /api/admin/transactions/{transactionReference}`, `GET /api/admin/internal-accounts`, `GET /api/admin/internal-accounts/{purpose}/{currency}/entries`, `GET /api/admin/money-summary` |
 | Admin Audit Log | `GET /api/admin/audit-events` |
+| Admin operations | `GET /api/admin/jobs`, `GET /api/admin/jobs/{job}/runs`, `GET /api/admin/outbox`, `GET /api/admin/dead-letters`, `POST /api/admin/dead-letters/retry` |
 | Health and build | `GET /actuator/health`, `GET /actuator/health/liveness`, `GET /actuator/health/readiness`, `GET /actuator/info` (Admins only) |
 
 Protected endpoints require a session cookie or a bearer token; see [Authentication](docs/authentication.md#authentication). Money-movement, debit card issuance, credit card replacement, card payment, card capture, card refund, credit card repayment, payout, and closing requests, Applications, loan repayments, and loan payoffs require an `Idempotency-Key` header. Keys are kept for at least 24 hours (`idempotency.retention`) and cleaned up daily; replaying a key after it has been deleted runs as a new request. Cross-currency deposits, withdrawals, transfers, and credit card repayments, payouts, and closings can reference an FX rate lock, which can be used once and expires after five minutes. An amount that converts to less than 0.01 in the other currency, in any of these or in a card payment, capture or refund, is rejected with `400 Bad Request` (`Amount too small`); an account closing reports it as an invalid closing.
@@ -211,7 +225,7 @@ Each area's rules, with worked examples:
 - Admins can decide Applications but can't otherwise change anything for a customer, and all Admins see everything.
 - Bearer tokens can't be revoked or refreshed; they expire after 15 minutes.
 - Refunds are full refunds only, and an authorization is captured once.
-- Kafka runs as a single node without replication, and dead-lettered events can't be replayed yet.
+- Kafka runs as a single node without replication, and dead letters can only be retried all together.
 - No push notifications or notification mute settings, and an email isn't tracked as delivered.
 
 The full list is in [docs/limitations.md](docs/limitations.md).

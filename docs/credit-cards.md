@@ -32,6 +32,16 @@
   - It turns OFF when a statement isn't paid in full by its due date. That cycle and the following ones are charged interest.
   - It turns back ON after a statement is paid in full by its due date, but only from the next cycle. The cycle in which the customer paid still has interest, up to the day of the payment.
   - When a cycle closes, it has no interest only if both the previous statement and the one before it were paid in full.
+
+  ```mermaid
+  stateDiagram-v2
+      state "Grace period ON<br/>no interest" as ON
+      state "Grace period OFF<br/>interest every cycle" as OFF
+      [*] --> ON
+      ON --> OFF: a statement isn't paid in full by its due date
+      OFF --> ON: a statement is paid in full by its due date, from the next cycle
+  ```
+
 - **Interest** = the sum of the daily balances × annual rate / 365, rounded to 2 decimals. The daily balance is the balance at the end of each day. A day with a credit balance counts as 0. The rate is the bank default per currency (`credit-account.default-annual-interest-rates`). Interest is added to the balance, so unpaid interest is charged interest in later cycles.
 - **Interest can take the balance over the credit limit.**
 - **Minimum payment** = 3% of the closing balance (`minimum-payment-percent`), at least the currency's floor (`minimum-payment-floors`, for example 25 USD), and at most the closing balance. It's 0 when the closing balance is 0 or less.

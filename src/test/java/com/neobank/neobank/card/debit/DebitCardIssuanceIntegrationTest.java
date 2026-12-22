@@ -26,7 +26,7 @@ class DebitCardIssuanceIntegrationTest extends CardIntegrationTestSupport {
     void authenticatedCustomerCanIssueDebitCardForOwnedCurrentAccount() throws Exception {
         String idempotencyKey = "11111111111111111111111111111111";
 
-        MvcResult mvcResult = mockMvc.perform(post("/api/debit-cards/{accountNumber}", account.getAccountNumber())
+        MvcResult mvcResult = mockMvc.perform(post("/api/accounts/{accountNumber}/debit-cards", account.getAccountNumber())
                         .header("Idempotency-Key", idempotencyKey)
                         .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isCreated())
@@ -122,7 +122,7 @@ class DebitCardIssuanceIntegrationTest extends CardIntegrationTestSupport {
                 Account.createNew("12345678998746", "2".repeat(32), "savings", AccountType.SAVINGS, customer, CurrencyCode.TRY)
         );
 
-        mockMvc.perform(post("/api/debit-cards/{accountNumber}", savingsAccount.getAccountNumber())
+        mockMvc.perform(post("/api/accounts/{accountNumber}/debit-cards", savingsAccount.getAccountNumber())
                         .header("Idempotency-Key", "11111111111111111111111111111111")
                         .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isBadRequest())
@@ -146,14 +146,14 @@ class DebitCardIssuanceIntegrationTest extends CardIntegrationTestSupport {
                 )
         );
 
-        mockMvc.perform(post("/api/debit-cards/{accountNumber}", account.getAccountNumber())
+        mockMvc.perform(post("/api/accounts/{accountNumber}/debit-cards", account.getAccountNumber())
                         .header("Idempotency-Key", idempotencyKey)
                         .with(user(secondCustomer.getEmail())).with(csrf()))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Account not found"))
                 .andExpect(jsonPath("$.detail").value("Account not found"))
-                .andExpect(jsonPath("$.instance").value("/api/debit-cards/%s".formatted(account.getAccountNumber())))
+                .andExpect(jsonPath("$.instance").value("/api/accounts/%s/debit-cards".formatted(account.getAccountNumber())))
                 .andExpect(jsonPath("$.status").value(404));
 
         assertThat(debitCardRepository.count())
@@ -170,7 +170,7 @@ class DebitCardIssuanceIntegrationTest extends CardIntegrationTestSupport {
     void repeatingDebitCardIssuanceWithSameKeyReturnsSameCardExactlyOnce() throws Exception {
         String idempotencyKey = "11111111111111111111111111111111";
 
-        MvcResult firstMvcResult = mockMvc.perform(post("/api/debit-cards/{accountNumber}", account.getAccountNumber())
+        MvcResult firstMvcResult = mockMvc.perform(post("/api/accounts/{accountNumber}/debit-cards", account.getAccountNumber())
                         .header("Idempotency-Key", idempotencyKey)
                         .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isCreated())
@@ -194,7 +194,7 @@ class DebitCardIssuanceIntegrationTest extends CardIntegrationTestSupport {
         assertThat(idempotencyRecordRepository.count())
                 .isOne();
 
-        MvcResult secondMvcResult = mockMvc.perform(post("/api/debit-cards/{accountNumber}", account.getAccountNumber())
+        MvcResult secondMvcResult = mockMvc.perform(post("/api/accounts/{accountNumber}/debit-cards", account.getAccountNumber())
                         .header("Idempotency-Key", idempotencyKey)
                         .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isCreated())
@@ -226,7 +226,7 @@ class DebitCardIssuanceIntegrationTest extends CardIntegrationTestSupport {
     void reusingIdempotencyKeyForDifferentAccountReturnsConflict() throws Exception {
         String idempotencyKey = "11111111111111111111111111111111";
 
-        MvcResult result = mockMvc.perform(post("/api/debit-cards/{accountNumber}", account.getAccountNumber())
+        MvcResult result = mockMvc.perform(post("/api/accounts/{accountNumber}/debit-cards", account.getAccountNumber())
                         .header("Idempotency-Key", idempotencyKey)
                         .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isCreated())
@@ -244,14 +244,14 @@ class DebitCardIssuanceIntegrationTest extends CardIntegrationTestSupport {
                 )
         );
 
-        mockMvc.perform(post("/api/debit-cards/{accountNumber}", secondAccount.getAccountNumber())
+        mockMvc.perform(post("/api/accounts/{accountNumber}/debit-cards", secondAccount.getAccountNumber())
                         .header("Idempotency-Key", idempotencyKey)
                         .with(user(customer.getEmail())).with(csrf()))
                 .andExpect(status().isConflict())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.detail").value("request hash mismatch"))
                 .andExpect(jsonPath("$.title").value("Idempotency Conflict"))
-                .andExpect(jsonPath("$.instance").value("/api/debit-cards/%s".formatted(secondAccount.getAccountNumber())))
+                .andExpect(jsonPath("$.instance").value("/api/accounts/%s/debit-cards".formatted(secondAccount.getAccountNumber())))
                 .andExpect(jsonPath("$.status").value(409));
 
         DebitCardIssueResponse response =

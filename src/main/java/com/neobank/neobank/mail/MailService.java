@@ -1,8 +1,10 @@
 package com.neobank.neobank.mail;
 
 import com.neobank.neobank.application.ApplicationKind;
+import com.neobank.neobank.jobrun.ScheduledJob;
 import com.neobank.neobank.loan.collection.CollectionFailureReason;
 import com.neobank.neobank.shared.money.CurrencyCode;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.HttpClientSettings;
@@ -17,14 +19,20 @@ import org.springframework.web.client.RestClientException;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 @Service
 public class MailService {
 
     private static final String BREVO_SEND_URL = "https://api.brevo.com/v3/smtp/email";
+
+    private static final DateTimeFormatter JOB_RUN_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneOffset.UTC);
 
     private final JavaMailSender mailSender;
     private final OutgoingMailProperties properties;
@@ -150,6 +158,21 @@ public class MailService {
 
                 You can apply again in NeoBank: %s
                 """.formatted(application, reason, properties.frontendBaseUrl()));
+    }
+
+    // failedItems is null when an error stopped the run. The error itself stays out of the mail: it can hold customer data.
+    public void sendJobRunFailed(String email, ScheduledJob job, Instant startedAt, @Nullable Integer failedItems) {
+        String jobName = job.name().toLowerCase(Locale.ROOT).replace('_', ' ');
+        String result = failedItems == null
+                ? "was stopped by an error"
+                : "finished, but %d of its items failed".formatted(failedItems);
+        send(email, "Scheduled job failed: " + jobName, """
+                The scheduled job "%s" that started at %s UTC %s.
+
+                See its runs in the admin area, and the server's log for the cause: %s
+
+                If it keeps failing, you won't get another email until it has gone 12 hours without a failed run.
+                """.formatted(jobName, JOB_RUN_TIME.format(startedAt), result, properties.frontendBaseUrl()));
     }
 
     private void send(String to, String subject, String text) {

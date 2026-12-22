@@ -88,14 +88,14 @@ public class AuditLogService {
         );
     }
 
-    // An Admin's decision about a customer's record; details holds what was decided, such as a decline reason
+    // What an Admin did, such as deciding about a customer's record; details holds what was decided, such as a decline reason
     @Transactional
     public void recordAdminAction(
             String adminPrincipalName,
-            Customer subjectCustomer,
+            @Nullable Customer subjectCustomer,
             AuditEventType eventType,
-            AuditTargetType targetType,
-            String targetReference,
+            @Nullable AuditTargetType targetType,
+            @Nullable String targetReference,
             @Nullable Object details
     ) {
         save(

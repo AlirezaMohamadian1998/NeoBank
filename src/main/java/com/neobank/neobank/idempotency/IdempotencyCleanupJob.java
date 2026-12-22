@@ -1,5 +1,7 @@
 package com.neobank.neobank.idempotency;
 
+import com.neobank.neobank.jobrun.JobRunRecorder;
+import com.neobank.neobank.jobrun.ScheduledJob;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -25,10 +27,19 @@ public class IdempotencyCleanupJob {
 
     private final IdempotencyProperties idempotencyProperties;
 
+    private final JobRunRecorder jobRunRecorder;
+
     private final Clock clock;
 
-    @Scheduled(cron = "${idempotency.cleanup-cron:0 0 2 * * *}", zone = "UTC")
+    @Scheduled(cron = "${idempotency.cleanup-cron}", zone = "UTC")
     @SchedulerLock(name = "idempotency-cleanup")
+    public void runScheduled() {
+        jobRunRecorder.record(ScheduledJob.IDEMPOTENCY_CLEANUP, () -> {
+            deleteExpiredRecords();
+            return 0;
+        });
+    }
+
     public void deleteExpiredRecords() {
         Instant cutoff = Instant.now(clock).minus(idempotencyProperties.retention());
         Pageable batch = PageRequest.ofSize(BATCH_SIZE);
@@ -51,6 +62,6 @@ public class IdempotencyCleanupJob {
     // the startup run catches up a night missed while the app was down; the self-call skips the lock, so every instance catches up
     @EventListener(value = ApplicationReadyEvent.class, condition = "@environment.getProperty('scheduling.enabled', 'true') == 'true'")
     public void catchUpOnStartup() {
-        deleteExpiredRecords();
+        runScheduled();
     }
 }

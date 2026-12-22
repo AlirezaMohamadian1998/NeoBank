@@ -160,18 +160,45 @@ fx:
   rate-lock:
     duration: 5m
 
+# Every job's cron is in UTC
 card-authorizations:
   hold-duration: 7d
+  cron: "0 */10 * * * *"
+
+credit-statements:
+  cron: "0 15 0 * * *"
+
+payment-reminders:
+  cron: "0 20 0 * * *"
+
+loan-collections:
+  cron: "0 30 0 * * *"
+
+savings-interest:
+  cron: "0 0 1 * * *"
+
+reconciliation:
+  cron: "0 30 3 * * *"
 
 idempotency:
   retention: 24h
+  cleanup-cron: "0 0 2 * * *"
 
 outbox:
   publish-batch-size: 100
   retention: 7d
+  cleanup-cron: "0 15 2 * * *"
 
 inbox:
   retention: 90d
+  cleanup-cron: "0 30 2 * * *"
+
+notification:
+  cleanup-cron: "0 45 2 * * *"
+
+job-runs:
+  retention: 90d
+  cleanup-cron: "0 0 3 * * *"
 
 card:
   limits:

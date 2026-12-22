@@ -1,5 +1,6 @@
 package com.neobank.neobank.idempotency;
 
+import com.neobank.neobank.jobrun.JobRunRecorder;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -32,6 +33,7 @@ class IdempotencyCleanupJobTest {
     private final IdempotencyCleanupJob idempotencyCleanupJob = new IdempotencyCleanupJob(
             idempotencyRecordRepository,
             new IdempotencyProperties(RETENTION),
+            mock(JobRunRecorder.class),
             Clock.fixed(NOW, ZoneOffset.UTC)
     );
 
@@ -59,6 +61,7 @@ class IdempotencyCleanupJobTest {
         IdempotencyCleanupJob job = new IdempotencyCleanupJob(
                 idempotencyRecordRepository,
                 new IdempotencyProperties(customRetention),
+                mock(JobRunRecorder.class),
                 Clock.fixed(NOW, ZoneOffset.UTC)
         );
         Instant expectedCutoff = NOW.minus(customRetention);
