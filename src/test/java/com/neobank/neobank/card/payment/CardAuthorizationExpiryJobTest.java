@@ -1,5 +1,6 @@
 package com.neobank.neobank.card.payment;
 
+import com.neobank.neobank.jobrun.JobRunRecorder;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.OptimisticLockingFailureException;
 
@@ -8,6 +9,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
@@ -25,6 +27,7 @@ class CardAuthorizationExpiryJobTest {
     private final CardAuthorizationExpiryJob cardAuthorizationExpiryJob = new CardAuthorizationExpiryJob(
             cardAuthorizationRepository,
             cardAuthorizationService,
+            mock(JobRunRecorder.class),
             Clock.fixed(NOW, ZoneOffset.UTC)
     );
 
@@ -33,7 +36,7 @@ class CardAuthorizationExpiryJobTest {
         given(cardAuthorizationRepository.findReferencesDueForExpiry(NOW)).willReturn(List.of("a".repeat(32), "b".repeat(32)));
         willThrow(new IllegalStateException("boom")).given(cardAuthorizationService).expire("a".repeat(32), NOW);
 
-        cardAuthorizationExpiryJob.expireDueAuthorizations();
+        assertThat(cardAuthorizationExpiryJob.expireDueAuthorizations()).isEqualTo(1);
 
         verify(cardAuthorizationService).expire("a".repeat(32), NOW);
         verify(cardAuthorizationService).expire("b".repeat(32), NOW);
@@ -46,7 +49,7 @@ class CardAuthorizationExpiryJobTest {
                 .willDoNothing()
                 .given(cardAuthorizationService).expire("a".repeat(32), NOW);
 
-        cardAuthorizationExpiryJob.expireDueAuthorizations();
+        assertThat(cardAuthorizationExpiryJob.expireDueAuthorizations()).isZero();
 
         verify(cardAuthorizationService, times(2)).expire("a".repeat(32), NOW);
     }

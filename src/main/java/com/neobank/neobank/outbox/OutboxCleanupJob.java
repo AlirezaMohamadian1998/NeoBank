@@ -1,5 +1,7 @@
 package com.neobank.neobank.outbox;
 
+import com.neobank.neobank.jobrun.JobRunRecorder;
+import com.neobank.neobank.jobrun.ScheduledJob;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -26,10 +28,19 @@ public class OutboxCleanupJob {
 
     private final OutboxProperties outboxProperties;
 
+    private final JobRunRecorder jobRunRecorder;
+
     private final Clock clock;
 
     @Scheduled(cron = "${outbox.cleanup-cron}", zone = "UTC")
     @SchedulerLock(name = "outbox-cleanup")
+    public void runScheduled() {
+        jobRunRecorder.record(ScheduledJob.OUTBOX_CLEANUP, () -> {
+            deletePublishedEvents();
+            return 0;
+        });
+    }
+
     public void deletePublishedEvents() {
         Instant cutoff = Instant.now(clock).minus(outboxProperties.retention());
         Pageable batch = PageRequest.ofSize(BATCH_SIZE);
@@ -52,6 +63,6 @@ public class OutboxCleanupJob {
     // the startup run catches up a night missed while the app was down; the self-call skips the lock, so every instance catches up
     @EventListener(value = ApplicationReadyEvent.class, condition = "@environment.getProperty('scheduling.enabled', 'true') == 'true'")
     public void catchUpOnStartup() {
-        deletePublishedEvents();
+        runScheduled();
     }
 }

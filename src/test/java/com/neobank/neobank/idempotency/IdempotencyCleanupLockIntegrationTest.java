@@ -65,14 +65,14 @@ class IdempotencyCleanupLockIntegrationTest extends TransactionApiIntegrationTes
     void cleanupIsSkippedWhileAnotherInstanceHoldsTheLock() {
         redisTemplate.opsForValue().set(LOCK_KEY, "other-instance", Duration.ofMinutes(1));
 
-        idempotencyCleanupJob.deleteExpiredRecords();
+        idempotencyCleanupJob.runScheduled();
 
         assertThat(expiredRecordExists()).isTrue();
     }
 
     @Test
     void cleanupRunsAndTakesTheLockWhenNoInstanceHoldsIt() {
-        idempotencyCleanupJob.deleteExpiredRecords();
+        idempotencyCleanupJob.runScheduled();
 
         assertThat(expiredRecordExists()).isFalse();
         assertThat(redisTemplate.hasKey(LOCK_KEY)).isTrue();

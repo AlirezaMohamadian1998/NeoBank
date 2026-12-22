@@ -3,6 +3,8 @@ package com.neobank.neobank.inbox;
 import com.neobank.neobank.creditaccount.statement.CreditStatement;
 import com.neobank.neobank.creditaccount.statement.CreditStatementRepository;
 import com.neobank.neobank.creditaccount.statement.StatementPaymentReminder;
+import com.neobank.neobank.jobrun.JobRunRecorder;
+import com.neobank.neobank.jobrun.ScheduledJob;
 import com.neobank.neobank.loan.InstallmentDueSoon;
 import com.neobank.neobank.loan.LoanInstallment;
 import com.neobank.neobank.loan.LoanInstallmentRepository;
@@ -35,30 +37,41 @@ public class PaymentReminderJob {
 
     private final TransactionTemplate transactionTemplate;
 
+    private final JobRunRecorder jobRunRecorder;
+
     private final Clock clock;
 
     @Scheduled(cron = "${payment-reminders.cron}", zone = "UTC")
     @SchedulerLock(name = "payment-reminders")
-    public void sendPaymentReminders() {
+    public void runScheduled() {
+        jobRunRecorder.record(ScheduledJob.PAYMENT_REMINDERS, this::sendPaymentReminders);
+    }
+
+    public int sendPaymentReminders() {
         LocalDate today = LocalDate.now(clock);
+        int failedItems = 0;
 
         try {
             transactionTemplate.executeWithoutResult(status -> recordStatementReminders(today));
         } catch(RuntimeException e) {
             log.error("Recording Credit Statement payment reminders failed", e);
+            failedItems++;
         }
 
         try {
             transactionTemplate.executeWithoutResult(status -> recordInstallmentReminders(today));
         } catch(RuntimeException e) {
             log.error("Recording Loan Installment payment reminders failed", e);
+            failedItems++;
         }
+
+        return failedItems;
     }
 
     // the startup run catches up a night missed while the app was down; the self-call skips the lock, so every instance catches up
     @EventListener(value = ApplicationReadyEvent.class, condition = "@environment.getProperty('scheduling.enabled', 'true') == 'true'")
     public void catchUpOnStartup() {
-        sendPaymentReminders();
+        runScheduled();
     }
 
     private void recordStatementReminders(LocalDate today) {

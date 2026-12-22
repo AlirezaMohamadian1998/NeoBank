@@ -1,5 +1,7 @@
 package com.neobank.neobank.reconciliation;
 
+import com.neobank.neobank.jobrun.JobRunRecorder;
+import com.neobank.neobank.jobrun.ScheduledJob;
 import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.transaction.BankTransactionRepository;
 import lombok.RequiredArgsConstructor;
@@ -19,9 +21,18 @@ public class ReconciliationJob {
 
     private final BankTransactionRepository bankTransactionRepository;
 
-    // Checks every account and every transaction in full each night, so a missed night leaves nothing unchecked
+    private final JobRunRecorder jobRunRecorder;
+
     @Scheduled(cron = "${reconciliation.cron}", zone = "UTC")
     @SchedulerLock(name = "reconciliation")
+    public void runScheduled() {
+        jobRunRecorder.record(ScheduledJob.RECONCILIATION, () -> {
+            ReconciliationResult result = reconcile();
+            return result.balanceMismatches().size() + result.unbalancedTransactions().size();
+        });
+    }
+
+    // Checks every account and every transaction in full each night, so a missed night leaves nothing unchecked
     public ReconciliationResult reconcile() {
         ReconciliationResult result = new ReconciliationResult(
                 ledgerAccountRepository.findBalanceMismatches(),
@@ -45,6 +56,6 @@ public class ReconciliationJob {
     // the startup run catches up a night missed while the app was down; the self-call skips the lock, so every instance checks
     @EventListener(value = ApplicationReadyEvent.class, condition = "@environment.getProperty('scheduling.enabled', 'true') == 'true'")
     public void catchUpOnStartup() {
-        reconcile();
+        runScheduled();
     }
 }

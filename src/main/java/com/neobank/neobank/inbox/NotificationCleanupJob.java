@@ -1,5 +1,7 @@
 package com.neobank.neobank.inbox;
 
+import com.neobank.neobank.jobrun.JobRunRecorder;
+import com.neobank.neobank.jobrun.ScheduledJob;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -25,10 +27,19 @@ public class NotificationCleanupJob {
 
     private final InboxProperties inboxProperties;
 
+    private final JobRunRecorder jobRunRecorder;
+
     private final Clock clock;
 
     @Scheduled(cron = "${inbox.cleanup-cron}", zone = "UTC")
     @SchedulerLock(name = "notification-cleanup")
+    public void runScheduled() {
+        jobRunRecorder.record(ScheduledJob.NOTIFICATION_CLEANUP, () -> {
+            deleteExpiredNotifications();
+            return 0;
+        });
+    }
+
     public void deleteExpiredNotifications() {
         Instant cutoff = Instant.now(clock).minus(inboxProperties.retention());
         Pageable batch = PageRequest.ofSize(BATCH_SIZE);
@@ -51,6 +62,6 @@ public class NotificationCleanupJob {
     // the startup run catches up a night missed while the app was down; the self-call skips the lock, so every instance catches up
     @EventListener(value = ApplicationReadyEvent.class, condition = "@environment.getProperty('scheduling.enabled', 'true') == 'true'")
     public void catchUpOnStartup() {
-        deleteExpiredNotifications();
+        runScheduled();
     }
 }

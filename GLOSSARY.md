@@ -350,3 +350,13 @@ _Avoid_: Activity log, security log, history
 **Audit Event**:
 One entry in the Audit Log: who acted, what they did, to what, when and from where.
 _Avoid_: Activity, log entry
+
+### Operations
+
+**Job Run**:
+One execution of a scheduled job, on its schedule or at startup, with how many of its items failed.
+_Avoid_: Job execution, batch run
+
+**Overdue Job**:
+A scheduled job whose next run after its last Job Run should have started by now but hasn't.
+_Avoid_: Missed job, late job

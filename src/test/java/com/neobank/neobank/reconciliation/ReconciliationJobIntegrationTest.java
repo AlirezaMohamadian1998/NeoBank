@@ -1,6 +1,8 @@
 package com.neobank.neobank.reconciliation;
 
 import com.neobank.neobank.internalaccount.InternalAccountProjection;
+import com.neobank.neobank.jobrun.JobRunRepository;
+import com.neobank.neobank.jobrun.ScheduledJob;
 import com.neobank.neobank.ledger.InternalEntryPosted;
 import com.neobank.neobank.outbox.EventHeaders;
 import com.neobank.neobank.outbox.OutboxEvent;
@@ -42,6 +44,9 @@ class ReconciliationJobIntegrationTest extends TransactionIntegrationTestSupport
 
     @Autowired
     private OutboxEventRepository outboxEventRepository;
+
+    @Autowired
+    private JobRunRepository jobRunRepository;
 
     private String transactionReference;
 
@@ -116,6 +121,20 @@ class ReconciliationJobIntegrationTest extends TransactionIntegrationTestSupport
         assertThat(reconciliationJob.reconcile().unbalancedTransactions())
                 .singleElement()
                 .satisfies(transaction -> assertThat(transaction.getReference()).isEqualTo(transactionReference));
+    }
+
+    @Test
+    void everyMismatchCountsAsAFailedItemOfTheJobRun() {
+        unbalanceTheNotYetProjectedSettlementEntry();
+        jdbcTemplate.update("UPDATE ledger_accounts SET balance = balance + 1 WHERE id = ?", account.getLedgerAccount().getId());
+        jobRunRepository.deleteAll();
+
+        reconciliationJob.runScheduled();
+
+        assertThat(jobRunRepository.findAll()).singleElement().satisfies(run -> {
+            assertThat(run.getJob()).isEqualTo(ScheduledJob.RECONCILIATION);
+            assertThat(run.getFailedItems()).isEqualTo(2);
+        });
     }
 
     private void unbalanceTheNotYetProjectedSettlementEntry() {

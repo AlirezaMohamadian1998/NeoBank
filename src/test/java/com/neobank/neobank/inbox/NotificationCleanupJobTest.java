@@ -1,5 +1,6 @@
 package com.neobank.neobank.inbox;
 
+import com.neobank.neobank.jobrun.JobRunRecorder;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -32,6 +33,7 @@ class NotificationCleanupJobTest {
     private final NotificationCleanupJob notificationCleanupJob = new NotificationCleanupJob(
             notificationRepository,
             new InboxProperties(RETENTION),
+            mock(JobRunRecorder.class),
             Clock.fixed(NOW, ZoneOffset.UTC)
     );
 

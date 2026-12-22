@@ -1,5 +1,6 @@
 package com.neobank.neobank.outbox;
 
+import com.neobank.neobank.jobrun.JobRunRecorder;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -33,6 +34,7 @@ class OutboxCleanupJobTest {
     private final OutboxCleanupJob outboxCleanupJob = new OutboxCleanupJob(
             outboxEventRepository,
             new OutboxProperties(100, RETENTION),
+            mock(JobRunRecorder.class),
             Clock.fixed(NOW, ZoneOffset.UTC)
     );
 
