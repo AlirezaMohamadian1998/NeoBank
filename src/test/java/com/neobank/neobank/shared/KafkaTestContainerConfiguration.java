@@ -19,8 +19,10 @@ public class KafkaTestContainerConfiguration {
     @Bean
     @ServiceConnection
     public KafkaContainer kafka() {
-        // Several contexts start a broker each, so on a busy CI runner one can take longer than the default wait
-        return new KafkaContainer("apache/kafka-native:4.2.1").withStartupTimeout(Duration.ofMinutes(3));
+        // The native image sometimes crashes at startup on CI; a healthy one is up in seconds, so give up early and start another
+        return new KafkaContainer("apache/kafka-native:4.2.1")
+                .withStartupTimeout(Duration.ofSeconds(30))
+                .withStartupAttempts(3);
     }
 
     @Bean
