@@ -135,6 +135,23 @@ class AuditLogIntegrationTest {
     }
 
     @Test
+    void theIpIsTheVisitorsWhenTheWebAppsProxySendsItsSecret() {
+        // The visitor, the web app's proxy, then the public proxy in front of the server, which Tomcat takes as the client
+        RestClient.create("http://localhost:" + port).post()
+                .uri("/api/auth/token")
+                .header("X-Proxy-Secret", "test-proxy-secret")
+                .header("X-Forwarded-For", "203.0.113.7, 198.51.100.1, 104.23.124.53")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new LoginRequest(email, PASSWORD))
+                .retrieve()
+                .toBodilessEntity();
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT e.ip FROM audit_events e JOIN customers c ON c.id = e.customer_id WHERE c.email = ?", String.class, email
+        )).isEqualTo("203.0.113.7");
+    }
+
+    @Test
     void aTokenSignInIsRecordedWithoutASession() throws Exception {
         signIn("/api/auth/token", email, PASSWORD).andExpect(status().isOk());
 
