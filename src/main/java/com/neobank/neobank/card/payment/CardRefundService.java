@@ -79,10 +79,9 @@ public class CardRefundService {
         IdempotencyService.requireValidKey(idempotencyKey);
 
         // The lock must be the first query of the transaction. Concurrent refunds of the same purchase
-        // queue here until the holder commits. Under REPEATABLE READ, the snapshot for plain reads is
-        // taken at the first non-locking read, so a waiter that reads nothing before this point sees
-        // the holder's committed work afterwards: its idempotency record (same key -> replay) or the
-        // REFUNDED status (different key -> 409). Reading anything first would freeze an older snapshot.
+        // queue here until the holder commits, so a waiter then sees the holder's work: its idempotency
+        // record (same key -> replay) or the REFUNDED status (different key -> 409).
+        // A purchase loaded before the lock would keep its old status.
         BankTransaction purchaseTransaction =
                 bankTransactionRepository.findForUpdateByReferenceAndTransactionType(purchaseReference, TransactionType.CARD_PURCHASE)
                         .orElseThrow(() -> new CardPurchaseNotFoundException("Card purchase not found"));

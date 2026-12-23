@@ -328,7 +328,7 @@ public class LoanService {
     }
 
     // closing locks the account row for update, so this waits for a parallel closing and then sees it;
-    // the ledger is read with a lock too, so its status is the committed one, not this transaction's snapshot
+    // the ledger is read with a lock too, so a parallel status change is committed before its status is read
     private Account findOwnedAccountForShare(String accountNumber, String customerEmail) {
         Account account = accountRepository.findForShareByAccountNumberAndCustomer_Email(accountNumber, customerEmail)
                 .orElseThrow(AccountNotFoundException::new);
