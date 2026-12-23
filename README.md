@@ -59,6 +59,10 @@ flowchart LR
 
 The full implementation notes, locks and job details included, are in [docs/architecture.md](docs/architecture.md), and every decision record is in [docs/adr](docs/adr).
 
+The code as a graph, tests included. Each dot is a file, class, method, or field, and each line is a connection such as a call. Drawn with [CBM Lens](https://github.com/DeusData/codebase-memory-mcp), showing 5,000 of about 7,700 nodes.
+
+<img src="docs/images/code-graph.png" alt="Graph of the code: two dense clusters joined by many connections, with small groups around them" width="700">
+
 ## Technology stack
 
 - Java 21 and Spring Boot 4
