@@ -9,6 +9,7 @@ import com.neobank.neobank.idempotency.*;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
+import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
@@ -27,6 +28,8 @@ import java.math.RoundingMode;
 public class DepositService {
 
     private final AccountRepository accountRepository;
+
+    private final LedgerAccountRepository ledgerAccountRepository;
 
     private final BankTransactionRepository bankTransactionRepository;
 
@@ -60,6 +63,8 @@ public class DepositService {
             String idempotencyKey
     ) {
         IdempotencyService.requireValidKey(idempotencyKey);
+
+        ledgerAccountRepository.findAndLockByAccountNumberAndCustomerEmail(accountNumber, customerEmail);
 
         Account account = accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, customerEmail)
                 .orElseThrow(() -> new AccountNotFoundException());

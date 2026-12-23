@@ -8,6 +8,8 @@ import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.reconciliation.UnappliedInternalEntries;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.history.TransferParty;
+import jakarta.persistence.QueryHint;
+import org.hibernate.jpa.HibernateHints;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -15,6 +17,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -27,6 +30,9 @@ import java.util.Optional;
 @Repository
 public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long>, JpaSpecificationExecutor<LedgerEntry> {
 
+    // Used by the projection; without a flush before it, a batch of events updates the balance once instead of once per event
+    @EntityGraph(attributePaths = "ledgerAccount")
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     Optional<LedgerEntry> findByReference(String reference);
 
     @EntityGraph(attributePaths = "bankTransaction")

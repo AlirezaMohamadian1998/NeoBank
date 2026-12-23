@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -33,4 +34,19 @@ public interface LedgerAccountRepository extends JpaRepository<LedgerAccount, Lo
             ORDER BY a.ledger_reference
             """, nativeQuery = true)
     List<BalanceMismatch> findBalanceMismatches();
+
+    // For operations on one account: parallel ones wait here for its balance instead of losing the version check and retrying.
+    // Call it before anything else loads the account, or the balance read earlier is kept.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select l from LedgerAccount l
+            where l.id = (
+                select a.ledgerAccount.id from Account a
+                where a.accountNumber = :accountNumber and a.customer.email = :email
+            )
+            """)
+    Optional<LedgerAccount> findAndLockByAccountNumberAndCustomerEmail(
+            @Param("accountNumber") String accountNumber,
+            @Param("email") String email
+    );
 }

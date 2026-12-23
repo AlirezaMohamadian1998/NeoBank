@@ -17,6 +17,7 @@ import com.neobank.neobank.creditaccount.statement.CreditStatementRepository;
 import com.neobank.neobank.customer.Customer;
 import com.neobank.neobank.customer.CustomerRepository;
 import com.neobank.neobank.idempotency.IdempotencyRecordRepository;
+import com.neobank.neobank.idempotency.IdempotencyService;
 import com.neobank.neobank.internalaccount.FxClearingAccountFixtures;
 import com.neobank.neobank.internalaccount.InternalAccount;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
@@ -32,8 +33,14 @@ import com.neobank.neobank.shared.money.CurrencyCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.AopTestUtils;
 
 import java.math.BigDecimal;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 
 public abstract class TransactionIntegrationTestSupport {
 
@@ -181,6 +188,22 @@ public abstract class TransactionIntegrationTestSupport {
         ));
 
         FxClearingAccountFixtures.createFxClearingAccounts(internalAccountRepository);
+    }
+
+    // The first request stops while it holds the account's lock, until PostgreSQL shows another one waiting. Returns how often
+    // a request looked up its Idempotency Key, which is once per attempt.
+    protected AtomicInteger holdTheFirstRequestUntilASecondWaits(IdempotencyService idempotencyServiceSpy) {
+        AtomicInteger lookups = new AtomicInteger();
+
+        doAnswer(invocation -> {
+            if (lookups.incrementAndGet() == 1) {
+                await().until(() -> jdbcTemplate.queryForObject("SELECT count(*) FROM pg_locks WHERE NOT granted", Integer.class) > 0);
+            }
+            return invocation.callRealMethod();
+        }).when(AopTestUtils.<IdempotencyService>getUltimateTargetObject(idempotencyServiceSpy))
+                .findAndValidateRecord(anyString(), anyString(), anyString());
+
+        return lookups;
     }
 
     // Applies for the Loan and has an Admin approve it, the only way a customer gets one

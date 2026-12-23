@@ -2,7 +2,7 @@
 
 NeoBank is a banking backend: accounts, cards, loans, and savings on top of a double-entry ledger, built with Java 21 and Spring Boot 4 as a personal portfolio project. It is about moving money correctly when requests run in parallel, get repeated, or fail halfway, rather than about connecting to real payment networks.
 
-In a [load test](docs/load-test.md) on one laptop, 50 clients made about 700 deposits per second, all posting to the same settlement account, with no failures and 95% answered within 95 ms.
+In a [load test](docs/load-test.md) on one laptop, 50 clients made about 600 deposits per second, all posting to the same settlement account, with no failures and 95% answered within 111 ms. The page also shows the two weak spots the test found and how they were fixed.
 
 The companion React + TypeScript frontend lives in [NeoBank-Web](https://github.com/AlirezaMohamadian1998/NeoBank-Web).
 

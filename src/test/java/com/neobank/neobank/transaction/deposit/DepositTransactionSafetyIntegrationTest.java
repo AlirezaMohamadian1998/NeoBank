@@ -20,18 +20,15 @@ import org.springframework.test.util.AopTestUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Optional;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 
 @SpringBootTest
@@ -96,38 +93,7 @@ class DepositTransactionSafetyIntegrationTest extends TransactionIntegrationTest
         String customerEmail = customer.getEmail();
         DepositRequest request = new DepositRequest(new BigDecimal("100.00"), "Same key", CurrencyCode.TRY, null);
 
-        CountDownLatch bothInitialLookupsFinished = new CountDownLatch(2);
-
-        IdempotencyService idempotencyServiceSpy =
-                AopTestUtils.getUltimateTargetObject(idempotencyService);
-
-        doAnswer(invocation -> {
-            @SuppressWarnings("unchecked")
-            Optional<IdempotencyRecord> result =
-                    (Optional<IdempotencyRecord>) invocation.callRealMethod();
-
-            if (bothInitialLookupsFinished.getCount() > 0) {
-                assertThat(result)
-                        .as("both original deposits should initially find no idempotency record")
-                        .isEmpty();
-                bothInitialLookupsFinished.countDown();
-
-                boolean bothDepositsArrived = bothInitialLookupsFinished.await(
-                        CONCURRENCY_TIMEOUT_SECONDS,
-                        TimeUnit.SECONDS
-                );
-
-                assertThat(bothDepositsArrived)
-                        .as("both deposits should reach the same point")
-                        .isTrue();
-            }
-
-            return result;
-        }).when(idempotencyServiceSpy).findAndValidateRecord(
-                anyString(),
-                eq(customerEmail),
-                anyString()
-        );
+        AtomicInteger lookups = holdTheFirstRequestUntilASecondWaits(idempotencyService);
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
         DepositResponse firstResponse;
@@ -153,6 +119,9 @@ class DepositTransactionSafetyIntegrationTest extends TransactionIntegrationTest
         } finally {
             executor.shutdownNow();
         }
+
+        // One lookup each: the second request waited and didn't have to be retried
+        assertThat(lookups).hasValue(2);
 
         assertThat(firstResponse)
                 .isEqualTo(secondResponse);
@@ -191,38 +160,7 @@ class DepositTransactionSafetyIntegrationTest extends TransactionIntegrationTest
         String customerEmail = customer.getEmail();
         DepositRequest request = new DepositRequest(new BigDecimal("100.00"), "Different keys", CurrencyCode.TRY, null);
 
-        CountDownLatch bothInitialLookupsFinished = new CountDownLatch(2);
-
-        IdempotencyService idempotencyServiceSpy =
-                AopTestUtils.getUltimateTargetObject(idempotencyService);
-
-        doAnswer(invocation -> {
-            @SuppressWarnings("unchecked")
-            Optional<IdempotencyRecord> result =
-                    (Optional<IdempotencyRecord>) invocation.callRealMethod();
-
-            if (bothInitialLookupsFinished.getCount() > 0) {
-                assertThat(result)
-                        .as("both original deposits should initially find no idempotency record")
-                        .isEmpty();
-                bothInitialLookupsFinished.countDown();
-
-                boolean bothDepositsArrived = bothInitialLookupsFinished.await(
-                        CONCURRENCY_TIMEOUT_SECONDS,
-                        TimeUnit.SECONDS
-                );
-
-                assertThat(bothDepositsArrived)
-                        .as("both deposits should reach the same point")
-                        .isTrue();
-            }
-
-            return result;
-        }).when(idempotencyServiceSpy).findAndValidateRecord(
-                anyString(),
-                eq(customerEmail),
-                anyString()
-        );
+        AtomicInteger lookups = holdTheFirstRequestUntilASecondWaits(idempotencyService);
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
         DepositResponse firstResponse;
@@ -248,6 +186,9 @@ class DepositTransactionSafetyIntegrationTest extends TransactionIntegrationTest
         } finally {
             executor.shutdownNow();
         }
+
+        // One lookup each: the second request waited and didn't have to be retried
+        assertThat(lookups).hasValue(2);
 
         assertThat(List.of(firstResponse.balanceAfter(), secondResponse.balanceAfter()))
                 .containsExactlyInAnyOrder(

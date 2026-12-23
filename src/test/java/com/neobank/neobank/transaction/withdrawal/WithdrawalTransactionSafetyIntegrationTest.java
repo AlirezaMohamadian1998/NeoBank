@@ -22,12 +22,13 @@ import org.springframework.test.util.AopTestUtils;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.doAnswer;
 
@@ -100,36 +101,7 @@ class WithdrawalTransactionSafetyIntegrationTest extends TransactionIntegrationT
 
         WithdrawalRequest request = new WithdrawalRequest(new BigDecimal("200.00"), "Test", CurrencyCode.TRY, null);
 
-        IdempotencyService idempotencyServiceSpy = AopTestUtils.getUltimateTargetObject(idempotencyService);
-
-        CountDownLatch bothInitialIdempotencyLookupsComplete = new CountDownLatch(2);
-
-        doAnswer(invocation -> {
-            @SuppressWarnings("unchecked")
-            Optional<IdempotencyRecord> result = (Optional<IdempotencyRecord>) invocation.callRealMethod();
-
-            if (bothInitialIdempotencyLookupsComplete.getCount() > 0) {
-                assertThat(result)
-                        .as("both original withdrawals should initially find no idempotency record")
-                        .isEmpty();
-
-                bothInitialIdempotencyLookupsComplete.countDown();
-
-                boolean bothLookupsFinished = bothInitialIdempotencyLookupsComplete.await(
-                        concurrencyTimeoutSeconds,
-                        TimeUnit.SECONDS
-                );
-
-                assertThat(bothLookupsFinished)
-                        .as("both initial idempotency lookups should finish within the timeout")
-                        .isTrue();
-            }
-            return result;
-        }).when(idempotencyServiceSpy).findAndValidateRecord(
-                eq(idempotencyKey),
-                eq(customer.getEmail()),
-                anyString()
-        );
+        AtomicInteger lookups = holdTheFirstRequestUntilASecondWaits(idempotencyService);
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
 
@@ -156,6 +128,9 @@ class WithdrawalTransactionSafetyIntegrationTest extends TransactionIntegrationT
         } finally {
             executor.shutdownNow();
         }
+
+        // One lookup each: the second request waited and didn't have to be retried
+        assertThat(lookups.get()).isEqualTo(2);
 
         assertThat(response1)
                 .isEqualTo(response2);
@@ -199,38 +174,7 @@ class WithdrawalTransactionSafetyIntegrationTest extends TransactionIntegrationT
         WithdrawalRequest request1 = new WithdrawalRequest(new BigDecimal("200.00"), "Test", CurrencyCode.TRY, null);
         WithdrawalRequest request2 = new WithdrawalRequest(new BigDecimal("300.00"), "Test", CurrencyCode.TRY, null);
 
-        IdempotencyService idempotencyServiceSpy = AopTestUtils.getUltimateTargetObject(idempotencyService);
-
-        CountDownLatch bothLoadedTheSameAccountVersion = new CountDownLatch(2);
-        CountDownLatch firstRequestCommitted = new CountDownLatch(1);
-
-        doAnswer(invocation -> {
-            String key = invocation.getArgument(0, String.class);
-
-            if (bothLoadedTheSameAccountVersion.getCount() > 0) {
-                bothLoadedTheSameAccountVersion.countDown();
-                boolean bothLoaded = bothLoadedTheSameAccountVersion.await(
-                        concurrencyTimeoutSeconds,
-                        TimeUnit.SECONDS
-                );
-                assertThat(bothLoaded)
-                        .as("both withdrawals should load the initial account version within the timeout")
-                        .isTrue();
-            }
-
-            if (key.equals(idempotencyKey2)) {
-                boolean firstCommitted = firstRequestCommitted.await(
-                        concurrencyTimeoutSeconds,
-                        TimeUnit.SECONDS
-                );
-
-                assertThat(firstCommitted)
-                        .as("the first withdrawal should commit before the second continues")
-                        .isTrue();
-            }
-
-            return invocation.callRealMethod();
-        }).when(idempotencyServiceSpy).findAndValidateRecord(anyString(), eq(customer.getEmail()), anyString());
+        AtomicInteger lookups = holdTheFirstRequestUntilASecondWaits(idempotencyService);
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
 
@@ -245,6 +189,8 @@ class WithdrawalTransactionSafetyIntegrationTest extends TransactionIntegrationT
                     idempotencyKey1
             ));
 
+            await().untilAtomic(lookups, equalTo(1));
+
             Future<WithdrawalResponse> withdrawal2 = executor.submit(() -> withdrawalService.withdraw(
                     request2,
                     account.getAccountNumber(),
@@ -254,13 +200,13 @@ class WithdrawalTransactionSafetyIntegrationTest extends TransactionIntegrationT
 
             response1 = withdrawal1.get(concurrencyTimeoutSeconds, TimeUnit.SECONDS);
 
-            firstRequestCommitted.countDown();
-
             response2 = withdrawal2.get(concurrencyTimeoutSeconds, TimeUnit.SECONDS);
         } finally {
-            firstRequestCommitted.countDown();
             executor.shutdownNow();
         }
+
+        // One lookup each: the second request waited and didn't have to be retried
+        assertThat(lookups.get()).isEqualTo(2);
 
         assertThat(response1.balanceAfter())
                 .isEqualByComparingTo("800.00");
@@ -305,27 +251,7 @@ class WithdrawalTransactionSafetyIntegrationTest extends TransactionIntegrationT
         WithdrawalRequest request1 = new WithdrawalRequest(new BigDecimal("600.00"), "Test", CurrencyCode.TRY, null);
         WithdrawalRequest request2 = new WithdrawalRequest(new BigDecimal("500.00"), "Test", CurrencyCode.TRY, null);
 
-        IdempotencyService idempotencyServiceSpy = AopTestUtils.getUltimateTargetObject(idempotencyService);
-
-        CountDownLatch bothLoadedTheSameAccountVersion = new CountDownLatch(2);
-
-        AtomicInteger attemptCount = new AtomicInteger();
-
-        doAnswer(invocation -> {
-            attemptCount.getAndIncrement();
-
-            if (bothLoadedTheSameAccountVersion.getCount() > 0) {
-                bothLoadedTheSameAccountVersion.countDown();
-
-                boolean bothLoadingFinished = bothLoadedTheSameAccountVersion.await(concurrencyTimeoutSeconds, TimeUnit.SECONDS);
-
-                assertThat(bothLoadingFinished)
-                        .isTrue();
-            }
-
-            return invocation.callRealMethod();
-        }).when(idempotencyServiceSpy)
-                .findAndValidateRecord(anyString(), eq(customer.getEmail()), anyString());
+        AtomicInteger lookups = holdTheFirstRequestUntilASecondWaits(idempotencyService);
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
 
@@ -384,8 +310,8 @@ class WithdrawalTransactionSafetyIntegrationTest extends TransactionIntegrationT
         assertThat(idempotencyRecordRepository.count())
                 .isOne();
 
-        assertThat(attemptCount.get())
-                .isEqualTo(3);
+        // One lookup each: the second request waited and didn't have to be retried
+        assertThat(lookups.get()).isEqualTo(2);
 
         var reloadedAccount = accountRepository.findByAccountNumber(account.getAccountNumber())
                 .orElseThrow();

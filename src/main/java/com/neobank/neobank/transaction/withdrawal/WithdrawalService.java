@@ -7,6 +7,7 @@ import com.neobank.neobank.fx.FxRateService;
 import com.neobank.neobank.idempotency.*;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalAccountRepository;
+import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.shared.reference.ReferenceGenerator;
 import com.neobank.neobank.transaction.*;
@@ -27,6 +28,8 @@ public class WithdrawalService {
     private final BankTransactionRepository bankTransactionRepository;
 
     private final AccountRepository accountRepository;
+
+    private final LedgerAccountRepository ledgerAccountRepository;
 
     private final ReferenceGenerator referenceGenerator;
 
@@ -54,6 +57,8 @@ public class WithdrawalService {
     )
     public WithdrawalResponse withdraw(WithdrawalRequest request, String accountNumber, String customerEmail, String idempotencyKey) {
         IdempotencyService.requireValidKey(idempotencyKey);
+
+        ledgerAccountRepository.findAndLockByAccountNumberAndCustomerEmail(accountNumber, customerEmail);
 
         var account = accountRepository.findByAccountNumberAndCustomer_Email(accountNumber, customerEmail)
                 .orElseThrow(AccountNotFoundException::new);

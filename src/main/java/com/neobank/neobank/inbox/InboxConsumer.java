@@ -22,6 +22,7 @@ import com.neobank.neobank.loan.LoanInstallment;
 import com.neobank.neobank.loan.LoanInstallmentRepository;
 import com.neobank.neobank.loan.LoanRepository;
 import com.neobank.neobank.loan.collection.CollectionFailed;
+import com.neobank.neobank.outbox.EventBatchHandler;
 import com.neobank.neobank.outbox.EventHeaders;
 import com.neobank.neobank.outbox.UnknownEventTypeException;
 import com.neobank.neobank.transaction.BankTransaction;
@@ -78,6 +79,8 @@ public class InboxConsumer {
 
     private final InboxService inboxService;
 
+    private final EventBatchHandler eventBatchHandler;
+
     private final ObjectMapper objectMapper;
 
     private final Clock clock;
@@ -89,8 +92,13 @@ public class InboxConsumer {
                     "#{T(com.neobank.neobank.outbox.AggregateType).CARD_AUTHORIZATION.topic}",
                     "#{T(com.neobank.neobank.outbox.AggregateType).LOAN.topic}",
                     "#{T(com.neobank.neobank.outbox.AggregateType).CREDIT_ACCOUNT.topic}"
-            }
+            },
+            batch = "true"
     )
+    public void handleAll(List<ConsumerRecord<String, String>> records) {
+        eventBatchHandler.handle(records, this::handle);
+    }
+
     @Transactional
     public void handle(ConsumerRecord<String, String> record) {
         String type = EventHeaders.readHeader(record, EventHeaders.TYPE);
@@ -336,6 +344,11 @@ public class InboxConsumer {
     }
 
     private Optional<Leg> toLeg(LedgerEntry entry) {
+        // Only an Internal Account's entry has no balance after, so its owner isn't looked up
+        if (entry.getBalanceAfter() == null) {
+            return Optional.empty();
+        }
+
         String money = entry.getAmount().toPlainString() + " " + entry.getCurrency();
 
         Optional<Account> account = accountRepository.findByLedgerAccount_Id(entry.getLedgerAccount().getId());
@@ -352,7 +365,7 @@ public class InboxConsumer {
             ));
         }
 
-        // Internal Accounts and Loan ledgers match neither and are skipped: every notified Loan transaction has a Deposit Account leg
+        // Loan ledgers match neither and are skipped: every notified Loan transaction has a Deposit Account leg
         return creditAccountRepository.findByLedgerAccount(entry.getLedgerAccount())
                 .map(creditAccount -> {
                     String number = creditAccount.getAccountNumber();

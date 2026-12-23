@@ -18,6 +18,7 @@ import com.neobank.neobank.internalaccount.InternalAccountRepository;
 import com.neobank.neobank.ledger.InsufficientFundsException;
 import com.neobank.neobank.ledger.LedgerAccount;
 import com.neobank.neobank.ledger.LedgerAccountType;
+import com.neobank.neobank.ledger.LedgerAccountRepository;
 import com.neobank.neobank.ledger.LedgerPostingService;
 import com.neobank.neobank.outbox.OutboxService;
 import com.neobank.neobank.shared.money.CurrencyCode;
@@ -59,6 +60,9 @@ class WithdrawalServiceTest {
     private AccountRepository accountRepository;
 
     @Mock
+    private LedgerAccountRepository ledgerAccountRepository;
+
+    @Mock
     private IdempotencyService idempotencyService;
 
     @Mock
@@ -77,6 +81,7 @@ class WithdrawalServiceTest {
         withdrawalService = new WithdrawalService(
                 bankTransactionRepository,
                 accountRepository,
+                ledgerAccountRepository,
                 referenceGenerator,
                 ledgerPostingService,
                 idempotencyService,

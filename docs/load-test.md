@@ -4,22 +4,34 @@
 
 ## Results
 
-| | Own account each | One shared account |
+The first test showed two weak spots: the outbox fell far behind, and deposits to one account failed. "Before" is the version it was run on, "after" is the version with the changes below.
+
+| | Before | After |
 |---|---|---|
-| Deposits per second | about 700 | about 70 |
-| Failed | 0% | 10–14% |
-| Median response time | 67–69 ms | 12–16 ms |
-| 95th percentile | 91–95 ms | 3.2–3.4 s |
-| 99th percentile | 114–121 ms | 3.5–3.8 s |
+| **Own account each** | | |
+| Deposits per second | about 700 | about 600 |
+| Failed | 0% | 0% |
+| 95% answered within | 91–95 ms | 109–111 ms |
+| **One shared account** | | |
+| Successful deposits per second | 64–94 | 106–120 |
+| Failed | 9–14% | 0% |
+| Median response time | 11–16 ms | 415–464 ms |
+| 95% answered within | 3.1–3.4 s | 0.5–0.6 s |
+| **Events** | | |
+| Sent to Kafka per second | about 170 | about 830 |
+| Everything caught up after the test | after minutes | within about 20 seconds |
 
-These are two runs on a warmed-up app, on 23 December 2026. A first run on a freshly started app reached about 470 deposits per second, also with no failures.
+These are two or three runs of each version on a warmed-up app, on 23 December 2026.
 
-- **Parallel deposits don't conflict on the settlement account.** They all post to it, and none failed. That is what append-only internal accounts are for ([ADR 0012](adr/0012-append-only-internal-accounts.md)).
-- **Deposits to one account do conflict.** Its balance is one row with a version, so most of the 50 clients lose each round and retry with growing pauses. When the retries run out, the client gets a `503` with `Retry-After` and can safely send the same request again. Real customers don't send 50 deposits at once, so this is the worst case, not the normal one.
-- **The outbox publisher is the slowest part.** A deposit records two events, and the publisher sent about 170 events per second, so it keeps up with about 85 deposits per second. The rest waited in the outbox, up to 25,000 events, and went out within about three minutes. Until then emails, Notifications, and internal balances are late, but nothing is lost.
-- **The ledger stayed correct.** After 26,010 deposits every transaction balanced, and once the outbox was empty the settlement account's projected balance equalled the sum of its entries.
+- **Parallel deposits don't conflict on the settlement account.** They all post to it, and with an account each none failed. That is what append-only internal accounts are for ([ADR 0012](adr/0012-append-only-internal-accounts.md)).
+- **Deposits to one account now queue.** Before, all but one of the parallel deposits lost the version check and retried with growing pauses until some gave up with a `503`. Deposits and withdrawals now lock the balance first ([ADR 0006](adr/0006-optimistic-locking-with-retries.md)). The median is higher because every client waits its turn, instead of a few being fast while others fail. Transfers and card payments still use the version check with retries.
+- **The outbox and its consumers keep up.** The publisher sends 500 events per run instead of 100 and marks them in groups. The consumers for internal balances and the Inbox handle up to 500 events in one transaction instead of one each.
+- **The price is about 15% fewer deposits per second with an account each.** Most of the event work used to wait until after the test; now it shares the laptop with the deposits while they run, and each deposit has one more query for the lock.
+- **The ledger stayed correct.** After 26,010 deposits every transaction balanced, and once the events were handled the settlement account's projected balance equalled the sum of its entries. This was checked on the first version.
 
-The app, PostgreSQL, Redis, Kafka, and the test itself shared one laptop (Intel i7-12650H, 16 GB of memory) with default settings, so the numbers show how the design behaves, not what a server could do. In the shared-account part a few of the failures were connection timeouts of the laptop's Docker network rather than a `503`.
+A connection pool of 20 instead of 10, and quicker retries, were tried too. Neither helped, so neither was kept.
+
+The app, PostgreSQL, Redis, Kafka, and the test itself shared one laptop (Intel i7-12650H, 16 GB of memory) with default settings, so the numbers show how the design behaves, not what a server could do. In the "before" runs a few of the shared-account failures were connection timeouts of the laptop's Docker network rather than a `503`.
 
 ## Running it
 

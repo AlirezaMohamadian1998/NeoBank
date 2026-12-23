@@ -2,6 +2,7 @@ package com.neobank.neobank.internalaccount;
 
 import com.neobank.neobank.ledger.InternalEntryPosted;
 import com.neobank.neobank.ledger.LedgerAccount;
+import com.neobank.neobank.outbox.EventBatchHandler;
 import com.neobank.neobank.outbox.EventHeaders;
 import com.neobank.neobank.outbox.UnknownEventTypeException;
 import com.neobank.neobank.transaction.LedgerEntry;
@@ -15,6 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 
 @Component
 @RequiredArgsConstructor
@@ -23,6 +25,8 @@ public class InternalAccountProjection {
     private final LedgerEntryRepository ledgerEntryRepository;
 
     private final ProjectedInternalEntryRepository projectedInternalEntryRepository;
+
+    private final EventBatchHandler eventBatchHandler;
 
     private final ObjectMapper objectMapper;
 
@@ -33,8 +37,13 @@ public class InternalAccountProjection {
     @KafkaListener(
             id = "internal-account-projection",
             topics = "#{T(com.neobank.neobank.outbox.AggregateType).INTERNAL_ACCOUNT.topic}",
-            concurrency = "3"
+            concurrency = "3",
+            batch = "true"
     )
+    public void projectAll(List<ConsumerRecord<String, String>> records) {
+        eventBatchHandler.handle(records, this::project);
+    }
+
     @Transactional
     public void project(ConsumerRecord<String, String> record) {
         String type = EventHeaders.readHeader(record, EventHeaders.TYPE);
