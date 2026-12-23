@@ -118,6 +118,8 @@ springdoc:
       enabled: true
 
 security:
+  # Sent by the web app's proxy on every request it forwards; empty means no proxy is trusted for the visitor's IP
+  proxy-secret: ${PROXY_SECRET:}
   jwt:
     issuer: neo-bank
     secret: ${JWT_SECRET}

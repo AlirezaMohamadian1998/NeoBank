@@ -26,6 +26,7 @@ mail:
   frontend-base-url: http://localhost:5173
 
 security:
+  proxy-secret: test-proxy-secret
   jwt:
     secret: MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE
   # Every MockMvc request comes from 127.0.0.1

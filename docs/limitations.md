@@ -16,7 +16,7 @@
 - Authorizations made before the hold period was changed keep their original `expiresAt`.
 - Bearer tokens can't be revoked or refreshed; they are valid until they expire after 15 minutes.
 - Anyone who knows a customer's email can lock their login for 15 minutes with five wrong passwords. Existing sessions keep working. The per-IP limit doesn't stop this for one customer (five tries fit easily in it); it only slows locking many customers from one address.
-- Only proxies with a private address are trusted to forward the client IP. Behind one with a public address, such as a CDN, every client would appear with that proxy's address until it is added to `server.tomcat.remoteip.internal-proxies`.
+- Only proxies with a private address, or the web app's proxy with the right `PROXY_SECRET`, are trusted to forward the client IP. Clients that call the API directly through another public proxy, such as the one in front of Render, appear with that proxy's address until it is added to `server.tomcat.remoteip.internal-proxies`.
 - Customers behind one shared address, such as an office network or a mobile carrier, share its limits.
 - The daily card limit resets at midnight UTC for every customer; there is no per-customer time zone.
 - A payment already in progress uses the limits it read. A limit change made at the same moment applies from the next payment.
