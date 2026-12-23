@@ -9,9 +9,10 @@ import java.math.BigDecimal;
 @Schema(description = "Pays money into a Deposit Account.")
 public record DepositRequest(
 
-        @Schema(description = "The amount, in `requestedCurrency`, with at most 2 decimals.", example = "250.00")
+        @Schema(description = "The amount, in `requestedCurrency`, with at most 2 decimals and at most 10,000,000.00.", example = "250.00")
         @Positive(message = "Amount must be a positive number")
         @NotNull(message = "Amount cannot be null")
+        @DecimalMax(value = "10000000.00", message = "Amount must not exceed 10,000,000.00")
         @Digits(integer = 17, fraction = 2, message = "Amount must be a valid decimal number")
         BigDecimal amount,
 

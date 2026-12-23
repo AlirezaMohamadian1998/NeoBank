@@ -58,8 +58,10 @@ public class CashFlowService {
         for(Account account : accountRepository.findAllByCustomer_EmailOrderByCreatedAtDesc(customer.getEmail())) {
             Map<String, MonthlyAccountTotals> totals = totalsByAccount.getOrDefault(account.getId(), Map.of());
 
+            // Months before the account existed are left out: a 0.00 there would look like a month without income
+            YearMonth openingMonth = YearMonth.from(account.getCreatedAt().atOffset(ZoneOffset.UTC));
             List<MonthlyCashFlowResponse> months = new ArrayList<>();
-            for(YearMonth month = firstMonth; !month.isAfter(thisMonth); month = month.plusMonths(1)) {
+            for(YearMonth month = openingMonth.isAfter(firstMonth) ? openingMonth : firstMonth; !month.isAfter(thisMonth); month = month.plusMonths(1)) {
                 MonthlyAccountTotals row = totals.get(month.toString());
                 months.add(row == null
                         ? new MonthlyCashFlowResponse(month, new BigDecimal("0.00"), new BigDecimal("0.00"))

@@ -33,6 +33,7 @@ public class CashFlowController {
 
                     - Transfers between the customer's own Deposit Accounts are left out, so moving money to savings isn't counted twice.
                     - Everything else counts: Loan payouts and Collections, credit card Repayments, card spending, interest and fees.
+                    - An account opened during these months starts at its opening month, so it has fewer months.
                     - For the transactions behind a month, list the customer's transactions with the account and dates as filters.
                     """
     )

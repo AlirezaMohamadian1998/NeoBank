@@ -13,8 +13,6 @@ import java.util.Optional;
 
 @Repository
 public interface LedgerAccountRepository extends JpaRepository<LedgerAccount, Long> {
-    Optional<LedgerAccount> findByLedgerReference(String ledgerReference);
-
     @Lock(LockModeType.PESSIMISTIC_READ)
     Optional<LedgerAccount> findForShareById(Long id);
 

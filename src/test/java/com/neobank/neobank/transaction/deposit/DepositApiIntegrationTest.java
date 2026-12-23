@@ -492,6 +492,18 @@ class DepositApiIntegrationTest extends TransactionApiIntegrationTestSupport {
     }
 
     @Test
+    void aNoteWithANullCharacterIsABadRequestAndMovesNoMoney() throws Exception {
+        DepositRequest request = new DepositRequest(new BigDecimal("100.00"), "a\u0000b", CurrencyCode.TRY, null);
+
+        deposit(account.getAccountNumber(), request, IDEMPOTENCY_KEY, customer.getEmail())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Invalid value"));
+
+        assertThat(bankTransactionRepository.count()).isZero();
+        assertThat(idempotencyRecordRepository.count()).isZero();
+    }
+
+    @Test
     void unknownExpiredOrAnotherCustomersFxLockIsRejectedAndMovesNoMoney() throws Exception {
         given(providerRateCache.getLatestRates()).willReturn(new FxProviderRates(
                 "test-provider",

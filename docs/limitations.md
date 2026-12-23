@@ -30,6 +30,7 @@
 - Penalty interest uses a 365-day year, also in leap years.
 - A loan's rate depends only on its currency and term, not on the customer.
 - Deposits and withdrawals stand in for cash at an ATM or branch; there is no cash-handling or external payment rail behind them.
+- Transfers don't queue for the account the way deposits and withdrawals do: many parallel transfers into one account can run out of retries and answer `503`. No money moves, and the customer can retry with the same key.
 - Emails go out for signup, password resets and changes, transfers from other customers, failed loan collections, and Application decisions, and an email isn't marked as delivered anywhere. There are no push notifications or mute settings for the in-app inbox.
 - Emails are sent at least once: a crash between sending and recording the event as handled sends it again.
 - An event that keeps failing waits in its dead-letter topic for about 14 days and is then lost. Dead letters can only be counted and retried all together, not opened or retried one by one.

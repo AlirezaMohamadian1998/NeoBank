@@ -147,7 +147,7 @@ public class AccountClosingService {
             throw new AccountNotClosableException("Account has card payments waiting for capture");
         }
 
-        // a locking read sees a loan moved to this account while the closing waited for its lock; a plain read uses an older snapshot
+        // a loan moved to this account while the closing waited for its lock is committed by now, so this read sees it
         if(loanRepository.findAllForShareByRepaymentAccount(account).stream().anyMatch(loan -> loan.getStatus() == LoanStatus.ACTIVE)) {
             throw new AccountNotClosableException("Account repays an active loan; change the loan's repayment account first");
         }

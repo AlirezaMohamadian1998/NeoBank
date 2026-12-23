@@ -145,6 +145,29 @@ class DepositControllerTest {
     }
 
     @Test
+    void depositRejectsAnAmountOverTheMaximumAndAcceptsTheMaximum() throws Exception {
+        DepositRequest overTheMaximum = new DepositRequest(new BigDecimal("10000000.01"), "Test", CurrencyCode.TRY, null);
+        DepositRequest theMaximum = new DepositRequest(new BigDecimal("10000000.00"), "Test", CurrencyCode.TRY, null);
+
+        mockMvc.perform(post("/api/accounts/{accountNumber}/deposits", "12345678900321")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(overTheMaximum))
+                        .header("Idempotency-Key", "1".repeat(32))
+                        .with(user("customer@example.com")).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.amount").value("Amount must not exceed 10,000,000.00"));
+
+        verifyNoInteractions(depositService);
+
+        mockMvc.perform(post("/api/accounts/{accountNumber}/deposits", "12345678900321")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(theMaximum))
+                        .header("Idempotency-Key", "1".repeat(32))
+                        .with(user("customer@example.com")).with(csrf()))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     void depositReturnsUnauthorizedWithoutAuthentication() throws Exception {
         String idempotencyKey = "11111111111111111111111111111111";
         String accountNumber = "12345678900321";

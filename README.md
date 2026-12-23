@@ -6,6 +6,15 @@ In a [load test](docs/load-test.md) on one laptop, 50 clients made about 600 dep
 
 The companion React + TypeScript frontend lives in [NeoBank-Web](https://github.com/AlirezaMohamadian1998/NeoBank-Web).
 
+## Screenshots
+
+The [web app](https://github.com/AlirezaMohamadian1998/NeoBank-Web) on this backend, with demo data.
+
+| | |
+| --- | --- |
+| ![Overview: balances per currency, accounts and recent activity](docs/images/overview.png) | ![Credit account: amount owed, available credit and monthly statements](docs/images/credit-account.png) |
+| ![Loan: outstanding principal and the installment schedule](docs/images/loan.png) | ![Admin: an application with the customer's credit history and cash flow](docs/images/application-review.png) |
+
 ## What it does
 
 - **Accounts.** Current and savings accounts in four currencies, with deposits, withdrawals, transfers, FX rate locks, freezing, and closing. Savings earn tiered interest.

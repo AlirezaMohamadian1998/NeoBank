@@ -23,6 +23,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.net.URI;
+import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -167,6 +168,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         // two parallel requests used the same FX rate lock, and the database let only one through
         if(ConstraintViolations.isViolationOf(ex, "uk_fx_info_lock_id")) {
             return handleApiException(new FxRateLockUnavailableException("FX rate lock already used"), request);
+        }
+
+        // class 22 means the database can't store a value, such as text with a null character or a number too large for its column
+        if(ex.getMostSpecificCause() instanceof SQLException cause && cause.getSQLState() != null && cause.getSQLState().startsWith("22")) {
+            log.warn("The database rejected a value", ex);
+
+            ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "The request contains a value that can't be stored.");
+            problemDetail.setInstance(URI.create(request.getRequestURI()));
+            problemDetail.setTitle("Invalid value");
+
+            return ResponseEntity.badRequest().body(problemDetail);
         }
 
         return handleUnexpectedException(ex, request);
