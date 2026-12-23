@@ -140,3 +140,40 @@ Every job except the hold expiry runs once a day. Times are UTC, and each one ca
 - **Time limits.** Redis commands wait 2 seconds and a free database connection 5 seconds. A Kafka send waits 5 seconds for a broker it can't reach and 30 seconds for an acknowledgement.
 - **Shutdown.** Requests in progress get up to 10 seconds to finish, then running jobs up to 15, inside the 30 seconds Render allows by default. A job cut off anyway catches up on the next start.
 - **Memory.** The app needs over 300 MB besides the Java heap, so in a 512 MB container the JVM's default heap (a quarter of the memory) is as high as it can go: at 40% the container was killed once the heap filled up.
+
+## What we left out
+
+This section covers what NeoBank would need before it handled real money or real traffic, and what would make us add it. It runs as one instance with one Kafka node, nothing outside the app watches it, and restoring a backup has never been tested. The [known limitations](limitations.md) list the gaps in what it does for customers. Splitting it into services is its own decision, in [ADR 0015](adr/0015-one-application-instead-of-microservices.md).
+
+### Running in production
+
+- **Several instances behind a load balancer.** Needed when one instance can't carry the load, or when a restart may no longer interrupt customers. The app is ready for it: sessions, rate limits, FX rate locks, and job locks are in Redis, and only the FX provider's rates are cached per instance.
+- **Rolling deploys.** Replacing instances one at a time comes with having several. The old and new version then run against the same database for a moment, so a migration that renames or drops a column would have to be split over two releases.
+- **Kubernetes.** Worth its upkeep once there are several services to run, or when the hosting platform can't do rolling deploys and autoscaling. The readiness and liveness checks and the shutdown time limits it needs already exist.
+- **Backups.** The targets for real money would be to lose at most 5 minutes of data (RPO) and be running again within an hour (RTO). That takes continuous archiving of PostgreSQL's write-ahead log, so the database can be restored to any point in time, and regular restore drills. Restoring PostgreSQL alone isn't enough here: Kafka's consumers would already be past events whose effects the restored database has lost. Events published shortly before the restore point would have to be sent again from the outbox, and consumers skip those they have handled. Reconciliation wouldn't notice a missing one, because it only compares a balance with the entries already applied to it, so a restore also needs a check for internal entries that were never applied.
+- **Replicated Kafka.** Three brokers instead of one, before any real money. Today losing the broker's disk loses the events not yet consumed.
+- **A secret store.** Secrets are environment variables, and changing one means a redeploy. With real money they would live in a store that controls and records who reads them and can replace them on a schedule.
+- **Debezium instead of the polling publisher.** The publisher sends up to 100 events and then pauses for 500 ms, so it stays under 200 events per second. A larger batch comes first; Debezium comes when that isn't enough or the delay matters ([ADR 0012](adr/0012-append-only-internal-accounts.md)).
+- **A read replica.** For Admin searches, money summaries, and long transaction histories, once they slow down customer requests. A replica lags slightly behind, so anything that checks a balance before moving money stays on the primary.
+- **Partitioning ledger entries by date.** Reconciliation reads every entry each night, and its lock lasts 30 minutes. When a run gets close to that, entries would be partitioned by month and old months checked once and closed.
+- **A schema registry.** Producer and consumers are the same application today, and a test pins each event's JSON. A registry that rejects incompatible event changes is worth it once another team's service reads the events.
+
+### Observability
+
+Today there are log lines with a request id, health checks, and the Admins' operations view. The usual stack would be at least three more services to host, for an app that runs as one instance.
+
+- **Metrics** are numbers recorded over time, such as requests per second. Prometheus collects them and Grafana draws them. Here the useful ones are response times, `503` responses, retries after version conflicts, the age of the oldest unpublished event, waiting dead letters, and how long each job takes.
+- **Logs** from every instance would go to one searchable place, such as Loki, also viewed in Grafana. With one instance the hosting platform's log view is enough. With several, one search for a request id would find its lines wherever they were written.
+- **Tracing** follows one operation through every part it passes and shows how long each took. OpenTelemetry is the standard for recording it. A transfer goes through the request, the outbox, Kafka, and the email consumer, but the request id stops at the outbox. The trace id would have to be stored with the outbox event and sent as a Kafka header, so that the email shows up in the same trace as the transfer.
+
+Five alerts would come first, because each means customers are affected or soon will be:
+
+| Alert | What it means |
+|---|---|
+| The readiness check fails, seen from outside the app | Customers can't use the bank |
+| The oldest unpublished event is older than 5 minutes | Emails, Notifications, and internal balances have stopped |
+| Any dead letter is waiting | An event failed all its retries and is deleted after 14 days |
+| A job is overdue or interrupted | Statements, collections, or interest are late |
+| `503` responses after exhausted retries go up | Requests conflict more than the retries can absorb |
+
+Job runs that fail or skip items already email the Admins.

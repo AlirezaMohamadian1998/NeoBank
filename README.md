@@ -69,6 +69,7 @@ flowchart LR
 - **Shared state in Redis.** Sessions, rate limits, FX rate locks, payoff quotes, and job locks ([ADR 0009](docs/adr/0009-redis-for-shared-state.md)). PostgreSQL and Flyway hold everything else ([ADR 0010](docs/adr/0010-postgresql.md)).
 - **Two sign-in chains.** Cookie sessions for the web app and bearer JWTs for API clients ([ADR 0002](docs/adr/0002-cookie-sessions-for-web-bearer-jwt-for-api.md)); Admins come from configuration ([ADR 0013](docs/adr/0013-admins-from-configuration.md)) and decide Applications by hand ([ADR 0014](docs/adr/0014-admins-decide-applications-without-credit-policy-checks.md)).
 - **Failing fast.** Calls to Redis, the database, Kafka, and the FX provider have time limits, and the FX provider isn't called for a while after repeated failures.
+- **One application on purpose.** A money movement commits in one database transaction, which services with their own databases would lose. [ADR 0015](docs/adr/0015-one-application-instead-of-microservices.md) says when and where we would split it, and [What we left out](docs/architecture.md#what-we-left-out) what production would need.
 
 The full implementation notes, locks and job details included, are in [docs/architecture.md](docs/architecture.md), and every decision record is in [docs/adr](docs/adr).
 

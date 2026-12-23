@@ -22,6 +22,7 @@
 - A payment already in progress uses the limits it read. A limit change made at the same moment applies from the next payment.
 - Interest is posted when the job closes the cycle. If the job was down, the catch-up posts it late, though the amounts are the same.
 - A late fee charged by a catch-up is posted after the next statement date, so it appears one statement later than usual.
+- A missed minimum payment costs a late fee only: the unpaid part isn't added to the next minimum, and the interest rate doesn't go up.
 - The interest rate is the bank default per currency and can't be changed per account.
 - Repaying more than the outstanding balance is rejected rather than turned into a credit balance.
 - Each credit card has its own credit account. Supplementary cards on a shared credit account are not supported.
@@ -36,6 +37,7 @@
 - The Admins' email about a reconciliation gives only the number of mismatches; which accounts or transactions they are is only in the log. The same goes for the items other jobs skip.
 - Nothing alerts on dead letters, a stuck outbox, an overdue job, or an interrupted run; an Admin has to look. Nothing in the app can alert when the app itself is down, which needs an uptime monitor outside it.
 - Kafka runs as one node without replication, so losing its disk loses events not yet consumed. The outbox keeps published events for 7 days, but nothing republishes them automatically.
+- Restoring the database from a backup has never been tested, and nothing checks for internal account entries whose event was lost (see [What we left out](architecture.md#what-we-left-out)).
 - Full names from before the name rule aren't checked or cleaned.
 - Two reset links for one customer used at the same instant can both pass the password-version check, and the later reset wins. The mail cooldown keeps such links at least two minutes apart. A link gets the password version when it is sent, not when it was asked for, so a password change in between doesn't end it.
 - Signup and reset links live only in Redis. If Redis loses its data, unused links stop working and the customer asks for a new one.
