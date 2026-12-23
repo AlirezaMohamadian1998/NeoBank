@@ -103,6 +103,8 @@ Kafka runs as a single KRaft node without replication; the app creates its topic
 
 Mailpit catches every email the app sends; read them at http://localhost:8025. The local profile sends to `localhost:1025` and builds links to a web app at `http://localhost:5173`. Other environments set `MAIL_HOST`, `MAIL_PORT` (default 587), `MAIL_FROM` (default `no-reply@neobank.example`), and `FRONTEND_BASE_URL`, the web app address that email links open.
 
+Behind a web app proxy with a public address, such as Vercel, set `PROXY_SECRET` to a long random value and have the proxy send it as `X-Proxy-Secret`. Without it, the rate limits and the Audit Log see the proxy's address instead of the visitor's.
+
 Run the application with the local profile:
 
 ```bash
