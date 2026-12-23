@@ -495,4 +495,11 @@ class OpenApiIntegrationTest {
         mockMvc.perform(get("/swagger-ui/index.html"))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void auditEventDetailsAreAnObject() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.schemas.AuditEventResponse.properties.details.type").value("object"));
+    }
 }

@@ -22,7 +22,7 @@ public record AuditEventResponse(
         @Schema(description = "Which record it acted on; null when it acted on none.", example = "40281937465099")
         String targetReference,
 
-        @Schema(type = "object", description = "For a card status, spending limit or Loan repayment account change, what it was "
+        @Schema(types = "object", description = "For a card status, spending limit or Loan repayment account change, what it was "
                 + "before and after, as `from` and `to`. For an Admin's view or search, what it was about, such as the filters used. "
                 + "Null for every other event.",
                 example = "{\"from\": {\"perTransactionLimit\": 100.00, \"dailyLimit\": 250.00}, "
