@@ -1,46 +1,23 @@
 # NeoBank
 
-NeoBank is a work-in-progress banking backend built as a personal portfolio project with Java and Spring Boot. The project focuses on reliable money movement, ledger integrity, transaction safety, and clean domain boundaries rather than production banking integrations.
+NeoBank is a banking backend: accounts, cards, loans, and savings on top of a double-entry ledger, built with Java 21 and Spring Boot 4 as a personal portfolio project. It is about moving money correctly when requests run in parallel, get repeated, or fail halfway, rather than about connecting to real payment networks.
+
+In a [load test](docs/load-test.md) on one laptop, 50 clients made about 700 deposits per second, all posting to the same settlement account, with no failures and 95% answered within 95 ms.
 
 The companion React + TypeScript frontend lives in [NeoBank-Web](https://github.com/AlirezaMohamadian1998/NeoBank-Web).
 
-## Current features
+## What it does
 
-- Email-first signup: a customer first proves they own the address through a single-use link, and only then chooses a name and password. The answer never reveals whether an email is already a customer
-- Forgotten passwords reset through a single-use, short-lived email link, and an email to the customer whenever the password changes
-- Cookie session login for the web app and bearer token login for API clients, with CSRF protection, a temporary lock after repeated failed logins, per-IP rate limits on login, signup, and password resets, and a per-address cooldown on signup and reset emails
-- Account security self-service: a list of the customer's active sessions, ending one of them or all others, at most five sessions per customer, and password changes that end the other sessions and every earlier bearer token
-- Current and savings accounts in TRY, USD, EUR, and GBP
-- Savings accounts that earn tiered interest on each day's balance above a minimum, paid monthly by a daily scheduled job, with the accrued interest and its breakdown on the account and the bank's rates per currency
-- Freezing, unfreezing, and closing current and savings accounts. Closing pays the interest earned so far and the whole balance out to another of the customer's accounts
-- Deposits and withdrawals (simulated as cash at an ATM), and account-to-account transfers, including cross-currency operations
-- Short-lived, customer-scoped, single-use FX rate locks for cross-currency money movement
-- Debit card issuance, credit cards opened by an approved Application, retrieval, lifecycle management (activate, freeze, block, close), and a replacement for a blocked or closed credit card on the same credit account
-- Card payments in two steps, through one endpoint for both card types: an authorization holds the money, then a merchant account inside NeoBank captures all or part of it or releases it. Payments to external merchants, through settlement accounts, are captured at once. Holds that are never captured expire after 7 days
-- Available balance and available credit that leave out money on hold
-- Credit cards backed by a credit account with a credit limit set by an Admin, raised through a Credit Limit Increase and lowered by the customer at any time, repayments from current accounts (cross-currency with an FX rate lock), credit balances after refunds, and payouts of a credit balance to a current account
-- Closing a credit account with a payoff quote: the balance plus interest up to the day, valid until midnight while the amount stays the same, paid off and closed in one step
-- Monthly credit card statements with a minimum payment, interest on the average daily balance with a grace period, and a late fee when the minimum payment is missed, run by a daily scheduled job
-- Applications for a loan, a credit card, or a higher credit limit: one pending per kind, valid for 30 days, cancellable by the customer, and approved or declined by an Admin with a reason the customer sees. Approval re-checks the accounts and declines on its own if one was frozen or closed since, and every decision is emailed
-- Installment loans: approved by an Admin, payout to a current account, a fixed repayment schedule of equal monthly installments, daily automatic collection, a pay button for due, overdue, and the next installment, late fees and penalty interest on late installments, and early payoff with a quote
-- Full refunds of card purchases by the merchant account's owner, at current FX rates for cross-currency purchases
-- Per-transaction and daily card spending limits, with bank defaults and maximums per currency that customers can adjust
-- Paginated and filterable transaction history for current accounts, credit accounts, and single cards, plus the lines of each Credit Statement and the repayment schedule of each loan, with when each installment was paid and how many days late, and each statement's payments and Statement Payment Outcome
-- A detail view of every transaction from the viewer's side: the counterparty of a transfer, the card behind a purchase, the installment behind a loan repayment, the breakdown of a loan payoff, and the statement behind a credit card charge, and the period and per-tier breakdown of a savings interest payment
-- Double-entry ledger postings with internal settlement accounts, where every currency balances on its own: cross-currency movements go through a per-currency FX clearing account
-- Internal accounts that take postings without a shared balance row, so parallel deposits, withdrawals, and card payments in one currency don't conflict: their balances are projected from the entries through Kafka
-- A transactional outbox that publishes domain events to Kafka, idempotent consumers with retries and dead-letter topics, and a nightly reconciliation of every balance and transaction
-- Emails for a transfer received from another customer, a failed loan collection, and each Application decision, sent through the outbox like the signup and password emails
-- In-app Inbox: Notifications for money movements, card authorizations and reversals, Credit Statements, Payment Reminders, and Failed Collections, with unread counts, mark-as-read, and a 90-day cleanup job
-- Idempotent money-movement and card requests
-- Optimistic concurrency control with automatic retries and transactional rollback guarantees, plus pessimistic locks so a purchase can be refunded only once and an authorization captured, released, or expired only once
-- Database versioning with Flyway
-- Open Exchange Rates integration behind a provider abstraction, with cached and normalized rates
-- An OpenAPI description of every endpoint, with Swagger UI: each request and response field, every error the endpoint can return, and both ways to sign in
-- An Audit Log, kept forever, of sign-ins and failed sign-ins, password changes and resets, ended sessions, and changes to accounts, cards and loans, with the IP address and user agent. Customers read their own events
-- An admin area for Admins, who are set in configuration and sign in separately from customers: deciding Applications with each customer's Credit History (how they repaid every loan and credit card) and monthly cash flow in front of them, read-only views of every customer's profile, accounts, credit accounts, cards, statements, loans and transactions, every transaction in the bank with all its postings, the bank's own accounts, a money summary per currency, and a search over the whole Audit Log. Every view and search of this data is itself recorded
-- An operations view for Admins: every run of each scheduled job and whether a job is overdue, events waiting to be sent to Kafka, and dead letters with a retry. A job run that fails or skips items is emailed to the Admins
-- Health probes for the hosting platform, with each dependency's status and the running build shown only to Admins, and a request id and one log line for every request
+- **Accounts.** Current and savings accounts in four currencies, with deposits, withdrawals, transfers, FX rate locks, freezing, and closing. Savings earn tiered interest.
+- **Cards.** Debit and credit cards with authorization, capture, release, refunds, and spending limits.
+- **Credit.** Monthly statements with interest, a grace period, minimum payments, and late fees.
+- **Loans.** Fixed installments, automatic collection, penalty interest, and early payoff with a quote.
+- **Applications.** Customers apply for loans, credit cards, and higher limits; an Admin decides with their Credit History and cash flow in view.
+- **Sign-in.** Email-first signup, sessions for the web app and bearer tokens for API clients, lockouts, rate limits, and an Audit Log.
+- **Notifications.** Emails and an in-app Inbox, sent from domain events through an outbox and Kafka.
+- **Operations.** Job history, dead letters with a retry, health probes, and a nightly reconciliation of the whole ledger.
+
+The [full feature list](docs/features.md) has the details.
 
 ## Architecture
 
@@ -217,6 +194,7 @@ Each area's rules, with worked examples:
 - [Transaction history and detail](docs/transactions.md)
 - [Notifications and Inbox](docs/notifications.md): what notifies, what stays silent, reminder timing, and how each Notification opens
 - [Audit Log and admin area](docs/audit-and-admin.md)
+- [Load test](docs/load-test.md): parallel deposits, what they showed, and how to repeat it
 - [Glossary](GLOSSARY.md): the domain terms
 
 ## Known limitations
