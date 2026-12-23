@@ -5,6 +5,7 @@ import com.neobank.neobank.admin.dto.LedgerEntryResponse;
 import com.neobank.neobank.internalaccount.InternalAccountPurpose;
 import com.neobank.neobank.internalaccount.InternalPostingTotal;
 import com.neobank.neobank.ledger.LedgerAccount;
+import com.neobank.neobank.reconciliation.UnappliedInternalEntries;
 import com.neobank.neobank.shared.money.CurrencyCode;
 import com.neobank.neobank.transaction.history.TransferParty;
 import org.springframework.data.domain.Page;
@@ -145,4 +146,16 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long>,
             @Param("from") Instant from,
             @Param("to") Instant to
     );
+
+    // Only an Internal Account's entry has no balance after; it counts as applied once the projection has recorded it
+    @Query("""
+            select new com.neobank.neobank.reconciliation.UnappliedInternalEntries(e.ledgerAccount.ledgerReference, count(e), min(e.createdAt))
+            from LedgerEntry e
+            where e.balanceAfter is null
+              and e.createdAt < :cutoff
+              and not exists (select p from ProjectedInternalEntry p where p.ledgerEntryId = e.id)
+            group by e.ledgerAccount.ledgerReference
+            order by e.ledgerAccount.ledgerReference
+            """)
+    List<UnappliedInternalEntries> findUnappliedInternalEntriesCreatedBefore(@Param("cutoff") Instant cutoff);
 }

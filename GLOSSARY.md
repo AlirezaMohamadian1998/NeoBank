@@ -109,7 +109,7 @@ An Internal Account's balance worked out from its entries, which can lag behind 
 _Avoid_: Ledger balance (for Internal Accounts), running balance, book balance
 
 **Reconciliation**:
-The daily check that every account's balance matches its entries and every transaction's debits equal its credits.
+The daily check that every account's balance matches its entries, every transaction's debits equal its credits, and no Internal Account's entry is left out of its Projected balance.
 _Avoid_: Audit, balance check
 
 ### Credit cards

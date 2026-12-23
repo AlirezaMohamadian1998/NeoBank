@@ -34,10 +34,10 @@
 - Emails are sent at least once: a crash between sending and recording the event as handled sends it again.
 - An event that keeps failing waits in its dead-letter topic for about 14 days and is then lost. Dead letters can only be counted and retried all together, not opened or retried one by one.
 - An internal account's projected balance can lag behind its entries for a moment, and while the consumer is down it falls behind until it is back.
-- The Admins' email about a reconciliation gives only the number of mismatches; which accounts or transactions they are is only in the log. The same goes for the items other jobs skip.
+- The Admins' email about a reconciliation gives only the number of problems found; which accounts or transactions they are is only in the log. The same goes for the items other jobs skip.
 - Nothing alerts on dead letters, a stuck outbox, an overdue job, or an interrupted run; an Admin has to look. Nothing in the app can alert when the app itself is down, which needs an uptime monitor outside it.
 - Kafka runs as one node without replication, so losing its disk loses events not yet consumed. The outbox keeps published events for 7 days, but nothing republishes them automatically.
-- Restoring the database from a backup has never been tested, and nothing checks for internal account entries whose event was lost (see [What we left out](architecture.md#what-we-left-out)).
+- Restoring the database from a backup has never been tested (see [What we left out](architecture.md#what-we-left-out)).
 - Full names from before the name rule aren't checked or cleaned.
 - Two reset links for one customer used at the same instant can both pass the password-version check, and the later reset wins. The mail cooldown keeps such links at least two minutes apart. A link gets the password version when it is sent, not when it was asked for, so a password change in between doesn't end it.
 - Signup and reset links live only in Redis. If Redis loses its data, unused links stop working and the customer asks for a new one.

@@ -69,16 +69,7 @@ class ReconciliationJobIntegrationTest extends TransactionIntegrationTestSupport
     void balancesMatchingTheirAppliedEntriesReportNothingBeforeAndAfterProjection() {
         assertNothingReported(reconciliationJob.reconcile());
 
-        OutboxEvent event = outboxEventRepository.findAll().stream()
-                .filter(outboxEvent -> InternalEntryPosted.TYPE.equals(outboxEvent.getType()))
-                .findFirst().orElseThrow();
-        ConsumerRecord<String, String> record = new ConsumerRecord<>(
-                event.getAggregateType().getTopic(), 0, 0L, event.getAggregateId(), event.getPayload()
-        );
-        record.headers()
-                .add(EventHeaders.TYPE, event.getType().getBytes(StandardCharsets.UTF_8))
-                .add(EventHeaders.VERSION, String.valueOf(event.getEventVersion()).getBytes(StandardCharsets.UTF_8));
-        internalAccountProjection.project(record);
+        projectTheSettlementEntry();
 
         assertThat(ledgerAccountRepository.findById(internalAccountTRY.getLedgerAccount().getId()).orElseThrow().getBalance())
                 .isEqualByComparingTo("100.00");
@@ -139,7 +130,32 @@ class ReconciliationJobIntegrationTest extends TransactionIntegrationTestSupport
     }
 
     @Test
+    void anInternalEntryNotAppliedForOverADayIsReportedUntilItIsProjected() {
+        backdateTheSettlementEntryTo(Instant.now().minus(Duration.ofDays(1)).minusSeconds(60));
+
+        ReconciliationResult result = reconciliationJob.reconcile();
+
+        assertThat(result.balanceMismatches()).isEmpty();
+        assertThat(result.unappliedInternalEntries()).singleElement().satisfies(unapplied -> {
+            assertThat(unapplied.ledgerReference()).isEqualTo(internalAccountTRY.getLedgerAccount().getLedgerReference());
+            assertThat(unapplied.entries()).isEqualTo(1);
+        });
+
+        projectTheSettlementEntry();
+
+        assertNothingReported(reconciliationJob.reconcile());
+    }
+
+    @Test
+    void anInternalEntryStillWaitingWithinADayIsNotReported() {
+        backdateTheSettlementEntryTo(Instant.now().minus(Duration.ofDays(1)).plusSeconds(60));
+
+        assertNothingReported(reconciliationJob.reconcile());
+    }
+
+    @Test
     void everyMismatchCountsAsAFailedItemOfTheJobRun() {
+        backdateTheSettlementEntryTo(Instant.now().minus(Duration.ofDays(2)));
         unbalanceTheNotYetProjectedSettlementEntry();
         jdbcTemplate.update("UPDATE ledger_accounts SET balance = balance + 1 WHERE id = ?", account.getLedgerAccount().getId());
         jobRunRepository.deleteAll();
@@ -148,8 +164,26 @@ class ReconciliationJobIntegrationTest extends TransactionIntegrationTestSupport
 
         assertThat(jobRunRepository.findAll()).singleElement().satisfies(run -> {
             assertThat(run.getJob()).isEqualTo(ScheduledJob.RECONCILIATION);
-            assertThat(run.getFailedItems()).isEqualTo(2);
+            assertThat(run.getFailedItems()).isEqualTo(3);
         });
+    }
+
+    private void projectTheSettlementEntry() {
+        OutboxEvent event = outboxEventRepository.findAll().stream()
+                .filter(outboxEvent -> InternalEntryPosted.TYPE.equals(outboxEvent.getType()))
+                .findFirst().orElseThrow();
+        ConsumerRecord<String, String> record = new ConsumerRecord<>(
+                event.getAggregateType().getTopic(), 0, 0L, event.getAggregateId(), event.getPayload()
+        );
+        record.headers()
+                .add(EventHeaders.TYPE, event.getType().getBytes(StandardCharsets.UTF_8))
+                .add(EventHeaders.VERSION, String.valueOf(event.getEventVersion()).getBytes(StandardCharsets.UTF_8));
+        internalAccountProjection.project(record);
+    }
+
+    private void backdateTheSettlementEntryTo(Instant createdAt) {
+        jdbcTemplate.update("UPDATE ledger_entries SET created_at = ? WHERE ledger_account_id = ?",
+                Timestamp.from(createdAt), internalAccountTRY.getLedgerAccount().getId());
     }
 
     private void unbalanceTheNotYetProjectedSettlementEntry() {
@@ -160,5 +194,6 @@ class ReconciliationJobIntegrationTest extends TransactionIntegrationTestSupport
     private static void assertNothingReported(ReconciliationResult result) {
         assertThat(result.balanceMismatches()).isEmpty();
         assertThat(result.unbalancedTransactions()).isEmpty();
+        assertThat(result.unappliedInternalEntries()).isEmpty();
     }
 }
