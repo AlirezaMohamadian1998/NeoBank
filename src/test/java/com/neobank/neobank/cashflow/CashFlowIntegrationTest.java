@@ -26,6 +26,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -50,6 +51,7 @@ class CashFlowIntegrationTest extends TransactionApiIntegrationTestSupport {
         Customer otherCustomer = customerRepository.save(TestFixtures.customer("other@example.com"));
         otherCustomersAccount = accountRepository.save(
                 TestFixtures.currentAccount("12345678900989", "d".repeat(32), otherCustomer, CurrencyCode.TRY));
+        jdbcTemplate.update("UPDATE accounts SET created_at = '2025-01-01T00:00:00Z'");
     }
 
     @AfterEach
@@ -111,6 +113,23 @@ class CashFlowIntegrationTest extends TransactionApiIntegrationTestSupport {
                 .andExpect(jsonPath(current + ".months[11].moneyIn").value(70.00))
                 .andExpect(jsonPath(current + ".months[12].month").value("2026-02"))
                 .andExpect(jsonPath(current + ".months[12].moneyIn").value(30.00));
+    }
+
+    @Test
+    void anAccountOpenedDuringTheYearStartsAtItsOpeningMonthInUtc() throws Exception {
+        jdbcTemplate.update("UPDATE accounts SET created_at = '2026-01-31T23:30:00Z' WHERE id = ?", account.getId());
+        jdbcTemplate.update("UPDATE accounts SET created_at = '2026-03-01T00:00:00Z' WHERE id = ?", savingsAccount.getId());
+        at("2026-02-05T10:00:00Z");
+        deposit(account.getAccountNumber(), depositOf("70.00"), "1".repeat(32), customer.getEmail()).andExpect(status().isCreated());
+        at("2026-03-10T10:00:00Z");
+
+        String current = "$[?(@.accountNumber == '%s')]".formatted(account.getAccountNumber());
+        String savings = "$[?(@.accountNumber == '%s')]".formatted(savingsAccount.getAccountNumber());
+        cashFlow()
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(current + ".months[*].month").value(contains("2026-01", "2026-02", "2026-03")))
+                .andExpect(jsonPath(current + ".months[*].moneyIn").value(contains(0.00, 70.00, 0.00)))
+                .andExpect(jsonPath(savings + ".months[*].month").value(contains("2026-03")));
     }
 
     @Test
