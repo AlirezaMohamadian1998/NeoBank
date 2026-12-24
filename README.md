@@ -4,6 +4,8 @@ NeoBank is a banking backend: accounts, cards, loans, and savings on top of a do
 
 In a [load test](docs/load-test.md) on one laptop, 50 clients made about 600 deposits per second, all posting to the same settlement account, with no failures and 95% answered within 111 ms. The page also shows the two weak spots the test found and how they were fixed.
 
+**[Try the live demo](https://neobank-web-three.vercel.app).** It runs on free hosting and sleeps when nobody uses it, so the first load can take a while (usually 2-3 minutes). It is not a real bank, so please don't enter real personal details beyond an email address for signing up.
+
 The companion React + TypeScript frontend lives in [NeoBank-Web](https://github.com/AlirezaMohamadian1998/NeoBank-Web).
 
 ## Screenshots
